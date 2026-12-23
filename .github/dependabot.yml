@@ -14,6 +14,21 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 30
+    # SEC17 / ROADMAP-Y: các bản LỚN đã thử trên bản sao và quyết không nâng trong 2.5.0 — không mở PR lại.
+    # (`update-types` chỉ áp cho cập nhật phiên bản; cập nhật bảo mật của Dependabot không bị chặn.)
+    ignore:
+      - dependency-name: '@types/node' # kiểu phải khớp Node 24 đang chạy CI
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'vue-router' # bản 5 kéo ~32 gói công cụ vào phụ thuộc chính
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'typescript' # bản 7 bỏ API JS cũ → vue-tsc + harness gãy
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'vite'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@crxjs/vite-plugin'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@vitejs/plugin-vue'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:
