@@ -35,11 +35,12 @@ check('T3.2 quyền tối thiểu: permissions contents: read; checkout persist-
   /\npermissions:\s*\n\s+contents:\s*read\b/.test(ci) && /persist-credentials:\s*false/.test(ci) && /timeout-minutes:\s*\d+/.test(ci) &&
     !/contents:\s*write|pull_request_target|secrets\./.test(ci),
   'permissions / persist-credentials / timeout')
-const steps = ['npm ci', 'npm audit --omit=dev --audit-level=moderate', 'npm audit --audit-level=high', 'cp .env.example .env', 'npm run build']
+// T5 (đổi có chủ đích, 2.5.0): sau khi lên vue-tsc 3 npm audit về 0 → bước công cụ build cũng chặn từ mức vừa.
+const steps = ['npm ci', 'npm audit --omit=dev --audit-level=moderate', 'npm audit --audit-level=moderate\n', 'cp .env.example .env', 'npm run build']
 const missing = steps.filter((s) => !ci.includes(s))
 const order = steps.map((s) => ci.indexOf(s))
 const loopAt = ci.search(/for f in specs\/\*\.test\.mjs/)
-check('T3.3 các bước: npm ci → audit bản đóng gói (từ mức vừa) → audit công cụ build (từ mức cao) → build (.env.example) → mọi specs/*.test.mjs',
+check('T3.3 các bước: npm ci → audit bản đóng gói (từ mức vừa) → audit công cụ build (từ mức vừa, T5) → build (.env.example) → mọi specs/*.test.mjs',
   missing.length === 0 && order.every((v, i) => i === 0 || v > order[i - 1]) && loopAt > order[order.length - 1] && /exit \$fail/.test(ci),
   missing.length ? `thiếu: ${missing.join(' | ')}` : 'sai thứ tự / thiếu vòng test')
 const uses = [...ci.matchAll(/uses:\s*([^\s#]+)/g)].map((m) => m[1])

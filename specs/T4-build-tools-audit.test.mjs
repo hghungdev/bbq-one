@@ -51,8 +51,9 @@ const stale = Object.entries(packages)
     (/(^|\/)node_modules\/node-html-parser$/.test(k) && !gte(v.version, '9.0.20')))
   .map(([k, v]) => `${k}@${v.version}`)
 check('T4.3 lock không còn bản cũ của css-select / domutils / node-html-parser lồng ở đâu khác', stale.length === 0, stale.join(', '))
-check('T4.4 không nâng lớn lén: vue-tsc 2.x, @crxjs/vite-plugin 2.x, typescript 5.6.x',
-  ver(at('vue-tsc'))[0] === 2 && ver(at('@crxjs/vite-plugin'))[0] === 2 && ver(at('typescript'))[0] === 5 && ver(at('typescript'))[1] === 6,
+// T5 (đổi có chủ đích, 2.5.0): vue-tsc lên 3.x để hết 3 cảnh báo mức vừa; hai gói còn lại vẫn không được nâng lớn.
+check('T4.4 không nâng lớn lén: vue-tsc 3.x (T5), @crxjs/vite-plugin 2.x, typescript 5.6.x',
+  ver(at('vue-tsc'))[0] === 3 && ver(at('@crxjs/vite-plugin'))[0] === 2 && ver(at('typescript'))[0] === 5 && ver(at('typescript'))[1] === 6,
   `vue-tsc ${at('vue-tsc')} · crxjs ${at('@crxjs/vite-plugin')} · typescript ${at('typescript')}`)
 
 console.log('\n──────────────────────────────────────────────')
