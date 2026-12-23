@@ -11,11 +11,13 @@ import RetroInput from '@/components/ui/RetroInput.vue'
 import { useLangStore } from '@/stores/uiLang'
 import {
   applyRestore,
+  BackupCryptoBrokenError,
   backupNow,
-  readBackupCrypto,
+  readBackupCryptoState,
   readBackupData,
   readBackupState,
   writeBackupState,
+  type BackupCryptoState,
   type BackupState,
 } from '@/services/backupFile.service'
 import { BACKUP_MAX_BYTES, backupCounts, parseBackup, type BackupCounts, type BackupData } from '@/utils/backupFile'
@@ -23,7 +25,6 @@ import {
   BackupCryptoError,
   decryptBackupFile,
   detectEncryptedBackup,
-  type BackupCryptoConfig,
   type EncryptedBackupFile,
 } from '@/utils/backupCrypto'
 import { sanitizeNoteHtml } from '@/utils/noteHtmlSanitize'
@@ -59,8 +60,8 @@ const preview = ref<RestorePreview | null>(null)
 const pendingData = shallowRef<BackupData | null>(null)
 const confirmReplace = ref(false)
 
-/** S3: cấu hình mã hóa trong kho — có = đang bật. */
-const cryptoConfig = shallowRef<BackupCryptoConfig | null>(null)
+/** S3: trạng thái mã hóa trong kho; 'broken' = có cấu hình nhưng hỏng → đang tạm dừng sao lưu (Y2). `null` = chưa đọc. */
+const cryptoStatus = ref<BackupCryptoState['status'] | null>(null)
 const encryptMode = ref<'setup' | 'change' | 'off' | null>(null)
 /** File mã hóa vừa chọn, đang chờ mật khẩu. */
 const pendingEncrypted = shallowRef<{ file: EncryptedBackupFile; name: string } | null>(null)
@@ -95,7 +96,7 @@ const lastLabel = computed(() =>
 )
 
 async function refresh(): Promise<void> {
-  cryptoConfig.value = await readBackupCrypto()
+  cryptoStatus.value = (await readBackupCryptoState()).status
   state.value = await readBackupState()
 }
 
@@ -129,7 +130,10 @@ async function onBackupNow(): Promise<void> {
     await refresh()
   } catch (e) {
     console.error(e)
-    message.value = { kind: 'error', text: t('backup.failed') }
+    const broken = e instanceof BackupCryptoBrokenError
+    message.value = { kind: 'error', text: t(broken ? 'backup.enc.broken' : 'backup.failed') }
+    // Hỏng sau khi mở Cài đặt: hiện hai nút sửa mà thông báo nhắc tới.
+    if (broken) cryptoStatus.value = 'broken'
   } finally {
     busy.value = false
   }
@@ -341,7 +345,22 @@ async function onConfirmReplace(): Promise<void> {
       <AppIcon :name="message.kind === 'ok' ? 'check' : 'alert'" :size="14" />
       {{ message.text }}
     </p>
-    <p v-if="state && !cryptoConfig" class="backup__warn">
+    <!-- Y2: cấu hình hỏng — không ghi file chữ thường; đặt lại mật khẩu hoặc tắt mã hóa để chạy tiếp. -->
+    <p v-if="cryptoStatus === 'broken'" class="backup__warn">
+      <AppIcon name="alert" :size="14" />
+      <span>
+        {{ t('backup.enc.broken') }}
+        <template v-if="!encryptMode">
+          <button type="button" class="ds-text-action backup__enc-action" @click="openEncrypt('setup')">
+            {{ t('backup.enc.setup') }}
+          </button>
+          <button type="button" class="ds-text-action ds-text-action--muted backup__enc-action" @click="openEncrypt('off')">
+            {{ t('backup.enc.off') }}
+          </button>
+        </template>
+      </span>
+    </p>
+    <p v-else-if="cryptoStatus === 'off'" class="backup__warn">
       <AppIcon name="alert" :size="14" />
       <span>
         {{ t('backup.warnPlain') }}
@@ -350,7 +369,7 @@ async function onConfirmReplace(): Promise<void> {
         </button>
       </span>
     </p>
-    <p v-else-if="cryptoConfig" class="backup__warn">
+    <p v-else-if="cryptoStatus === 'on'" class="backup__warn">
       <AppIcon name="lock" :size="14" />
       <span>
         {{ t('backup.enc.on') }}

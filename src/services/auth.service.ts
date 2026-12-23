@@ -24,8 +24,12 @@ const ADOPT_RETRY_MS = 400
 async function adoptSession(fresh: { access_token: string; refresh_token: string }): Promise<boolean> {
   for (let i = 0; i < ADOPT_ATTEMPTS; i++) {
     if (i > 0) await new Promise((r) => setTimeout(r, ADOPT_RETRY_MS))
-    const { error } = await supabase.auth.setSession(fresh)
-    if (!error) return true
+    try {
+      const { error } = await supabase.auth.setSession(fresh)
+      if (!error) return true
+    } catch {
+      /* ném lỗi (mạng / kho) = một lần hỏng — thử tiếp */
+    }
   }
   return false
 }
@@ -81,6 +85,7 @@ export const authService = {
    * nhập mã 2FA nếu tài khoản bật, đổi mật khẩu (máy chủ thu hồi mọi phiên khác), rồi mới đưa phiên của client tạm vào
    * client chính. Hỏng ở bước nào thì bỏ client tạm — phiên đang dùng không bị đụng.
    * SEC15b: riêng khi mất phản hồi của `updateUser` thì GIỮ phiên tạm và đưa vào client chính (có thể máy chủ đã đổi).
+   * Y2: máy chủ đã đổi xong thì cũng không bao giờ đăng xuất phiên tạm — đó là phiên duy nhất còn sống.
    */
   async changePassword(params: {
     email: string
@@ -133,7 +138,8 @@ export const authService = {
         }
         throw new PasswordChangeError('uncertain', PASSWORD_CHANGE_UNCERTAIN)
       }
-      const { data } = await probe.auth.getSession()
+      keepProbe = true
+      const { data } = await probe.auth.getSession().catch(() => ({ data: { session: null } }))
       if (!data.session) throw new PasswordChangeError('relogin', PASSWORD_CHANGED_RELOGIN)
       fresh = { access_token: data.session.access_token, refresh_token: data.session.refresh_token }
     } catch (e) {

@@ -71,16 +71,38 @@ export async function writeBackupState(patch: Partial<BackupState>): Promise<voi
   await chrome.storage.local.set({ [BBQ_BACKUP_STATE_KEY]: next })
 }
 
-/** S3: cấu hình mã hóa file sao lưu; `null` = chưa bật (hoặc khóa trong kho hỏng / sai dạng). */
-export async function readBackupCrypto(): Promise<BackupCryptoConfig | null> {
+export type BackupCryptoState = { status: 'off' } | { status: 'on'; config: BackupCryptoConfig } | { status: 'broken' }
+
+/** Y2: cần ghi file mà cấu hình mã hóa trong kho hỏng — dừng, không ghi chữ thường. */
+export class BackupCryptoBrokenError extends Error {
+  constructor(message = 'backup encryption config is broken') {
+    super(message)
+    this.name = 'BackupCryptoBrokenError'
+  }
+}
+
+/** S3: cấu hình mã hóa file sao lưu. 'off' = không có khóa trong kho; 'broken' = có khóa nhưng sai dạng (KHÔNG coi là tắt). */
+export async function readBackupCryptoState(): Promise<BackupCryptoState> {
   const raw: unknown = (await chrome.storage.local.get(BBQ_BACKUP_CRYPTO_KEY))[BBQ_BACKUP_CRYPTO_KEY]
-  return raw !== undefined && isBackupCryptoConfig(raw) ? raw : null
+  if (raw === undefined) return { status: 'off' }
+  return isBackupCryptoConfig(raw) ? { status: 'on', config: raw } : { status: 'broken' }
+}
+
+/** Cho nơi chỉ cần cấu hình hợp lệ: 'on' → config; 'off' / 'broken' → `null`. */
+export async function readBackupCrypto(): Promise<BackupCryptoConfig | null> {
+  const cryptoState = await readBackupCryptoState()
+  return cryptoState.status === 'on' ? cryptoState.config : null
 }
 
 /** `null` = tắt mã hóa (file đã tạo vẫn mở được bằng mật khẩu của nó). */
 export async function writeBackupCrypto(config: BackupCryptoConfig | null): Promise<void> {
-  if (config) await chrome.storage.local.set({ [BBQ_BACKUP_CRYPTO_KEY]: config })
-  else await chrome.storage.local.remove(BBQ_BACKUP_CRYPTO_KEY)
+  if (!config) {
+    await chrome.storage.local.remove(BBQ_BACKUP_CRYPTO_KEY)
+    return
+  }
+  await chrome.storage.local.set({ [BBQ_BACKUP_CRYPTO_KEY]: config })
+  // Dữ liệu không đổi vẫn phải tự sao lưu lại: ghi đè file hôm nay (chữ thường / mật khẩu cũ) bằng bản mã hóa mới.
+  await writeBackupState({ lastBackupDigest: null, lastCheckDay: null })
 }
 
 const SOURCES = {
@@ -142,12 +164,13 @@ function appVersion(): string {
   }
 }
 
-/** S3: có cấu hình mã hóa → file format 2; không → chữ thường như cũ. Mã hóa lỗi thì ném — không lùi về chữ thường. */
+/** S3: đang bật mã hóa → file format 2; chưa bật → chữ thường như cũ. Cấu hình hỏng / mã hóa lỗi thì ném — không lùi về chữ thường. */
 async function fileText(data: BackupData, now: Date): Promise<{ text: string; encrypted: boolean }> {
+  const cryptoState = await readBackupCryptoState()
+  if (cryptoState.status === 'broken') throw new BackupCryptoBrokenError()
   const plain = serializeBackup(buildBackup(data, { appVersion: appVersion(), now }))
-  const cfg = await readBackupCrypto()
-  if (!cfg) return { text: plain, encrypted: false }
-  const text = await encryptBackupText(plain, cfg, { exportedAt: now.toISOString(), appVersion: appVersion() })
+  if (cryptoState.status === 'off') return { text: plain, encrypted: false }
+  const text = await encryptBackupText(plain, cryptoState.config, { exportedAt: now.toISOString(), appVersion: appVersion() })
   return { text, encrypted: true }
 }
 

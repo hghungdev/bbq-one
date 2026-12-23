@@ -318,6 +318,7 @@ export const vi: Record<I18nKey, string> = {
   'backup.restored': 'Đã khôi phục từ file: {counts}',
   'backup.enc.setup': 'Đặt mật khẩu để mã hóa…',
   'backup.enc.on': 'File sao lưu được mã hóa bằng mật khẩu của bạn.',
+  'backup.enc.broken': 'Cấu hình mã hóa sao lưu bị hỏng — đang tạm dừng sao lưu. Hãy đặt lại mật khẩu hoặc tắt mã hóa.',
   'backup.enc.change': 'Đổi mật khẩu…',
   'backup.enc.off': 'Tắt mã hóa',
   'backup.enc.password': 'Mật khẩu file sao lưu',
