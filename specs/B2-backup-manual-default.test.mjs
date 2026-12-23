@@ -65,7 +65,9 @@ globalThis.chrome = {
 }
 globalThis.URL.createObjectURL = () => 'blob:mock'
 globalThis.URL.revokeObjectURL = () => {}
-const S = load('src/services/backupFile.service.ts', { '@/utils/backupFile': B, '@/constants/storage': STORAGE, '@/constants/calendar': CAL, '@/types/localFirst': LOCAL })
+// S3 (vá mock): service nay import backupCrypto — các ca ở đây đều CHƯA bật mã hóa nên không được gọi tới nó.
+const S = load('src/services/backupFile.service.ts', { '@/utils/backupFile': B, '@/constants/storage': STORAGE, '@/constants/calendar': CAL, '@/types/localFirst': LOCAL,
+  '@/utils/backupCrypto': { encryptBackupText: async () => { throw new Error('encryptBackupText bị gọi khi chưa bật mã hóa') } } })
 
 const T = '2026-11-03T03:00:00.000Z'
 const ID = '00000000-0000-4000-8000-000000000b21'

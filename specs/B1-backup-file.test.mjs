@@ -261,6 +261,8 @@ try {
     '@/constants/storage': STORAGE,
     '@/constants/calendar': CAL,
     '@/types/localFirst': LOCAL,
+    // S3 (vá mock): service nay import backupCrypto — các ca ở đây đều CHƯA bật mã hóa nên không được gọi tới nó.
+    '@/utils/backupCrypto': { encryptBackupText: async () => { throw new Error('encryptBackupText bị gọi khi chưa bật mã hóa') } },
   })
 } catch (e) {
   check('B1.15 src/services/backupFile.service.ts tồn tại', false, e.message)
