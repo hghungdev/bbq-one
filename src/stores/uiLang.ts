@@ -43,7 +43,8 @@ export const useLangStore = defineStore('uiLang', () => {
     let str = locale[key] ?? (en as Record<string, string>)[key] ?? key
     if (params) {
       for (const [k, v] of Object.entries(params)) {
-        str = str.replace(`{${k}}`, String(v))
+        // Hàm thay thế: chữ người dùng có `$&`, `$'`… không bị hiểu là mẫu thay thế.
+        str = str.replace(`{${k}}`, () => String(v))
       }
     }
     return str
