@@ -188,7 +188,8 @@ const aes = read('src', 'components', 'tools', 'AesTool.vue')
 const en = read('src', 'i18n', 'en.ts')
 const vi = read('src', 'i18n', 'vi.ts')
 check('SEC20.9a clipboard.ts: copySecretToClipboard = copyTextToClipboard + (thành công) requestClipboardClear; background: nhánh message (trước "Unknown message type") + nhánh alarm ghi đè bằng một dấu cách',
-  /export async function copySecretToClipboard\(text: string\): Promise<boolean>/.test(clip) && /copyTextToClipboard\(text\)/.test(clip) && /requestClipboardClear\(\)/.test(clip) &&
+  // SEC20b (đổi có chủ đích): phần ghi clipboard tách thành writeToClipboard.
+  /export async function copySecretToClipboard\(text: string\): Promise<boolean>/.test(clip) && /(?:copyTextToClipboard|writeToClipboard)\(text\)/.test(clip) && /requestClipboardClear\(\)/.test(clip) &&
     /isScheduleClipboardClearMessage\(msg\)/.test(onMsg) && /scheduleClipboardClear\(\)/.test(onMsg) &&
     onMsg.indexOf('isScheduleClipboardClearMessage(msg)') < onMsg.indexOf('Unknown message type') &&
     /alarm\.name === CLIPBOARD_CLEAR_ALARM/.test(onAlarm) && /copyViaOffscreen\(' '\)/.test(onAlarm),
