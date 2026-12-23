@@ -74,6 +74,7 @@ const normalizedSite = computed(() => {
 })
 const summary = computed(() =>
   t('sitepw.summary', {
+    site: normalizeSite(form.site),
     length: form.length,
     sets: SETS.filter((name) => form[name])
       .map((name) => t(`sitepw.set.${name}`))
@@ -556,6 +557,7 @@ onBeforeUnmount(() => {
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 17px;
+  overflow-wrap: anywhere;
 }
 
 .sitepw__non-default {
