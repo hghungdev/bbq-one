@@ -89,7 +89,8 @@ function makeClient(who, { failSetSession = false } = {}) {
       rec('updateUser', JSON.stringify(attrs))
       if (!c.session || !server.sessions.has(c.session.id)) return { data: { user: null }, error: { message: 'Auth session missing!' } }
       if (server.mfa && c.session.aal !== 'aal2') return { data: { user: null }, error: { message: 'AAL2 session is required to update email or password when MFA is enabled.' } }
-      if (server.rejectNewPassword) return { data: { user: null }, error: { message: server.rejectNewPassword } }
+      // SEC15b (vá mock): lỗi máy chủ của auth-js luôn mang mã HTTP.
+      if (server.rejectNewPassword) return { data: { user: null }, error: { message: server.rejectNewPassword, status: 422 } }
       server.updates.push(attrs)
       server.password = attrs.password
       for (const id of [...server.sessions.keys()]) if (id !== c.session.id) server.sessions.delete(id) // LogoutAllExceptMe
@@ -265,7 +266,9 @@ const svcSrc = read('src', 'services', 'auth.service.ts')
 const cp = (/async changePassword\(params: \{[\s\S]*?\n  \},\n/.exec(svcSrc) ?? [''])[0]
 check("SEC15.8 changePassword: không còn supabase.auth.signInWithPassword / supabase.auth.updateUser / mfaService; signOut của client tạm dùng scope: 'local'",
   cp !== '' && !/supabase\.auth\.signInWithPassword/.test(cp) && !/supabase\.auth\.updateUser/.test(cp) && !/mfaService\./.test(cp) &&
-    /createDetachedAuthClient\(\)/.test(cp) && /signOut\(\{\s*scope:\s*'local'\s*\}\)/.test(cp) && /supabase\.auth\.setSession\(/.test(cp),
+    /createDetachedAuthClient\(\)/.test(cp) && /signOut\(\{\s*scope:\s*'local'\s*\}\)/.test(cp) &&
+    // SEC15b (đổi có chủ đích): setSession nằm trong hàm adoptSession (có thử lại) — vẫn phải ở cùng file.
+    (/supabase\.auth\.setSession\(/.test(cp) || /adoptSession\(/.test(cp)) && /supabase\.auth\.setSession\(/.test(svcSrc),
   cp ? 'còn gọi trên client chính / thiếu client tạm' : 'không cắt được changePassword')
 const store = read('src', 'stores', 'auth.ts')
 const cap = (/async function changeAccountPassword\([\s\S]*?\n  \}\n/.exec(store) ?? [''])[0]
