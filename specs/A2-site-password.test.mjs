@@ -180,7 +180,6 @@ if (P) {
     badN.join(' | '))
   const codes = [
     await errCode(P.deriveSitePassword({ master: '', site: 'a.com' })),
-    await errCode(P.deriveSitePassword({ master: 'm', site: ' https://www./ ' })),
     await errCode(P.deriveSitePassword({ master: 'm', site: 'a.com', lower: false, upper: false, digits: false, symbols: false })),
     await errCode(P.deriveSitePassword({ master: 'm', site: 'a.com', length: 7 })),
     await errCode(P.deriveSitePassword({ master: 'm', site: 'a.com', length: 65 })),
@@ -189,8 +188,9 @@ if (P) {
     await errCode(P.deriveSitePassword({ master: 'm', site: 'a.com', counter: 10000 })),
     await errCode(P.deriveSitePassword({ master: 'm', site: 'a.com', counter: Number.NaN })),
   ]
-  check('A2.8 lỗi đầu vào (kiểm trước khi dẫn khóa): emptyMaster, emptySite, noCharset, badLength × 3, badCounter × 3',
-    codes.join(',') === 'emptyMaster,emptySite,noCharset,badLength,badLength,badLength,badCounter,badCounter,badCounter', codes.join(','))
+  // A5 (đổi có chủ đích): tên trang rỗng nay hợp lệ → bỏ ca emptySite.
+  check('A2.8 lỗi đầu vào (kiểm trước khi dẫn khóa): emptyMaster, noCharset, badLength × 3, badCounter × 3',
+    codes.join(',') === 'emptyMaster,noCharset,badLength,badLength,badLength,badCounter,badCounter,badCounter', codes.join(','))
   const src = read('src', 'utils', 'sitePassword.ts')
   const imports = [...src.matchAll(/^\s*import\s[^'"]*['"]([^'"]+)['"]/gm)].map((m) => m[1])
   check('A2.9 module thuần: import DUY NHẤT @noble/hashes/argon2.js; không Math.random, chrome.*, localStorage / sessionStorage, console.log',
@@ -235,7 +235,7 @@ const KEYS = [
   'sitepw.accountPlaceholder', 'sitepw.length', 'sitepw.counter', 'sitepw.counterHint', 'sitepw.set.lower', 'sitepw.set.upper',
   'sitepw.set.digits', 'sitepw.set.symbols', 'sitepw.run', 'sitepw.clear', 'sitepw.output', 'sitepw.output.show', 'sitepw.output.hide',
   'sitepw.copy', 'sitepw.copied', 'sitepw.summary', 'sitepw.nonDefault', 'sitepw.weak.tooShort', 'sitepw.weak.common',
-  'sitepw.error.emptyMaster', 'sitepw.error.emptySite', 'sitepw.error.noCharset', 'sitepw.error.badLength', 'sitepw.error.badCounter', 'sitepw.note',
+  'sitepw.error.emptyMaster', 'sitepw.error.noCharset', 'sitepw.error.badLength', 'sitepw.error.badCounter', 'sitepw.note',
 ]
 const missing = KEYS.filter((k) => !line(en, k) || !line(vi, k))
 const keysOf = (s) => [...s.matchAll(/^\s*'(sitepw\.[\w.]+)':/gm)].map((m) => m[1]).sort().join(',')
