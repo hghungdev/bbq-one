@@ -162,6 +162,7 @@ Nếu **có** dữ liệu khi không đăng nhập, kiểm tra lại policy và 
   hóa và văn bản đã giải mã. Trang chỉ gửi tín hiệu cho service worker (không kèm nội dung), alarm `bbqone-clipboard-clear` hết
   giờ thì ghi đè clipboard bằng một dấu cách; chép bí mật lần nữa thì tính lại từ đầu; sau đó dùng BBQOne
   chép thứ không bí mật (ghi chú, chuỗi đã mã hóa…) thì hủy lần hẹn, để không xóa oan thứ vừa chép.
+  Chuỗi bí mật 2FA (Cài đặt › Xác thực 2 bước) và recovery key cũng tự xóa theo cơ chế này (SEC20c).
   Lần xóa này **"mù"**: BBQOne không có quyền đọc clipboard nên ghi đè **dù lúc đó clipboard đang chứa gì**, kể cả thứ người dùng
   vừa chép từ chương trình khác. Lịch sử clipboard của hệ điều hành (Windows Clipboard History, Win+V) **không** bị xóa. Chrome
   đã đóng thì không xóa được đúng hạn.

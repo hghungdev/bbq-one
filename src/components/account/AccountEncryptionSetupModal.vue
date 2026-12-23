@@ -7,6 +7,7 @@ import RetroInput from '@/components/ui/RetroInput.vue'
 import { generateRecoveryKey } from '@/utils/accountCrypto'
 import { useAccountCryptoStore } from '@/stores/accountCrypto'
 import { useLangStore } from '@/stores/uiLang'
+import { copySecretToClipboard } from '@/utils/clipboard'
 
 const props = defineProps<{ open: boolean }>()
 
@@ -86,11 +87,7 @@ function goStep3(): void {
 
 async function copyRecovery(): Promise<void> {
   if (!recovery.value) return
-  try {
-    await navigator.clipboard.writeText(recovery.value.display)
-  } catch {
-    /* ignore */
-  }
+  await copySecretToClipboard(recovery.value.display)
 }
 
 async function enable(): Promise<void> {

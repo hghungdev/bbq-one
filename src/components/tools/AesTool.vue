@@ -98,6 +98,9 @@ function onInput(e: Event): void {
 /** Mật khẩu dùng chung hai chế độ → kết quả của CẢ HAI đều cũ (tránh chép chuỗi kèm nhầm mật khẩu mới). */
 function setPassword(value: string): void {
   password.value = value
+  // SEC20c: clipboard đang giữ mật khẩu cũ → dấu "Đã chép" không còn đúng.
+  clearTimeout(copiedTimer)
+  copied.value = null
   PANE_MODES.forEach(resetResult)
 }
 
