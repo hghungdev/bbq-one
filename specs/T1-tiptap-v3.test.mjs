@@ -125,8 +125,9 @@ check('T1.5 không parseDOM nào nhận <a> / <u> / <img> / <iframe> / <script>�
 // ── T1.6 vite (T2) ─────────────────────────────────────────────────────────────────────────────────────────────────
 console.log('\nT2 — vite 6 (máy chủ dev)')
 const viteRange = pkg.devDependencies?.vite ?? '(thiếu)'
-check('T1.6 vite ^6.4.5 (lock ≥ 6.4.4, < 7), esbuild trong lock ≥ 0.25.0',
-  viteRange === '^6.4.5' && gte(lockVer('vite'), '6.4.4') && !gte(lockVer('vite'), '7.0.0') && gte(lockVer('esbuild'), '0.25.0'),
+// T4 (đổi có chủ đích, Writer cho phép 2026-12-23): vite ^6.4.5 → ^6.4.6 (vá GHSA-p4f5-76q4-ffq7).
+check('T1.6 vite ^6.4.6 (lock ≥ 6.4.4, < 7), esbuild trong lock ≥ 0.25.0',
+  viteRange === '^6.4.6' && gte(lockVer('vite'), '6.4.4') && !gte(lockVer('vite'), '7.0.0') && gte(lockVer('esbuild'), '0.25.0'),
   `package.json vite=${viteRange} · lock vite=${lockVer('vite')} esbuild=${lockVer('esbuild')}`)
 // T1.7: vite.config.ts import 'node:url' + import.meta.url → cần kiểu Node. Trước đây @types/node chỉ có nhờ cài kèm
 // (supabase-js → realtime-js → @types/ws); supabase-js 2.118 bỏ @types/ws → vue-tsc -b gãy (PR Dependabot #4).
