@@ -44,8 +44,9 @@ check('T3.3 các bước: npm ci → audit bản đóng gói (từ mức vừa) 
   missing.length === 0 && order.every((v, i) => i === 0 || v > order[i - 1]) && loopAt > order[order.length - 1] && /exit \$fail/.test(ci),
   missing.length ? `thiếu: ${missing.join(' | ')}` : 'sai thứ tự / thiếu vòng test')
 const uses = [...ci.matchAll(/uses:\s*([^\s#]+)/g)].map((m) => m[1])
-check('T3.4 chỉ dùng action chính chủ GitHub (actions/*) — không action bên thứ ba',
-  uses.length >= 2 && uses.every((u) => /^actions\/[\w-]+@v\d+$/.test(u)),
+// SEC17 (đổi có chủ đích, 2.5.0): ghim theo commit SHA 40 ký tự thay cho nhãn @v<số>.
+check('T3.4 chỉ dùng action chính chủ GitHub (actions/*), ghim theo commit SHA (SEC17) — không action bên thứ ba',
+  uses.length >= 2 && uses.every((u) => /^actions\/[\w-]+@[0-9a-f]{40}$/.test(u)),
   uses.join(', ') || 'không có uses')
 
 console.log('\nT3 — Dependabot (.github/dependabot.yml)')
