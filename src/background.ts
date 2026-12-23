@@ -45,6 +45,8 @@ import {
 } from '@/services/supabaseAuthRecovery.service'
 import {
   CLIPBOARD_CLEAR_ALARM,
+  cancelClipboardClear,
+  isCancelClipboardClearMessage,
   isScheduleClipboardClearMessage,
   scheduleClipboardClear,
 } from '@/services/clipboardClear.service'
@@ -242,6 +244,11 @@ chrome.runtime.onMessage.addListener((msg: unknown, _sender, sendResponse) => {
         sendResponse({ ok: true })
         return
       }
+      if (isCancelClipboardClearMessage(msg)) {
+        await cancelClipboardClear()
+        sendResponse({ ok: true })
+        return
+      }
       if (!isCopyToOsClipboardMessage(msg)) {
         sendResponse({ ok: false, error: 'Unknown message type' })
         return
@@ -386,6 +393,8 @@ chrome.omnibox.onInputEntered.addListener((text, disposition) => {
     // Sir: Enter = mở; Alt+Enter (Chrome báo "mở tab mới") = sao chép, không mở gì.
     if (noteId && disposition !== 'currentTab') {
       const { ok } = await copyViaOffscreen(noteCopyText(data.bodies.filter((b) => (bodyId ? b.id === bodyId : b.note_id === noteId))))
+      // SEC20b: clipboard giờ là ghi chú, không còn bí mật → bỏ lần hẹn xóa đang chờ.
+      if (ok) void cancelClipboardClear()
       await flashBadge(ok)
       return
     }

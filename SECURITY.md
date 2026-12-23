@@ -17,7 +17,8 @@ CSP cho `extension_pages` nằm trong `public/manifest.json`:
   `build/pinSupabaseCsp.ts` (gọi trong `vite.config.ts`) ghim thành đúng host project lấy từ `VITE_SUPABASE_URL` (SEC-22) → CSP
   chặn trang extension và service worker gửi dữ liệu tới project Supabase khác. URL trống hoặc không phải host `supabase.co` hợp
   lệ (vd mẫu trong `.env.example`) thì build **giữ wildcard** và in cảnh báo `[bbqone] CSP connect-src GIỮ …`. `host_permissions`
-  không đổi. Sang project Supabase khác = phải build và phát hành lại.
+  không đổi. Sang project Supabase khác = phải build và phát hành lại. Gói phát hành build bằng `npm run build:store`: chưa ghim
+  được thì lệnh dừng với lỗi thay vì chỉ cảnh báo.
 - 2.1.1 (SEC-5) siết thêm: `default-src 'self'`, `img-src 'self' data:`, `object-src 'none'`, `frame-src 'none'`,
   `base-uri 'none'`, `form-action 'none'` — ảnh / iframe / form / `<base>` từ ngoài bị chặn.
 
@@ -159,7 +160,8 @@ Nếu **có** dữ liệu khi không đăng nhập, kiểm tra lại policy và 
 - **Ẩn mặc định (SEC-23):** ô mật khẩu che chữ cho tới khi bấm icon con mắt; Sao chép chạy được khi đang ẩn.
 - **Clipboard tự xóa sau 60 giây (SEC-23):** áp dụng khi chép mật khẩu ngẫu nhiên, mật khẩu tạo từ mật khẩu gốc, mật khẩu mã
   hóa và văn bản đã giải mã. Trang chỉ gửi tín hiệu cho service worker (không kèm nội dung), alarm `bbqone-clipboard-clear` hết
-  giờ thì ghi đè clipboard bằng một dấu cách; chép bí mật lần nữa thì tính lại từ đầu.
+  giờ thì ghi đè clipboard bằng một dấu cách; chép bí mật lần nữa thì tính lại từ đầu; sau đó dùng BBQOne
+  chép thứ không bí mật (ghi chú, chuỗi đã mã hóa…) thì hủy lần hẹn, để không xóa oan thứ vừa chép.
   Lần xóa này **"mù"**: BBQOne không có quyền đọc clipboard nên ghi đè **dù lúc đó clipboard đang chứa gì**, kể cả thứ người dùng
   vừa chép từ chương trình khác. Lịch sử clipboard của hệ điều hành (Windows Clipboard History, Win+V) **không** bị xóa. Chrome
   đã đóng thì không xóa được đúng hạn.

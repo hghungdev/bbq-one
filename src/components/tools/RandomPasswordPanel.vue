@@ -31,7 +31,8 @@ const TOGGLES = [
   { field: 'excludeSimilar', id: 'similar', labelKey: 'randpw.similar' },
   { field: 'noDuplicates', id: 'unique', labelKey: 'randpw.unique' },
 ] as const
-const COPIED_MS = 1500
+/** Chép bí mật: đủ lâu để đọc dòng "Clipboard tự xóa sau 60 giây". */
+const SECRET_COPIED_MS = 4000
 const FAIR_BITS = 50
 const STRONG_BITS = 80
 /** Dài hơn mức này thì thu nhỏ chữ để vẫn thấy trọn mật khẩu trong ô. */
@@ -124,7 +125,7 @@ async function copy(): Promise<void> {
   if (!ok) return
   copiedTimer = setTimeout(() => {
     copied.value = false
-  }, COPIED_MS)
+  }, SECRET_COPIED_MS)
 }
 
 onMounted(() => {

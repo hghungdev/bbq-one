@@ -38,8 +38,11 @@ npm ci
 build lỗi hoặc ra gói thiếu thư viện.
 
 ```powershell
-npm run build
+npm run build:store
 ```
+
+Lệnh này dừng với lỗi nếu CSP chưa ghim được vào host Supabase của Sir (`VITE_SUPABASE_URL` trong `.env` sai hoặc trống). Khi đó
+`dist/` nếu có là **bản build cũ** — sửa `.env`, chạy lại, đừng nén.
 
 Kiểm trước khi nén (mở `dist/manifest.json`):
 
@@ -50,8 +53,8 @@ Kiểm trước khi nén (mở `dist/manifest.json`):
   `bookmarks`, `downloads`; `"host_permissions"` vẫn chỉ `https://*.supabase.co/*`
 - có thư mục `dist/_locales/en` và `dist/_locales/vi`
 - log build có dòng `[bbqone] CSP connect-src ghim: https://…` và `connect-src` trong `dist/manifest.json` là **đúng host
-  project** của Sir, không còn `*.supabase.co` (`host_permissions` thì vẫn có). Thấy chữ `GIỮ` → `VITE_SUPABASE_URL` trong `.env`
-  sai hoặc trống: **dừng, đừng nén**
+  project** của Sir, không còn `*.supabase.co` (`host_permissions` thì vẫn có). Thấy chữ `GIỮ` → đã chạy nhầm `npm run build`:
+  **đừng nén**, chạy lại `npm run build:store`
 
 Nén **nội dung** thư mục `dist` (file `manifest.json` phải nằm ở gốc file zip, không nằm trong thư mục con) — đổi tên file
 theo ngày như các lần trước:
