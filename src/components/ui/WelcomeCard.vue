@@ -16,7 +16,7 @@ const { t } = useLangStore()
 
 const TIPS = [
   { icon: 'device', textKey: 'welcome.tip.local' },
-  { icon: 'menu', textKey: 'welcome.tip.sections' },
+  { icon: 'list', textKey: 'welcome.tip.sections' },
   { icon: 'search', textKey: 'welcome.tip.omnibox' },
   { icon: 'keyboard', textKey: 'welcome.tip.shortcut' },
   { icon: 'upload-cloud', textKey: 'welcome.tip.backup' },
