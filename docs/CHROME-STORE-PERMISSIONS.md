@@ -59,7 +59,7 @@ Powers the copy buttons the user clicks: "Copy note" in the note editor (copies 
 ### `offscreen`
 
 ```text
-Fallback for the copy buttons above. The popup first copies with navigator.clipboard.writeText; if that fails (for example when the popup has lost focus), it asks the extension's service worker, which opens an offscreen document with reason CLIPBOARD, writes the text, and closes the document immediately. The same document overwrites the clipboard with a space 60 seconds after a password or decrypted text was copied from Passwords & encryption, unless non-secret text was copied with BBQOne since. It is used for nothing else.
+Fallback for the copy buttons above. The popup first copies with navigator.clipboard.writeText; if that fails (for example when the popup has lost focus), it asks the extension's service worker, which opens an offscreen document with reason CLIPBOARD, writes the text, and closes the document immediately. The same document overwrites the clipboard with a space 60 seconds after a secret was copied (a password or decrypted text from Passwords & encryption, or the two-step verification setup secret), unless non-secret text was copied with BBQOne since. It is used for nothing else.
 ```
 
 ### `bookmarks`

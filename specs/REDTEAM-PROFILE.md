@@ -88,9 +88,12 @@ phiên Supabase, cây bookmark Chrome của người dùng.
 
 ## Còn mở (xem `specs/ROADMAP-SEC.md` + `specs/SEC-REDTEAM-2026-10-30.md` + `specs/SEC-REDTEAM-2026-12-23.md`)
 
-SEC-20 (Vừa — "Từ mật khẩu gốc" không tên trang = một mật khẩu cho mọi nơi; chờ Sir chốt trước khi phát hành), SEC-21
-(`@noble/hashes` 2.5.1 mới 5 ngày, chưa ghim), SEC-22 (CSP mọi `*.supabase.co`), SEC-23 (mật khẩu ngẫu nhiên hiện sẵn +
-clipboard), SEC-24 (chưa kiểm: Chrome hỏi lưu ô mật khẩu gốc).
+SEC-20…23 ✅ vá trong 2.4.0 trước khi phát hành (`SEC20`, `SEC20b`, `SEC20c`): cảnh báo tên trang; `@noble/hashes` ghim 2.5.1 +
+Dependabot cooldown; CSP `connect-src` ghim host lúc build (`build/pinSupabaseCsp.ts`, `npm run build:store`); mật khẩu ngẫu nhiên
+ẩn mặc định + clipboard tự xóa 60 giây (`services/clipboardClear.service.ts`, mọi bí mật chép qua `copySecretToClipboard`).
+Còn mở: SEC-24 (chưa kiểm: Chrome hỏi lưu ô mật khẩu gốc); giới hạn xóa clipboard "mù" + Win+V.
+**PoC CSP:** build với `VITE_SUPABASE_URL=https://abcdefghijklmnopqrst.supabase.co` rồi `fetch` tới project khác từ trang +
+service worker, nghe `securitypolicyviolation`.
 
 SEC-13 ✅ 2.3.1 (đổi khóa nguyên tử — RPC `bbq_rekey_secure_folder` migration 020 / một lần ghi local), SEC-14 (Store còn 2.0.1, báo cáo công khai),
 SEC-15…18 (thấp / thông tin), SEC-3 (file sao lưu chữ thường → 2.4.0).

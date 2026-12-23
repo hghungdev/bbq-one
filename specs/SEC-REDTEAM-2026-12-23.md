@@ -14,10 +14,10 @@ phát hành thuật toán đóng băng); ba ca **Thấp** không chặn phát h�
 
 | # | Mức | Một câu | Trạng thái | Công |
 |---|---|---|---|---|
-| SEC-20 | **Vừa** | "Từ mật khẩu gốc" không nhập tên trang → **một mật khẩu cho mọi nơi**, muối giống nhau cho mọi người dùng | Mở — Sir quyết trước khi phát hành | XS–S |
-| SEC-21 | Thấp | Thư viện mật mã `@noble/hashes` 2.5.1 mới phát hành **5 ngày**, khai dạng `^` (không ghim) | Mở | XS |
-| SEC-22 | Thấp | CSP / host cho phép **mọi** `*.supabase.co` → mã độc lọt vào gói vẫn gửi dữ liệu ra project Supabase của kẻ gian | Mở (có từ trước) | S–M |
-| SEC-23 | Thấp | Mật khẩu ngẫu nhiên hiện sẵn dạng rõ khi mở mục + nằm lại trong clipboard / lịch sử clipboard | Mở | S |
+| SEC-20 | **Vừa** | "Từ mật khẩu gốc" không nhập tên trang → **một mật khẩu cho mọi nơi**, muối giống nhau cho mọi người dùng | ✅ phương án (a) — cảnh báo rõ, hiện trước khi tạo, nút thêm tên trang (`SEC20`); cách tính giữ nguyên | XS–S |
+| SEC-21 | Thấp | Thư viện mật mã `@noble/hashes` 2.5.1 mới phát hành **5 ngày**, khai dạng `^` (không ghim) | ✅ ghim đúng 2.5.1 + Dependabot `cooldown` + kiểm chéo ngẫu nhiên trong CI (`SEC20`) | XS |
+| SEC-22 | Thấp | CSP / host cho phép **mọi** `*.supabase.co` → mã độc lọt vào gói vẫn gửi dữ liệu ra project Supabase của kẻ gian | ✅ CSP `connect-src` ghim đúng host lúc build; `npm run build:store` chưa ghim là dừng (`SEC20`, `SEC20b`, `SEC20c`) | S–M |
+| SEC-23 | Thấp | Mật khẩu ngẫu nhiên hiện sẵn dạng rõ khi mở mục + nằm lại trong clipboard / lịch sử clipboard | ✅ ẩn mặc định + clipboard tự xóa sau 60 giây cho mọi nội dung bí mật (`SEC20`, `SEC20b`, `SEC20c`). **Còn lại (không sửa được):** xóa "mù", lịch sử Win+V | S |
 | SEC-24 | Thông tin | Chưa kiểm được: Chrome có đề nghị **lưu** ô mật khẩu gốc không | Sir quan sát khi dùng | — |
 
 ## Bản đồ bề mặt của phần mới
@@ -171,3 +171,24 @@ ghim theo nhãn `@v7`), SEC-18 (thông tin).
 
 Popup thật trên thanh công cụ và bộ gõ tiếng Việt (Sir đã kiểm tay); hộp "Lưu mật khẩu?" của Chrome (SEC-24); cấu hình
 Supabase dashboard (không đổi trong 2.4.0); máy ít RAM (B-4); macOS.
+
+## Cập nhật sau khi vá (2026-12-23, `700447a`)
+
+Sir: "Lên plan FIX SEC-21-22-23 … không muốn dự án đầu tiên bị dính bug này." Ba lượt: `SEC20` (4 phần) → `SEC20b` (3 điểm Opus
+nêu sau audit) → `SEC20c` (lượt chốt). Writer audit từng lượt trên Chromium:
+
+- **SEC-22:** bản build có host hợp lệ → `fetch` tới `attacker-project.supabase.co` bị CSP chặn ở trang **và** service worker,
+  host của chính mình không bị chặn; `host_permissions` + quyền không đổi (không làm Chrome tạm tắt extension). Host mẫu của
+  `.env.example` (có `_`, không hợp lệ trong CSP) → giữ wildcard + cảnh báo. `npm run build:store`: chưa ghim → dừng và xóa
+  `dist/` cũ.
+- **SEC-23:** mật khẩu ngẫu nhiên tạo sẵn nhưng ẩn; chép khi ẩn đúng chuỗi; alarm `bbqone-clipboard-clear` ~60 s cho mật khẩu
+  ngẫu nhiên / mật khẩu đã tạo / mật khẩu mã hóa / văn bản đã giải mã / chuỗi bí mật 2FA / recovery key; alarm nổ → clipboard
+  còn một dấu cách; chép thứ **không** bí mật (chuỗi đã mã hóa, ghi chú…) → **hủy** lần hẹn (không xóa oan). Message tới service
+  worker chỉ mang `type`.
+- **SEC-20:** cảnh báo hiện ngay khi tên trang trống; 6 vector cố định vẫn đúng (cách tính không đổi).
+- **SEC-21:** `"@noble/hashes": "2.5.1"`; giữ 2.5.1 thay vì lùi 2.4.0 vì 2.5.x có các bản sửa do nhà nghiên cứu báo.
+- Hồi quy: kịch bản A4 / A5 / X / kiểm mù / 8 PoC chèn mã / PoC của hồ sơ (seed đã có `bbqone_welcome_seen`) đều sạch.
+
+**Giới hạn còn lại, đã ghi trong tài liệu:** xóa clipboard là "mù" — nội dung chép từ chương trình **khác** trong 60 giây đó cũng
+bị ghi đè; Clipboard History của Windows (Win+V) không xóa được; đóng Chrome trong 60 giây thì lần xóa có thể không chạy.
+SEC-24 vẫn chờ Sir quan sát.
