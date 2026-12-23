@@ -27,7 +27,8 @@
   import { useCalendarEventsStore } from '@/stores/calendarEvents'
   import { useBookmarksStore } from '@/stores/bookmarks'
   import { maybeAutoBackup } from '@/services/backupFile.service'
-  import { BBQ_RESTORE_EPOCH_KEY } from '@/constants/storage'
+  import { BBQ_RESTORE_EPOCH_KEY, BBQ_WELCOME_SEEN_KEY } from '@/constants/storage'
+  import { shouldShowWelcome } from '@/utils/welcome'
   import CloudSyncStatusBadge from '@/components/sync/CloudSyncStatusBadge.vue'
   import type { CloudSyncVariant } from '@/components/sync/CloudSyncStatusBadge.vue'
   import SyncStatusBadge from '@/components/sync/SyncStatusBadge.vue'
@@ -38,6 +39,7 @@
   import OfflineBanner from '@/components/ui/OfflineBanner.vue'
   import AppIcon from '@/components/ui/AppIcon.vue'
   import IconButton from '@/components/ui/IconButton.vue'
+  import WelcomeCard from '@/components/ui/WelcomeCard.vue'
   import AccountMenu from '@/components/layout/AccountMenu.vue'
   import brandLogo from '@/assets/brand/bbqone-logo.png'
   import brandLogo32 from '@/assets/brand/bbqone-logo-32.png'
@@ -272,6 +274,32 @@
     void router.replace({ path: '/dashboard' })
   }
 
+  const showWelcome = ref(false)
+
+  /** X2: màn chào một lần — người đã có dữ liệu / đã đăng nhập (cập nhật từ bản cũ) không thấy, chỉ ghi "đã xem". */
+  async function maybeShowWelcome(): Promise<void> {
+    const r = await chrome.storage.local.get(BBQ_WELCOME_SEEN_KEY)
+    if (r[BBQ_WELCOME_SEEN_KEY] === true) return
+    if (
+      shouldShowWelcome({
+        seen: false,
+        signedIn: !isAnonymous.value,
+        folderCount: folders.folders.length,
+        noteCount: notes.notes.length,
+        eventCount: calendarEvents.events.length,
+      })
+    ) {
+      showWelcome.value = true
+      return
+    }
+    await chrome.storage.local.set({ [BBQ_WELCOME_SEEN_KEY]: true })
+  }
+
+  async function onWelcomeClose(): Promise<void> {
+    showWelcome.value = false
+    await chrome.storage.local.set({ [BBQ_WELCOME_SEEN_KEY]: true })
+  }
+
   onMounted(async () => {
     window.addEventListener('keydown', onGlobalKeydown, true)
     await langStore.loadLang()
@@ -285,7 +313,11 @@
       calendarEvents.hydrateFromCache(),
     ])
     dataReady.value = true
+    // X2: mở để làm việc khác (gợi ý thanh địa chỉ, khôi phục, nhập mã 2 bước) → lần này không chắn bằng màn chào.
+    // Đọc route TRƯỚC applyOmniboxRoute (hàm đó xóa query).
+    const openedPlain = Object.keys(route.query).length === 0 && !auth.mfaPending
     applyOmniboxRoute()
+    if (openedPlain) void maybeShowWelcome()
     // B1: tự sao lưu khi mở (kiểu Termius) — sau khi vẽ xong, không chặn lúc mở; service tự bỏ qua khi đã đăng nhập,
     // công tắc tắt, hôm nay đã kiểm hoặc dữ liệu không đổi.
     window.setTimeout(() => {
@@ -843,6 +875,7 @@
       @dismiss="onConflictBackupDismiss"
       @close="showConflictBackups = false"
     />
+    <WelcomeCard v-if="showWelcome" @close="onWelcomeClose" />
     <UndoToast />
   </div>
 </template>

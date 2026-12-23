@@ -84,6 +84,8 @@ export const en = {
   // ── Sidebar / Folders ──
   'sidebar.folders': 'Folders',
   'sidebar.noFolders': 'No folders yet',
+  'sidebar.emptyHint': 'Folders keep your notes in order.',
+  'sidebar.createFirst': 'Create the first folder',
   'sidebar.tags': 'Tags',
   'sidebar.addFolder': '+ FOLDER',
   'sidebar.aria.addFolder': 'Add folder',
@@ -109,6 +111,9 @@ export const en = {
   'notes.searchResults': 'Results',
   'notes.scopeAllFolders': 'all folders',
   'notes.noNotes': 'No notes yet',
+  'notes.emptyHint': 'You can also press Ctrl+N.',
+  'notes.createFirst': 'Create the first note',
+  'notes.noSearchResults': 'No notes match “{q}”',
   'notes.createFolderFirst': 'Create a folder first, then add notes here.',
   'notes.selectFolderFirst': 'Select a folder to view and add notes.',
   'notes.folderLocked': 'Folder locked — unlock via right-click menu',
@@ -137,6 +142,7 @@ export const en = {
 
   // ── Note editor ──
   'editor.noNoteSelected': 'Select a note to view and edit',
+  'editor.emptyHint': 'Tip: type bbq + Space in the address bar to find a note.',
   'editor.noBody': 'No content yet',
   'editor.addFirstBody': 'Add content',
   'editor.bodyLabel': 'Section',
@@ -331,6 +337,7 @@ export const en = {
   'bookmark.lastBackup': 'Last backup: {date}',
   'bookmark.backups': 'Backups',
   'bookmark.noneYet': 'No backups yet',
+  'bookmark.emptyHint': 'A backup lets you restore your browser bookmarks later.',
   'bookmark.live': 'Live browser',
   'bookmark.backupView': 'Backup',
   'bookmark.results': 'Results',
@@ -578,6 +585,15 @@ export const en = {
   'sitepw.error.badCounter': 'Change number must be a whole number from 1 to {max}.',
   'sitepw.error.copy': 'Could not copy. Show the password, select it and press Ctrl+C.',
   'sitepw.note': 'Same master password + same site + same settings → always the same password. Runs on this device, never sent, never stored. If you forget the master password, these passwords cannot be created again.',
+
+  // ── X2: màn chào lần đầu ──
+  'welcome.title': 'Welcome to BBQOne',
+  'welcome.start': 'Get started',
+  'welcome.tip.local': 'Ready to use without an account — everything stays on this device.',
+  'welcome.tip.sections': 'Calendar, Notes, Bookmarks and Passwords & encryption are on the left bar.',
+  'welcome.tip.omnibox': 'Type “bbq” + Space in the address bar to find a note.',
+  'welcome.tip.shortcut': '{shortcut} opens BBQOne from anywhere (change it in Settings › Keyboard shortcuts).',
+  'welcome.tip.backup': 'Back up to a file in Settings; sign in if you want to sync several devices.',
 } as const
 
 export type I18nKey = keyof typeof en

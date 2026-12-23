@@ -5,6 +5,7 @@ import type { Editor } from '@tiptap/core'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CodeBlock from '@/components/notes/CodeBlock.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
 import SectionHeader from '@/components/ui/SectionHeader.vue'
 import { clearNoteDraft, saveNoteDraft } from '@/services/noteDraft.service'
 import { isRowMissingOnServerError } from '@/utils/syncConflict'
@@ -308,9 +309,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="note-editor">
     <template v-if="!notesStore.activeNote">
-      <p class="note-editor__empty retro-empty">
-        {{ t('editor.noNoteSelected') }}
-      </p>
+      <EmptyState icon="notes" :title="t('editor.noNoteSelected')" :hint="t('editor.emptyHint')" />
     </template>
     <template v-else-if="bodiesForEditor.length === 0">
       <p class="note-editor__empty retro-empty">
