@@ -187,8 +187,11 @@ if (C) {
     await errCode(C.decryptText(out1, '')),
     await errCode(C.encryptText('a'.repeat((C.TEXT_CRYPTO_MAX_CHARS ?? 0) + 1), PW)),
   ]
-  check('A1.11 chữ rỗng → "emptyText"; mật khẩu rỗng → "emptyPassword"; dài quá TEXT_CRYPTO_MAX_CHARS (1.000.000) → "tooLong"',
-    inputCodes.join(',') === 'emptyText,emptyPassword,emptyPassword,tooLong' && C.TEXT_CRYPTO_MAX_CHARS === 1_000_000,
+  // A2 Phần C (đổi có chủ đích): giới hạn 1.000.000 → 200.000 ký tự; chuỗi cần giải dài quá TEXT_CRYPTO_MAX_PAYLOAD_CHARS → "tooLong".
+  inputCodes.push(await errCode(C.decryptText(`bbqaes:1:${'A'.repeat((C.TEXT_CRYPTO_MAX_PAYLOAD_CHARS ?? 0) + 1)}`, PW)))
+  check('A1.11 chữ rỗng → "emptyText"; mật khẩu rỗng → "emptyPassword"; dài quá TEXT_CRYPTO_MAX_CHARS (200.000) / chuỗi giải quá TEXT_CRYPTO_MAX_PAYLOAD_CHARS (810.000) → "tooLong"',
+    inputCodes.join(',') === 'emptyText,emptyPassword,emptyPassword,tooLong,tooLong' && C.TEXT_CRYPTO_MAX_CHARS === 200_000 &&
+      C.TEXT_CRYPTO_MAX_PAYLOAD_CHARS === 810_000,
     inputCodes.join(','))
   const spaces = await C.decryptText(await C.encryptText('   ', PW), PW).catch((e) => ({ text: `LỖI ${e.code}` }))
   check('A1.12 chữ chỉ gồm khoảng trắng vẫn mã hóa được (không tự cắt) ', spaces.text === '   ', JSON.stringify(spaces.text))
@@ -196,7 +199,7 @@ if (C) {
   const alphabetOk = gen.every((p) => /^[A-HJ-NP-Za-km-z2-9]{20}$/.test(p))
   check('A1.13 generatePassword(): 20 ký tự, chữ + số không gây nhầm (bỏ 0 O 1 l I), 50 lần không trùng; kẹp 12…64',
     alphabetOk && new Set(gen).size === 50 && C.generatePassword(4).length === 12 && C.generatePassword(500).length === 64 &&
-      C.generatePassword(32).length === 32,
+      C.generatePassword(32).length === 32 && C.generatePassword(Number.NaN).length === 20, // A2 Phần C: NaN → 20
     gen.slice(0, 2).join(' | '))
   const src = read('src', 'utils', 'textCrypto.ts')
   const imports = [...src.matchAll(/^\s*import\s[^'"]*['"]([^'"]+)['"]/gm)].map((m) => m[1])
