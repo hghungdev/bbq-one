@@ -128,3 +128,16 @@ request, console sạch.
 ngắn (đã ghi trong SECURITY.md); tên trang cực dài (≥ 300 ký tự) với khối nâng cao mở có thể tràn dọc ~29 px; câu "Chrome hỏi
 lưu khi bạn đăng ký" chỉ đúng khi Chrome đang bật lưu mật khẩu; ô quyền `clipboardWrite` trong `CHROME-STORE-PERMISSIONS.md`
 chưa nhắc các nút Sao chép mới — nên sửa trước khi nộp Store; dòng "no known vulnerabilities" của 2.1.2 trong mô tả Store.
+
+## Đợt 3 (2026-12-23) — rà soát red team + vá trước khi phát hành
+
+> **Sir:** "Soát lại code và các bug có thể phát sinh … cẩn thận về vấn đề bảo mật nhất" → `specs/SEC-REDTEAM-2026-12-23.md`
+> (0 Nghiêm trọng / Cao; SEC-20 Vừa, SEC-21…23 Thấp). "Lên plan FIX SEC-21-22-23 … không muốn dự án đầu tiên bị dính bug này."
+
+| Mục | Commit (docs → code) | Test | Kiểm tra (Writer) |
+|---|---|---|---|
+| SEC20 (SEC-20 / 21 / 22 / 23) | `ba5d0fa` → `f32ac51`, `b604f22`, `e22b15c`, `a05bf39` (Opus 5.6) | ✅ SEC20 12/12 (RED 10) | PoC Chromium 20 / 20: CSP ghim chặn project Supabase khác (trang + service worker); mật khẩu ngẫu nhiên ẩn; clipboard tự xóa; cảnh báo tên trang; vector cũ nguyên |
+| SEC20b | `8a3ff36` → `b9a6096` (Opus 5.6) | ✅ SEC20b 5/5 (RED 5) | chép mật khẩu rồi chép chuỗi đã mã hóa → lần hẹn bị hủy, chuỗi còn nguyên; dòng báo còn hiện sau 3 giây; `build:store` với `.env.example` thoát mã 1 |
+| SEC20c | `793c4d1` → `700447a` (Opus 5.6) | ✅ SEC20c 4/4 (RED 4) | chuỗi bí mật 2FA + recovery key qua `copySecretToClipboard`; `build:store` thất bại xóa `dist/` cũ |
+
+**Lệnh build phát hành từ nay: `npm run build:store`** (xem `docs/DEPLOY-2.4.0.md`).
