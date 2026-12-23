@@ -6,7 +6,7 @@ cảnh; không cần dò lại repo.
 ## Quy ước
 
 - Trả lời + báo cáo **tiếng Việt**; tài liệu gọi người dùng là **"Sir"**.
-- Báo cáo: `specs/SEC-REDTEAM-<YYYY-MM-DD>.md`, đánh số tiếp **SEC-20** trở đi (SEC-1…12: 2026-10-29; SEC-13…18: 2026-10-30; SEC-19: Security Advisor 2026-10-30).
+- Báo cáo: `specs/SEC-REDTEAM-<YYYY-MM-DD>.md`, đánh số tiếp **SEC-25** trở đi (SEC-1…12: 2026-10-29; SEC-13…18: 2026-10-30; SEC-19: Security Advisor 2026-10-30; SEC-20…24: 2026-12-23).
 - Kế hoạch vá: `specs/ROADMAP-SEC.md` (thêm mục + bảng Trạng thái).
 - Khi Sir duyệt vá: `specs/<ID>-<slug>.spec.md` + `specs/<ID>-<slug>.test.mjs` → commit `docs(<ID>): spec + failing
   test` (RED) → code → `feat/fix(<ID>): …` (GREEN); làm thẳng trên `main`. Phiên bản: vá = số cuối, chức năng mới = số
@@ -73,7 +73,24 @@ phiên Supabase, cây bookmark Chrome của người dùng.
 - **SQL chạm schema `auth` phải chạy thử trên DB thật** theo từng bước có câu kiểm (vd `set local role authenticated; select …`)
   + khối gỡ; harness chỉ đọc chữ.
 
-## Còn mở (xem `specs/ROADMAP-SEC.md` + `specs/SEC-REDTEAM-2026-10-30.md`)
+## Phòng thủ thêm (2026-12-23, bản 2.4.0)
+
+- **Mục Mật khẩu & mã hóa** (`components/tools/*`, `utils/randomPassword.ts` / `sitePassword.ts` / `textCrypto.ts`): mã
+  không `chrome.storage` / `localStorage` / mạng / `console` / `v-html`; mount bằng `v-if` (rời mục là bỏ); ô chữ
+  `spellcheck="false"` + `autocomplete="off"`. Cửa vào mới duy nhất từ bên ngoài: **chuỗi mã hóa người khác gửi** dán vào
+  Giải mã (kiểm định dạng, trần 810.000 ký tự, kết quả chỉ vào `<textarea>`).
+- **Mật mã:** AES-256-GCM (salt + IV mới mỗi lần, AAD `bbqaes:1`), Argon2id 64 MiB · 3 lượt (`@noble/hashes`, kiểm chéo
+  với `crypto.argon2Sync` của Node trong harness A1 / A2 / A5); ngẫu nhiên = `crypto.getRandomValues` + lấy mẫu loại bỏ.
+  Thuật toán "Từ mật khẩu gốc" phiên bản 1 **đóng băng** từ khi 2.4.0 phát hành (6 vector cố định).
+- **Chuỗi cung ứng:** kiểm bằng `npm audit signatures` (chữ ký registry + provenance), `npm view <gói>@<bản> time` (tuổi bản
+  phát hành), quét `dist/` tìm host lạ / `eval`. T4: vite 6.4.6 + `overrides` `node-html-parser` ^9.
+- Manifest: thêm `commands` (`_execute_action`) + `default_locale` — không phải quyền, không mở cửa nào cho trang web.
+
+## Còn mở (xem `specs/ROADMAP-SEC.md` + `specs/SEC-REDTEAM-2026-10-30.md` + `specs/SEC-REDTEAM-2026-12-23.md`)
+
+SEC-20 (Vừa — "Từ mật khẩu gốc" không tên trang = một mật khẩu cho mọi nơi; chờ Sir chốt trước khi phát hành), SEC-21
+(`@noble/hashes` 2.5.1 mới 5 ngày, chưa ghim), SEC-22 (CSP mọi `*.supabase.co`), SEC-23 (mật khẩu ngẫu nhiên hiện sẵn +
+clipboard), SEC-24 (chưa kiểm: Chrome hỏi lưu ô mật khẩu gốc).
 
 SEC-13 ✅ 2.3.1 (đổi khóa nguyên tử — RPC `bbq_rekey_secure_folder` migration 020 / một lần ghi local), SEC-14 (Store còn 2.0.1, báo cáo công khai),
 SEC-15…18 (thấp / thông tin), SEC-3 (file sao lưu chữ thường → 2.4.0).
@@ -92,7 +109,9 @@ npm run build
 node .claude/skills/redteam-hacker/references/poc-browser.mjs --extension dist --seed specs/redteam/seed.json --scenario specs/redteam/bbqone-scenario.mjs --out /tmp/bbqone-poc
 ```
 `seed.json` gieo ghi chú có ảnh theo dõi / `onerror` / `javascript:` + bản sao lưu bookmark có `javascript:` / `data:`;
-kịch bản đi Lịch → Ghi chú (Shiki, tìm, dán HTML độc) → Bookmark (khôi phục). Kết quả 2026-10-29: 0 alert, 0 request
+kịch bản đi Lịch → Ghi chú (Shiki, tìm, dán HTML độc) → Bookmark (khôi phục). **Từ 2.4.0:** hồ sơ chỉ có `bbqone_local_*` sẽ
+hiện màn chào che thanh dọc → thêm `"bbqone_welcome_seen": true` vào seed (2026-12-23 chạy bằng bản seed tạm; `seed.json`
+trong repo chưa sửa). Mục thứ 4: `.shell__rail-item` chỉ số 3; ô `#randpw-*`, `#sitepw-*`, `#aes-*`. Kết quả 2026-10-29: 0 alert, 0 request
 ra ngoài, 0 vi phạm CSP, cây Chrome chỉ còn `https:`. Selector chính: `.shell__rail-item` (0 Lịch, 1 Ghi chú,
 2 Bookmark), `.note-item`, `.note-editor__prose`, `#bbqone-notes-search`, `.bm-tab__backup-item`, `.retro-confirm`.
 
@@ -102,3 +121,4 @@ ra ngoài, 0 vi phạm CSP, cây Chrome chỉ còn `https:`. Selector chính: `.
 |---|---|---|---|
 | 2026-10-29 | Toàn bộ (bản 2.1.0) | `specs/SEC-REDTEAM-2026-10-29.md` | 12 ca; SEC-1 (phần vá), 4, 5, 6, 7, 8 đã vá ở 2.1.1 |
 | 2026-10-30 | Toàn bộ, trọng tâm 2.1.2 → 2.3.0 (`fec9ac9`) | `specs/SEC-REDTEAM-2026-10-30.md` | 6 ca mới (SEC-13 Cao có PoC mất dữ liệu); SEC-1/2/9/10/11/12 của lần trước đã vá |
+| 2026-12-23 | Diff 2.3.2 → 2.4.0 (`537cd61..700c83b`) | `specs/SEC-REDTEAM-2026-12-23.md` | 0 Nghiêm trọng / Cao; SEC-20 Vừa (thiết kế, chốt trước phát hành), SEC-21…23 Thấp, SEC-24 chưa kiểm; PoC hồi quy + 8 PoC chèn mã mới đều sạch |
