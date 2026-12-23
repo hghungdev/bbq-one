@@ -8,7 +8,7 @@
 
 ## Vấn đề
 
-File sao lưu B1 (`Tải xuống/BBQOne/bbqone-*.json`) là chữ thường: thư mục Tải xuống hay được đồng bộ lên OneDrive / Google
+File sao lưu B1 (`Tải xuống/bbqone-backup-*.json`, `Tải xuống/bbqone-before-restore-*.json`, và bản tự động `Tải xuống/BBQOne/bbqone-auto-<thứ>.json`) là chữ thường: thư mục Tải xuống hay được đồng bộ lên OneDrive / Google
 Drive, mã độc đánh cắp file nhắm vào đó. Tự sao lưu chạy lúc mở popup nên **không thể hỏi mật khẩu mỗi lần**, mà cất khóa đối
 xứng trong kho máy thì kẻ lấy được kho lấy luôn khóa.
 

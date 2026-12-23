@@ -22,7 +22,7 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 const message = ref<string | null>(null)
 const copied = ref(false)
-// SEC16a: chuỗi bí mật là đường khôi phục duy nhất khi mất điện thoại — phải xác nhận đã lưu mới cho xác minh.
+// SEC16a: chuỗi bí mật là đường tự khôi phục (không có nó thì phải nhờ quản trị viên) khi mất điện thoại — phải xác nhận đã lưu mới cho xác minh.
 const savedSecret = ref(false)
 let copiedTimer: ReturnType<typeof setTimeout> | undefined
 // Y1: lượt bật mới / hủy / xác nhận xong → nhãn "đã chép" + ô tick "đã lưu" của chuỗi bí mật cũ không còn đúng.
