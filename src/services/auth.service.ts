@@ -4,6 +4,32 @@ import { createDetachedAuthClient, supabase } from './supabase'
 /** SEC15: mật khẩu đã đổi nhưng không nhận được phiên mới (mạng rớt đúng lúc) — phiên cũ đã bị thu hồi. */
 export const PASSWORD_CHANGED_RELOGIN = 'Đã đổi mật khẩu. Hãy đăng nhập lại bằng mật khẩu mới.'
 
+/** SEC15b: lỗi đổi mật khẩu có mã — store dịch sang ngôn ngữ giao diện theo `code`. */
+export type PasswordChangeErrorCode = 'wrongCurrent' | 'mfaRequired' | 'relogin' | 'uncertain'
+export class PasswordChangeError extends Error {
+  readonly code: PasswordChangeErrorCode
+  constructor(code: PasswordChangeErrorCode, message: string) {
+    super(message)
+    this.name = 'PasswordChangeError'
+    this.code = code
+  }
+}
+/** SEC15b: không biết máy chủ đã đổi hay chưa (mất phản hồi). */
+export const PASSWORD_CHANGE_UNCERTAIN =
+  'Không chắc mật khẩu đã đổi hay chưa (lỗi mạng). Hãy thử đăng nhập bằng mật khẩu mới; không được thì dùng mật khẩu cũ.'
+const ADOPT_ATTEMPTS = 3
+const ADOPT_RETRY_MS = 400
+
+/** SEC15b: `setSession` gọi mạng — thử lại vài lần trước khi bảo người dùng đăng nhập lại. */
+async function adoptSession(fresh: { access_token: string; refresh_token: string }): Promise<boolean> {
+  for (let i = 0; i < ADOPT_ATTEMPTS; i++) {
+    if (i > 0) await new Promise((r) => setTimeout(r, ADOPT_RETRY_MS))
+    const { error } = await supabase.auth.setSession(fresh)
+    if (!error) return true
+  }
+  return false
+}
+
 export async function setLoginDeadline(): Promise<void> {
   await chrome.storage.session.set({
     [AUTH_SESSION_DEADLINE_KEY]: Date.now() + SESSION_LOGIN_TIMEOUT_MS,
@@ -54,6 +80,7 @@ export const authService = {
    * SEC15: đổi mật khẩu trên một client TẠM — đăng nhập lại bằng mật khẩu hiện tại (kiểm mật khẩu cũ + phiên mới < 24 giờ),
    * nhập mã 2FA nếu tài khoản bật, đổi mật khẩu (máy chủ thu hồi mọi phiên khác), rồi mới đưa phiên của client tạm vào
    * client chính. Hỏng ở bước nào thì bỏ client tạm — phiên đang dùng không bị đụng.
+   * SEC15b: riêng khi mất phản hồi của `updateUser` thì GIỮ phiên tạm và đưa vào client chính (có thể máy chủ đã đổi).
    */
   async changePassword(params: {
     email: string
@@ -69,36 +96,53 @@ export const authService = {
     if (signErr) {
       const msg = signErr.message ?? ''
       if (/invalid login|invalid credentials|invalid email or password/i.test(msg)) {
-        throw new Error('Mật khẩu hiện tại không đúng.')
+        throw new PasswordChangeError('wrongCurrent', 'Mật khẩu hiện tại không đúng.')
       }
       throw new Error(signErr.message || 'Không xác minh được mật khẩu hiện tại.')
     }
     let fresh: { access_token: string; refresh_token: string }
+    let keepProbe = false
     try {
       const { data: aal } = await probe.auth.mfa.getAuthenticatorAssuranceLevel()
       if (aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+        const code = (params.mfaCode ?? '').trim()
+        // 2FA vừa bật ở máy khác: máy này chưa hỏi mã → báo cần mã, không gửi mã rỗng.
+        if (!code) throw new PasswordChangeError('mfaRequired', 'Cần mã xác thực 2 bước.')
         const { data: factors, error: listErr } = await probe.auth.mfa.listFactors()
         const factorId = factors?.totp[0]?.id
         if (listErr || !factorId) throw new Error(listErr?.message || 'No verified authenticator')
-        const { error: mfaErr } = await probe.auth.mfa.challengeAndVerify({ factorId, code: (params.mfaCode ?? '').trim() })
+        const { error: mfaErr } = await probe.auth.mfa.challengeAndVerify({ factorId, code })
         if (mfaErr) throw new Error(mfaErr.message || 'Invalid code')
       }
       const { error: upErr } = await probe.auth.updateUser({
         password: params.newPassword,
         current_password: params.currentPassword,
       })
-      if (upErr) throw new Error(upErr.message || 'Không cập nhật được mật khẩu mới.')
+      if (upErr) {
+        const rejected = typeof upErr.status === 'number' && upErr.status > 0 && upErr.status < 500
+        if (rejected) throw new Error(upErr.message || 'Không cập nhật được mật khẩu mới.')
+        // Mất phản hồi: máy chủ có thể ĐÃ đổi và thu hồi phiên chính → phiên tạm là phiên duy nhất còn sống.
+        keepProbe = true
+        try {
+          const { data } = await probe.auth.getSession()
+          if (data.session) {
+            await adoptSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token })
+          }
+        } catch {
+          /* best effort — vẫn báo "không chắc" bên dưới */
+        }
+        throw new PasswordChangeError('uncertain', PASSWORD_CHANGE_UNCERTAIN)
+      }
       const { data } = await probe.auth.getSession()
-      if (!data.session) throw new Error(PASSWORD_CHANGED_RELOGIN)
+      if (!data.session) throw new PasswordChangeError('relogin', PASSWORD_CHANGED_RELOGIN)
       fresh = { access_token: data.session.access_token, refresh_token: data.session.refresh_token }
     } catch (e) {
       // Bỏ phiên tạm (chỉ phiên này — scope 'local'); lỗi ở đây không được che lỗi gốc.
-      await probe.auth.signOut({ scope: 'local' }).catch(() => {})
+      if (!keepProbe) await probe.auth.signOut({ scope: 'local' }).catch(() => {})
       throw e
     }
     // Mật khẩu ĐÃ đổi; phiên cũ của client chính đã bị máy chủ thu hồi → nhận phiên mới.
-    const { error: adoptErr } = await supabase.auth.setSession(fresh)
-    if (adoptErr) throw new Error(PASSWORD_CHANGED_RELOGIN)
+    if (!(await adoptSession(fresh))) throw new PasswordChangeError('relogin', PASSWORD_CHANGED_RELOGIN)
     await setLoginDeadline()
   },
 }

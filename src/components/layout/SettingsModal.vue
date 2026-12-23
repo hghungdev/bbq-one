@@ -162,8 +162,9 @@ async function onGcalCopy(): Promise<void> {
   if (gcalCopied.value) setTimeout(() => (gcalCopied.value = false), 2000)
 }
 
-watch([acctPwCurrent, acctPwNew, acctPwConfirm], () => {
-  acctPwOk.value = false
+// SEC15b: đổi xong các ô được xóa trắng — chỉ ẩn dòng "đã đổi" khi người dùng gõ lại.
+watch([acctPwCurrent, acctPwNew, acctPwConfirm], ([cur, next, again]) => {
+  if (cur || next || again) acctPwOk.value = false
 })
 
 onMounted(() => {
