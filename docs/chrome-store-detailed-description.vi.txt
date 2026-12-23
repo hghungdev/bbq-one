@@ -55,7 +55,7 @@ CÓ GÌ MỚI TRONG 2.5.0
 ═══════════════════════════════════════════════════
 
 Mới: Mã hóa file sao lưu bằng mật khẩu (tùy chọn) — đặt mật khẩu sao lưu trong Cài đặt; khi khôi phục chỉ cần file và mật khẩu đó
-Sửa: Đổi mật khẩu tài khoản không còn làm bạn bị đăng xuất khi gõ sai mật khẩu hiện tại hoặc mã 6 số, và đổi xong có dòng xác nhận
+Sửa: Đổi mật khẩu tài khoản không còn làm bạn bị đăng xuất khi gõ sai mã 6 số hoặc rớt mạng giữa chừng, và có dòng xác nhận khi đổi xong
 An toàn hơn: Khi bật xác thực 2 bước, BBQOne yêu cầu bạn xác nhận đã lưu chuỗi bí mật
 Sửa: Màn hình chào không còn hiện khi bạn đã có dữ liệu; ô độ dài mật khẩu không còn thoáng báo lỗi trong lúc gõ
 Bảo mật: Cập nhật trình soạn thảo, bộ định tuyến và công cụ đóng gói; các bước kiểm tra tự động được ghim phiên bản và nay chặn cả lỗi bảo mật mức vừa
