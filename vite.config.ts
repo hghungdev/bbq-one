@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs'
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { crx } from '@crxjs/vite-plugin'
@@ -15,9 +16,11 @@ export default defineConfig(({ mode }) => {
     console.log(`[bbqone] CSP connect-src ghim: ${csp.source}`)
   } else if (mode === 'store') {
     // SEC20b: gói phát hành không được còn wildcard → dừng trước khi sinh file nào.
+    // SEC20c: lỗi xảy ra trước lúc Vite dọn dist/ → tự xóa bản build cũ để không nén nhầm.
+    rmSync(fileURLToPath(new URL('./dist', import.meta.url)), { recursive: true, force: true })
     throw new Error(
       '[bbqone] build:store dừng: CSP connect-src chưa ghim được — VITE_SUPABASE_URL trống hoặc không phải host supabase.co ' +
-        'hợp lệ. Sửa .env rồi chạy lại. Nếu đang có dist/ thì đó là bản build cũ, đừng nén.',
+        'hợp lệ. Sửa .env rồi chạy lại. Đã xóa dist/ cũ để tránh nén nhầm.',
     )
   } else {
     console.warn(

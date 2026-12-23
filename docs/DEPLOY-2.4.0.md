@@ -42,7 +42,7 @@ npm run build:store
 ```
 
 Lệnh này dừng với lỗi nếu CSP chưa ghim được vào host Supabase của Sir (`VITE_SUPABASE_URL` trong `.env` sai hoặc trống). Khi đó
-`dist/` nếu có là **bản build cũ** — sửa `.env`, chạy lại, đừng nén.
+`dist/` cũ **bị xóa** để không nén nhầm — sửa `.env` rồi chạy lại.
 
 Kiểm trước khi nén (mở `dist/manifest.json`):
 

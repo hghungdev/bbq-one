@@ -6,7 +6,7 @@ import RetroInput from '@/components/ui/RetroInput.vue'
 import type { TotpEnrollment } from '@/services/mfa.service'
 import { useAuthStore } from '@/stores/auth'
 import { useLangStore } from '@/stores/uiLang'
-import { copyTextToClipboard } from '@/utils/clipboard'
+import { copySecretToClipboard } from '@/utils/clipboard'
 
 /**
  * S2: Cài đặt › Xác thực 2 bước (TOTP, tùy chọn). Bật: QR + chuỗi bí mật → mã 6 số. Tắt: hỏi mã trước.
@@ -22,12 +22,14 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 const message = ref<string | null>(null)
 const copied = ref(false)
+let copiedTimer: ReturnType<typeof setTimeout> | undefined
 
 onMounted(() => {
   void auth.refreshMfa()
 })
 
 onBeforeUnmount(() => {
+  clearTimeout(copiedTimer)
   // Đóng Cài đặt giữa lúc bật → gỡ factor chưa xác minh.
   if (enroll.value) void auth.cancelTotpEnroll(enroll.value.factorId)
 })
@@ -97,8 +99,10 @@ function onConfirmDisable(): Promise<void> {
 
 async function onCopySecret(): Promise<void> {
   if (!enroll.value) return
-  copied.value = await copyTextToClipboard(enroll.value.secret)
-  setTimeout(() => (copied.value = false), 1500)
+  // SEC20c: chuỗi bí mật TOTP → hẹn tự xóa clipboard; giữ nhãn 4 giây để kịp đọc dòng báo.
+  copied.value = await copySecretToClipboard(enroll.value.secret)
+  clearTimeout(copiedTimer)
+  copiedTimer = setTimeout(() => (copied.value = false), 4000)
 }
 </script>
 
@@ -120,6 +124,9 @@ async function onCopySecret(): Promise<void> {
           {{ copied ? t('settings.gcal.copied') : t('settings.gcal.copy') }}
         </button>
       </div>
+      <p class="mfa-set__clears" role="status">
+        <template v-if="copied">{{ t('crypto.clipboardClears') }}</template>
+      </p>
       <label class="mfa-set__label" for="mfa-enroll-code">{{ t('mfa.codeLabel') }}</label>
       <RetroInput
         id="mfa-enroll-code"
@@ -231,6 +238,14 @@ async function onCopySecret(): Promise<void> {
   font-size: 12px;
   word-break: break-all;
   color: var(--text-primary);
+}
+
+.mfa-set__clears {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.35;
+  text-align: right;
 }
 
 .mfa-set__actions {
