@@ -8,7 +8,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import AppIcon from '@/components/ui/AppIcon.vue'
 import RetroButton from '@/components/ui/RetroButton.vue'
 import { useLangStore } from '@/stores/uiLang'
-import { copyTextToClipboard } from '@/utils/clipboard'
+import { copySecretToClipboard } from '@/utils/clipboard'
 import { secureFolderPasswordIssue } from '@/utils/passwordStrength'
 import {
   SITE_PASSWORD_DEFAULTS,
@@ -175,7 +175,7 @@ function clearAll(): void {
 
 async function copy(): Promise<void> {
   if (!output.value) return
-  const ok = await copyTextToClipboard(output.value)
+  const ok = await copySecretToClipboard(output.value)
   if (unmounted) return
   clearTimeout(copiedTimer)
   copied.value = ok
@@ -352,7 +352,12 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="sitepw__result">
-      <label class="ds-label" for="sitepw-output">{{ t('sitepw.output') }}</label>
+      <div class="sitepw__result-head">
+        <label class="ds-label" for="sitepw-output">{{ t('sitepw.output') }}</label>
+        <p class="sitepw__clears" role="status">
+          <template v-if="copied">{{ t('crypto.clipboardClears') }}</template>
+        </p>
+      </div>
       <div class="sitepw__box sitepw__box--output">
         <input
           id="sitepw-output"
@@ -606,8 +611,20 @@ onBeforeUnmount(() => {
   gap: 6px;
 }
 
-.sitepw__result > .ds-label {
-  padding-left: 4px;
+.sitepw__result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 10px 0 4px;
+}
+
+/* Cao bằng nhãn bên trái: hiện / mất không làm nhảy khung. */
+.sitepw__clears {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1;
 }
 
 /* Giữ sẵn 2 dòng: có kết quả thì ghi chú bên dưới không bị đẩy. */

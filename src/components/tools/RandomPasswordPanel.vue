@@ -7,7 +7,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import RetroButton from '@/components/ui/RetroButton.vue'
 import { useLangStore } from '@/stores/uiLang'
-import { copyTextToClipboard } from '@/utils/clipboard'
+import { copySecretToClipboard } from '@/utils/clipboard'
 import {
   RANDOM_PASSWORD_DEFAULTS,
   RANDOM_PASSWORD_LIMITS,
@@ -48,7 +48,8 @@ const bits = ref(0)
 const error = ref<PanelError | null>(null)
 const copyFailed = ref(false)
 const copied = ref(false)
-const showPassword = ref(true)
+/** SEC-23: ẩn sẵn (người đứng cạnh, chia sẻ màn hình) — nút Sao chép vẫn chạy khi đang ẩn. */
+const showPassword = ref(false)
 const rootRef = ref<HTMLElement | null>(null)
 
 let copiedTimer: ReturnType<typeof setTimeout> | undefined
@@ -114,7 +115,7 @@ function onKeydown(e: KeyboardEvent): void {
 async function copy(): Promise<void> {
   const text = password.value
   if (!text) return
-  const ok = await copyTextToClipboard(text)
+  const ok = await copySecretToClipboard(text)
   // Trong lúc chờ đã tạo mật khẩu khác → "Đã chép" sẽ nói sai về chuỗi đang hiện.
   if (unmounted || text !== password.value) return
   clearTimeout(copiedTimer)
@@ -141,7 +142,12 @@ onBeforeUnmount(() => {
 <template>
   <div ref="rootRef" class="randpw" @keydown="onKeydown">
     <div class="randpw__result">
-      <label class="ds-label" for="randpw-output">{{ t('randpw.output') }}</label>
+      <div class="randpw__result-head">
+        <label class="ds-label" for="randpw-output">{{ t('randpw.output') }}</label>
+        <p class="randpw__clears" role="status">
+          <template v-if="copied">{{ t('crypto.clipboardClears') }}</template>
+        </p>
+      </div>
       <div class="randpw__box randpw__box--output">
         <input
           id="randpw-output"
@@ -251,8 +257,20 @@ onBeforeUnmount(() => {
   padding-top: 6px;
 }
 
-.randpw__result > .ds-label {
-  padding-left: 4px;
+.randpw__result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 10px 0 4px;
+}
+
+/* Cao bằng nhãn bên trái: hiện / mất không làm nhảy khung. */
+.randpw__clears {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1;
 }
 
 .randpw__box {

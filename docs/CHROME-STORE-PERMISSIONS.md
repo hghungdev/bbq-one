@@ -47,19 +47,19 @@ Adds one item, "Open Dashboard", to the right-click menu of the extension's own 
 ### `alarms`
 
 ```text
-BBQOne uses chrome.alarms for background housekeeping only: (1) a 24-hour sync refresh for signed-in users; (2) a 5-minute retry that uploads changes made while offline; it does work only when there are pending changes and the user is signed in; (3) a one-shot alarm that finalizes a delete when its Undo window ends, so the delete still completes if the popup was closed; (4) for accounts that turned on note encryption, a one-shot auto-lock that clears the unlocked key from session memory after 30 minutes. For users who are not signed in, the sync alarms make no network requests.
+BBQOne uses chrome.alarms for background housekeeping only: (1) a 24-hour sync refresh for signed-in users; (2) a 5-minute retry that uploads changes made while offline; it does work only when there are pending changes and the user is signed in; (3) a one-shot alarm that finalizes a delete when its Undo window ends, so the delete still completes if the popup was closed; (4) for accounts that turned on note encryption, a one-shot auto-lock that clears the unlocked key from session memory after 30 minutes; (5) a one-shot alarm that clears the clipboard 60 seconds after the user copies a password or decrypted text from Passwords & encryption. For users who are not signed in, the sync alarms make no network requests.
 ```
 
 ### `clipboardWrite`
 
 ```text
-Powers the copy buttons the user clicks: "Copy note" in the note editor (copies the note's plain text), the copy button next to the private Google Calendar link in Settings, the copy button for the setup secret when the user turns on two-step verification (so they can keep it in a password manager), and the Copy buttons in Passwords & encryption (the password just created, or the encrypted / decrypted text). Alt+Enter on an address-bar suggestion copies that note section the same way. The extension writes only the text the user chose to copy, only on that action, and never reads from the clipboard.
+Powers the copy buttons the user clicks: "Copy note" in the note editor (copies the note's plain text), the copy button next to the private Google Calendar link in Settings, the copy button for the setup secret when the user turns on two-step verification (so they can keep it in a password manager), and the Copy buttons in Passwords & encryption (the password just created, or the encrypted / decrypted text). Alt+Enter on an address-bar suggestion copies that note section the same way. About 60 seconds after a password or decrypted text is copied there, the extension overwrites the clipboard with a single space so the secret does not stay in it. Apart from that it writes only the text the user chose to copy, and it never reads from the clipboard.
 ```
 
 ### `offscreen`
 
 ```text
-Fallback for the copy buttons above. The popup first copies with navigator.clipboard.writeText; if that fails (for example when the popup has lost focus), it asks the extension's service worker, which opens an offscreen document with reason CLIPBOARD, writes the text, and closes the document immediately. The offscreen document is used for nothing else.
+Fallback for the copy buttons above. The popup first copies with navigator.clipboard.writeText; if that fails (for example when the popup has lost focus), it asks the extension's service worker, which opens an offscreen document with reason CLIPBOARD, writes the text, and closes the document immediately. The same document overwrites the clipboard with a space 60 seconds after a password or decrypted text was copied from Passwords & encryption. It is used for nothing else.
 ```
 
 ### `bookmarks`

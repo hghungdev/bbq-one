@@ -4,13 +4,13 @@
  * hóa / giải mã văn bản. Mọi thứ chỉ nằm trong bộ nhớ của component — không lưu, không gửi, không ghi log; App.vue mount
  * bằng `v-if` nên rời tab là chữ + mật khẩu biến mất.
  */
-import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import RetroButton from '@/components/ui/RetroButton.vue'
 import RandomPasswordPanel from '@/components/tools/RandomPasswordPanel.vue'
 import SitePasswordPanel from '@/components/tools/SitePasswordPanel.vue'
 import { useLangStore } from '@/stores/uiLang'
-import { copyTextToClipboard } from '@/utils/clipboard'
+import { copySecretToClipboard, copyTextToClipboard } from '@/utils/clipboard'
 import { secureFolderPasswordIssue } from '@/utils/passwordStrength'
 import {
   TEXT_CRYPTO_MAX_PAYLOAD_CHARS,
@@ -76,6 +76,11 @@ const passwordIssue = computed(() =>
 const looksEncrypted = computed(
   () => mode.value === 'encrypt' && detectTextCryptoFormat(panes.encrypt.input) === 'bbq1',
 )
+
+// Đổi chế độ thì "Đã chép" / dòng tự xóa clipboard của chế độ trước không còn đúng.
+watch(mode, () => {
+  copied.value = null
+})
 
 function resetResult(m: PaneMode): void {
   panes[m].output = ''
@@ -178,7 +183,9 @@ async function copy(what: 'output' | 'password'): Promise<void> {
   const target = pane.value
   const text = what === 'output' ? target.output : password.value
   if (!text) return
-  const ok = await copyTextToClipboard(text)
+  // Chuỗi ĐÃ mã hóa không phải bí mật → không hẹn xóa clipboard; mật khẩu và văn bản đã giải mã thì có (SEC-23).
+  const isSecret = what === 'password' || mode.value === 'decrypt'
+  const ok = await (isSecret ? copySecretToClipboard(text) : copyTextToClipboard(text))
   if (unmounted) return
   clearTimeout(copiedTimer)
   if (!ok) {
@@ -273,6 +280,9 @@ onBeforeUnmount(() => {
           <div class="aes__pane">
             <div class="aes__pane-head">
               <label class="ds-label" for="aes-output">{{ outputLabel }}</label>
+              <p class="aes__clears" role="status">
+                <template v-if="mode === 'decrypt' && copied === 'output'">{{ t('crypto.clipboardClears') }}</template>
+              </p>
               <button
                 type="button"
                 class="ds-text-action"
@@ -346,7 +356,8 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <p id="aes-password-issue" class="aes__weak" role="status">
-            <template v-if="passwordIssue">
+            <template v-if="copied === 'password'">{{ t('crypto.clipboardClears') }}</template>
+            <template v-else-if="passwordIssue">
               <AppIcon name="alert" :size="14" />
               <span>{{ t(`crypto.weak.${passwordIssue}`) }}</span>
             </template>
@@ -484,6 +495,17 @@ html[data-theme='dark'] .aes__mode--on {
   gap: 8px;
   min-height: 30px;
   padding-left: 4px;
+}
+
+.aes__clears {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: right;
+  text-wrap: balance;
 }
 
 .aes__text {
