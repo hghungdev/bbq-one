@@ -74,7 +74,8 @@ check('T3.7 README: Version = phiên bản hiện tại (R6) + "What changed in 
     readme.indexOf('## What changed in 2.1.2') > 0 && sec.length > 0 && /Tiptap 3/.test(sec) && /vite 6/i.test(sec) && /CI|GitHub Actions/.test(sec) && /Dependabot/.test(sec),
   'README')
 const txt = read('docs', 'chrome-store-detailed-description.txt')
-const news = txt.slice(txt.indexOf("WHAT'S NEW"), txt.indexOf("WHAT'S NEW") + 1500)
+// R10 (đổi có chủ đích, 2.4.0): 6 dòng "New:" đẩy các dòng cũ ra ngoài 1.500 ký tự đầu → kiểm trên cả khối WHAT'S NEW.
+const news = txt.slice(txt.indexOf("WHAT'S NEW"), txt.indexOf('PRIVACY POLICY', txt.indexOf("WHAT'S NEW")))
 check("T3.8 Store: WHAT'S NEW bản hiện tại (R6) còn dòng Security thư viện + kiểm tự động và sao lưu ra file; Release 2.1.2 (highlights); permissions doc / DESIGN = phiên bản hiện tại",
   txt.includes(`WHAT'S NEW IN ${V}`) && /Security:.*(librar|editor).*(automat|check)/i.test(news) && /Backup files for use without an account/.test(news) &&
     /Release 2\.1\.2 \(highlights\)/.test(read('docs', 'CHROME-STORE-LISTING.md')) && read('docs', 'CHROME-STORE-PERMISSIONS.md').includes(`**v${V}**`) &&

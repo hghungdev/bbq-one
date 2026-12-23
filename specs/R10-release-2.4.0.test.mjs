@@ -1,5 +1,5 @@
 /**
- * FAILING TEST — R10: phát hành 2.4.0 (A2 mật khẩu trang web, A1 mã hóa văn bản, X1 phím tắt, X2 màn chào + trạng thái trống, X3 _locales).
+ * FAILING TEST — R10: phát hành 2.4.0 (A4 mật khẩu ngẫu nhiên, A2 / A5 mật khẩu từ mật khẩu gốc, A1 mã hóa văn bản, X1 phím tắt, X2 màn chào + trạng thái trống, X3 _locales).
  *
  * Chạy:   node specs/R10-release-2.4.0.test.mjs
  * GREEN sau khi áp specs/R10-release-2.4.0.spec.md.
@@ -53,10 +53,10 @@ check('R10.2 README: Version 2.4.0 + "What changed in 2.4.0" (mục lục, trư�
     readme.indexOf('- [What changed in 2.4.0]') < readme.indexOf('- [What changed in 2.3.2]') && sec.length > 0 &&
     /AES-256-GCM/.test(sec) && /Argon2id/.test(sec) && /bbqaes:1:/.test(sec) && /Alt\+Shift\+O/.test(sec) &&
     /welcome/i.test(sec) && /empty/i.test(sec) && /Vietnamese/i.test(sec) && /(never|not) (stored|saved)/i.test(sec) &&
-    /site password/i.test(sec) && /master password/i.test(sec),
+    /random password/i.test(sec) && /master password/i.test(sec),
   sec.slice(0, 160).replace(/\n/g, ' '))
 check('R10.3 README: bảng Features có dòng **Passwords & encryption** (sau Secure folders); bảng Keyboard shortcuts có Alt+Shift+O + Ctrl+Enter',
-  /AES-256-GCM/.test(featureRow) && /Argon2id/.test(featureRow) && /site password/i.test(featureRow) &&
+  /AES-256-GCM/.test(featureRow) && /Argon2id/.test(featureRow) && /random/i.test(featureRow) && /master password/i.test(featureRow) &&
     readme.indexOf('| **Secure folders** |') < readme.indexOf('| **Passwords & encryption** |') &&
     /Alt\+Shift\+O/.test(shortcuts) && /Ctrl\+Enter/.test(shortcuts) && /chrome:\/\/extensions\/shortcuts/.test(shortcuts),
   featureRow.slice(0, 120))
@@ -69,10 +69,10 @@ const earlierAt = en.indexOf('Earlier (2.1 – 2.3.2):', at)
 const newest = at < 0 || earlierAt < 0 ? '' : en.slice(at, earlierAt)
 const earlier = earlierAt < 0 ? '' : en.slice(earlierAt, en.indexOf('PRIVACY POLICY', earlierAt))
 const features = en.slice(en.indexOf('KEY FEATURES'), en.indexOf('PRIVACY-FIRST'))
-check("R10.4 mô tả Store (en): dòng đầu = extDescription; khối PASSWORDS & ENCRYPTION sau NOTES; WHAT'S NEW IN 2.4.0 có 5 dòng New: trước \"Earlier (2.1 – 2.3.2):\" (giữ dòng cũ, không còn tiêu đề 2.3.2)",
-  en.split('\n')[0].trim() === enLocale && features.indexOf('\nNOTES\n') >= 0 && features.indexOf('\nNOTES\n') < features.indexOf('\nPASSWORDS & ENCRYPTION\n') && /master password/i.test(features) &&
+check("R10.4 mô tả Store (en): dòng đầu = extDescription; khối PASSWORDS & ENCRYPTION sau NOTES; WHAT'S NEW IN 2.4.0 có 6 dòng New: trước \"Earlier (2.1 – 2.3.2):\" (giữ dòng cũ, không còn tiêu đề 2.3.2)",
+  en.split('\n')[0].trim() === enLocale && features.indexOf('\nNOTES\n') >= 0 && features.indexOf('\nNOTES\n') < features.indexOf('\nPASSWORDS & ENCRYPTION\n') && /master password/i.test(features) && /random password/i.test(features) &&
     /AES-256-GCM/.test(features) && /Argon2id/.test(features) && /Alt\+Shift\+O/.test(en) &&
-    (newest.match(/^New: /gm) ?? []).length === 5 && /site password/i.test(newest) && /encrypt/i.test(newest) && /Alt\+Shift\+O/.test(newest) && /welcome/i.test(newest) &&
+    (newest.match(/^New: /gm) ?? []).length === 6 && /random password/i.test(newest) && /master password/i.test(newest) && /encrypt/i.test(newest) && /Alt\+Shift\+O/.test(newest) && /welcome/i.test(newest) &&
     /Vietnamese/i.test(newest) && /Alt\+Enter copies just that section/.test(earlier) && /No automatic downloads/.test(earlier) &&
     /two-step verification/i.test(earlier) && !en.includes("WHAT'S NEW IN 2.3.2"),
   `dòng đầu "${en.split('\n')[0].slice(0, 60)}…" · New: ${(newest.match(/^New: /gm) ?? []).length}`)
@@ -84,7 +84,7 @@ const diacritics = (vi.match(/[àáảãạăằắẳẵặâầấẩẫậè�
 check('R10.5 mô tả Store tiếng Việt (file .vi.txt mới): dòng đầu = extDescription (vi); đủ 6 khối đúng thứ tự; bản dịch đầy đủ (không sót tiêu đề tiếng Anh), giữ thuật ngữ',
   vi.split('\n')[0].trim() === viLocale && viOrder.every((i, n) => i > 0 && (n === 0 || i > viOrder[n - 1])) &&
     !/KEY FEATURES|PRIVACY-FIRST|WHAT'S NEW|GETTING STARTED/.test(vi) && diacritics > 400 &&
-    ['AES-256-GCM', 'Argon2id', 'Alt+Shift+O', 'Row Level Security', 'Google Calendar', 'bbq', 'mật khẩu gốc', 'hghungdev.github.io/bbq-one/privacy-policy.html']
+    ['AES-256-GCM', 'Argon2id', 'Alt+Shift+O', 'Row Level Security', 'Google Calendar', 'bbq', 'mật khẩu gốc', 'ngẫu nhiên', 'hghungdev.github.io/bbq-one/privacy-policy.html']
       .every((k) => vi.includes(k)) &&
     vi.length > en.length * 0.75,
   `khối: ${viOrder.join(',')} · dấu: ${diacritics} · dài ${vi.length}/${en.length}`)
@@ -102,16 +102,19 @@ const policy = read('docs', 'privacy-policy.html')
 const toolPara = (/<p>\s*<strong>Password and encryption tools\.<\/strong>[\s\S]*?<\/p>/.exec(policy) ?? [''])[0]
 const security = read('SECURITY.md')
 const secTool = security.slice(security.indexOf('## Công cụ mã hóa văn bản (A1, 2.4.0)'))
-const secSite = security.slice(security.indexOf('## Mật khẩu trang web (A2, 2.4.0)'))
+const secSite = security.slice(security.indexOf('## Mật khẩu từ mật khẩu gốc (A2 / A5, 2.4.0)'))
+const secRandom = security.slice(security.indexOf('## Mật khẩu ngẫu nhiên (A4, 2.4.0)'))
 const design = read('DESIGN.md')
-check('R10.7 privacy policy có đoạn "Password and encryption tools." (không lưu / không gửi); SECURITY.md có mục A1 (bbqaes:1:, Argon2id 64 MiB, giới hạn) + mục A2 (đặc tả thuật toán v1 đóng băng); DESIGN 2.4.0 nhắc AesTool / EmptyState / WelcomeCard',
+check('R10.7 privacy policy có đoạn "Password and encryption tools." (không lưu / không gửi); SECURITY.md có mục A1 (bbqaes:1:, Argon2id 64 MiB, giới hạn) + mục A2 / A5 (đặc tả thuật toán v1 đóng băng, tên trang không bắt buộc) + mục A4 (ngẫu nhiên); DESIGN 2.4.0 nhắc AesTool / EmptyState / WelcomeCard',
   /(never|not) (stored|saved)/i.test(toolPara) && /(never|not) (sent|transmitted|synced)/i.test(toolPara) &&
     policy.includes('applies to extension version 2.1.0 and later') &&
     security.includes('## Công cụ mã hóa văn bản (A1, 2.4.0)') && /bbqaes:1:/.test(secTool) && /Argon2id/.test(secTool) && /64 MiB/.test(secTool) &&
     /150[.,]000/.test(secTool) && /mật khẩu yếu/i.test(secTool) &&
-    security.includes('## Mật khẩu trang web (A2, 2.4.0)') && /bbqone-site-password/.test(secSite) && /ĐÓNG BĂNG/.test(secSite) &&
+    security.includes('## Mật khẩu từ mật khẩu gốc (A2 / A5, 2.4.0)') && /bbqone-site-password/.test(secSite) && /ĐÓNG BĂNG/.test(secSite) &&
+    /không bắt buộc|được phép rỗng|để trống/i.test(secSite) && security.includes('## Mật khẩu ngẫu nhiên (A4, 2.4.0)') &&
+    /getRandomValues/.test(secRandom) && /lấy mẫu loại bỏ/i.test(secRandom) && /không lưu/i.test(secRandom) &&
     /SHA-256/.test(secSite) && /BigInt|số nguyên/i.test(secSite) && secSite.includes('!@#$%&*?-_=+') &&
-    design.includes(`\nversion: ${V}\n`) && /AesTool\.vue/.test(design) && /SitePasswordPanel\.vue/.test(design) && /EmptyState\.vue/.test(design) && /WelcomeCard\.vue/.test(design),
+    design.includes(`\nversion: ${V}\n`) && /AesTool\.vue/.test(design) && /SitePasswordPanel\.vue/.test(design) && /RandomPasswordPanel\.vue/.test(design) && /EmptyState\.vue/.test(design) && /WelcomeCard\.vue/.test(design),
   `privacy: ${toolPara.length} ký tự · SECURITY: ${secTool.length > 40}`)
 
 console.log('\n──────────────────────────────────────────────')

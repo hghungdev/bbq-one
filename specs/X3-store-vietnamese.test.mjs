@@ -52,8 +52,8 @@ check('X3.2 public/_locales/en + vi/messages.json: JSON hợp lệ, cùng bộ k
   !!en && !!vi && keys(en) === keys(vi) && keys(en) !== '' && filled(en) && filled(vi) && clean(enBuf) && clean(viBuf),
   `en [${keys(en)}] · vi [${keys(vi)}]`)
 
-const EN_DESC = 'Local-first notes, bookmarks, calendar, a site-password generator and AES encryption. Optional cloud sync. Private, works offline.'
-const VI_DESC = 'Ghi chú, bookmark, lịch, tạo mật khẩu cho trang web và mã hóa AES ngay trên máy. Đồng bộ tùy chọn. Riêng tư, dùng được khi mất mạng.'
+const EN_DESC = 'Local-first notes, bookmarks, calendar, a password generator and AES encryption. Optional cloud sync. Private, works offline.'
+const VI_DESC = 'Ghi chú, bookmark, lịch, tạo mật khẩu và mã hóa AES ngay trên máy. Đồng bộ tùy chọn. Riêng tư, dùng được khi mất mạng.'
 const used = [...manifestRaw.matchAll(/__MSG_([A-Za-z0-9_@]+)__/g)].map((m) => m[1])
 const undefinedKeys = used.filter((k) => !en?.[k]?.message || !vi?.[k]?.message)
 check('X3.3 mô tả ngắn đúng chuỗi đã chốt (en + vi), ≤ 132 ký tự; mọi __MSG_x__ trong manifest có khóa x ở cả hai file',
