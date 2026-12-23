@@ -137,19 +137,20 @@ Văn bản dán sẵn nằm trong `docs/CHROME-STORE-PERMISSIONS.md` — mỗi k
 Nếu Dashboard **không** hiện thêm ô quyền nào mới thì đúng — 2.4.0 không thêm quyền.
 
 ### 5.5. Test instructions (tùy chọn, nên điền để duyệt nhanh)
+> Ô này giới hạn **500 ký tự** — đừng thêm chữ.
 
 Dán đoạn sau:
 
 ```text
-No account is needed to test.
-1. Click the BBQOne toolbar icon. A short welcome card appears on a fresh profile; press Esc or "Get started".
-2. New in 2.4.0: click the lock icon on the left rail ("Passwords & encryption").
-   - Random: a password is already created (hidden; the eye icon shows it); change the length or character options and it regenerates; Copy copies it, and the clipboard is overwritten after 60 seconds.
-   - From master password: type any master password and press Enter; the same input always gives the same password.
-   - Encrypt / Decrypt: type text and a password, press Ctrl+Enter.
-   These tools run locally, make no network request and store nothing.
-3. Alt+Shift+O opens the popup from any tab (Settings > Keyboard shortcuts lists all shortcuts).
-Permissions are unchanged from 2.3.2. The new manifest keys "commands" and "default_locale" are not permissions.
+No account needed.
+1. Click the BBQOne icon. A welcome card appears on a fresh profile; press Esc.
+2. New in 2.4.0: the lock icon on the left rail ("Passwords & encryption").
+- Random: a hidden password is ready (the eye shows it). Copy copies it; the clipboard is cleared after 60 s.
+- From master password: type any password, press Enter.
+- Encrypt / Decrypt: text + password, Ctrl+Enter.
+All local: no network, nothing stored.
+3. Alt+Shift+O opens the popup.
+Permissions unchanged from 2.3.2.
 ```
 
 ### 5.6. Distribution

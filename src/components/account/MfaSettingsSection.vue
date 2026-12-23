@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import SettingsAccordionSection from '@/components/layout/SettingsAccordionSection.vue'
 import RetroButton from '@/components/ui/RetroButton.vue'
 import RetroInput from '@/components/ui/RetroInput.vue'
@@ -23,6 +23,11 @@ const error = ref<string | null>(null)
 const message = ref<string | null>(null)
 const copied = ref(false)
 let copiedTimer: ReturnType<typeof setTimeout> | undefined
+// Y1: lượt bật mới / hủy / xác nhận xong → nhãn "đã chép" của chuỗi bí mật cũ không còn đúng.
+watch(enroll, () => {
+  clearTimeout(copiedTimer)
+  copied.value = false
+})
 
 onMounted(() => {
   void auth.refreshMfa()

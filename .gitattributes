@@ -1,0 +1,2 @@
+# Y1: mã nguồn luôn LF trong working tree (harness specs/*.test.mjs so chuỗi có \n — CRLF làm ~15 harness FAIL giả trên Windows).
+* text=auto eol=lf

@@ -33,6 +33,8 @@ const TOGGLES = [
 ] as const
 /** Chép bí mật: đủ lâu để đọc dòng "Clipboard tự xóa sau 60 giây". */
 const SECRET_COPIED_MS = 4000
+/** Y1 (B-5): đang gõ dở số độ dài ("3" rồi "32") — chờ một nhịp rồi mới báo lỗi độ dài. */
+const BAD_LENGTH_DELAY_MS = 300
 const FAIR_BITS = 50
 const STRONG_BITS = 80
 /** Dài hơn mức này thì thu nhỏ chữ để vẫn thấy trọn mật khẩu trong ô. */
@@ -54,6 +56,7 @@ const showPassword = ref(false)
 const rootRef = ref<HTMLElement | null>(null)
 
 let copiedTimer: ReturnType<typeof setTimeout> | undefined
+let badLengthTimer: ReturnType<typeof setTimeout> | undefined
 let unmounted = false
 
 const strengthLevel = computed(() => {
@@ -73,6 +76,7 @@ const errorText = computed(() => {
 
 function generate(): void {
   clearTimeout(copiedTimer)
+  clearTimeout(badLengthTimer)
   copied.value = false
   copyFailed.value = false
   const options = { ...form, length: form.length === '' ? NaN : form.length }
@@ -81,8 +85,17 @@ function generate(): void {
     bits.value = randomPasswordBits(options)
     error.value = null
   } catch (e) {
+    const code = e instanceof RandomPasswordError ? e.code : 'unknown'
+    if (code === 'badLength') {
+      badLengthTimer = setTimeout(() => {
+        if (unmounted) return
+        password.value = ''
+        error.value = 'badLength'
+      }, BAD_LENGTH_DELAY_MS)
+      return
+    }
     password.value = ''
-    error.value = e instanceof RandomPasswordError ? e.code : 'unknown'
+    error.value = code
   }
 }
 
@@ -136,6 +149,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   unmounted = true
   clearTimeout(copiedTimer)
+  clearTimeout(badLengthTimer)
   password.value = ''
 })
 </script>

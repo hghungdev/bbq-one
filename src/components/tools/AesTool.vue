@@ -177,6 +177,8 @@ function onKeydown(e: KeyboardEvent): void {
 
 function clearAll(): void {
   if (busy.value) return
+  clearTimeout(copiedTimer)
+  copied.value = null
   pane.value.input = ''
   resetResult(paneMode.value)
   password.value = ''
