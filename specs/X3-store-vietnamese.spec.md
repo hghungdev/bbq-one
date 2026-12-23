@@ -22,7 +22,7 @@ tả ngắn bằng tiếng Anh ở Store và ở `chrome://extensions`.
 
    | Khóa | en | vi |
    |---|---|---|
-   | `extDescription` | `Local-first notes, bookmarks, calendar, a site-password generator and AES encryption. Optional cloud sync. Private, works offline.` | `Ghi chú, bookmark, lịch, tạo mật khẩu cho trang web và mã hóa AES ngay trên máy. Đồng bộ tùy chọn. Riêng tư, dùng được khi mất mạng.` |
+   | `extDescription` | `Local-first notes, bookmarks, calendar, a password generator and AES encryption. Optional cloud sync. Private, works offline.` | `Ghi chú, bookmark, lịch, tạo mật khẩu và mã hóa AES ngay trên máy. Đồng bộ tùy chọn. Riêng tư, dùng được khi mất mạng.` |
 
    Mỗi khóa dạng `{ "message": "…", "description": "…" }` (`description` = ghi chú cho người dịch, tiếng Anh). Mô tả ngắn
    ≤ **132 ký tự** (giới hạn của Store).
