@@ -2,19 +2,30 @@
 
 ## Short Description (132 chars max)
 
-Local-first notes, bookmarks, and calendar. Optional cloud sync and Google Calendar link. Private and offline-capable.
+Set by `extDescription` in `public/_locales/<language>/messages.json` (the Store shows the text for the user's language).
 
-_(118 characters — fits the 132 limit.)_
+**English:**
+
+Local-first notes, bookmarks, calendar, a site-password generator and AES encryption. Optional cloud sync. Private, works offline.
+
+**Vietnamese:**
+
+Ghi chú, bookmark, lịch, tạo mật khẩu cho trang web và mã hóa AES ngay trên máy. Đồng bộ tùy chọn. Riêng tư, dùng được khi mất mạng.
+
+_(130 and 132 characters — both fit the 132 limit.)_
 
 **Paste-ready plain text** (Chrome “Detailed description” box — same layout as legacy listing, ASCII separators):
 
-→ [`chrome-store-detailed-description.txt`](./chrome-store-detailed-description.txt)
+→ English: [`chrome-store-detailed-description.txt`](./chrome-store-detailed-description.txt)  
+→ Vietnamese: [`chrome-store-detailed-description.vi.txt`](./chrome-store-detailed-description.vi.txt)
 
 ---
 
 ## Detailed Description (store / long form)
 
-**BBQOne** is a privacy-minded productivity extension with **local-first defaults**: notes, bookmark backups, and a **calendar** — from one clean, compact popup dashboard (side rail for Calendar / Notes / Bookmarks; settings and account in the header).
+**BBQOne** is a privacy-minded productivity extension with **local-first defaults**: notes, bookmark backups, a **calendar**, and **password & encryption tools** — from one clean, compact popup dashboard (side rail for Calendar / Notes / Bookmarks / Passwords & encryption; settings and account in the header).
+
+**Release 2.4.0 (highlights):** Site passwords — one master password plus the site name always gives the same strong password for that site, a different one for every site, and nothing is stored; text encryption with a password (AES-256-GCM, key derived with Argon2id), on the device; keyboard shortcut Alt+Shift+O to open BBQOne from anywhere in Chrome, with a Keyboard shortcuts list in Settings; welcome tips on first use and empty lists that suggest the next step; Vietnamese Store listing. No new permission.
 
 **Release 2.3.2 (highlights):** Address-bar search shows each section of a note as its own suggestion (Enter opens it, Alt+Enter copies just that section), and backup files are no longer downloaded automatically — only when you click "Back up now" (automatic backup is optional, off by default). No new permission.
 
@@ -59,6 +70,14 @@ _(118 characters — fits the 132 limit.)_
 - Rename, move between regular folders, and delete from a compact settings menu on each row  
 - Optional **encrypted secure folders** (passphrase-gated content; AES‑GCM client-side where applicable)  
 
+**PASSWORDS & ENCRYPTION**
+
+- **Site passwords:** one master password + the site name → always the same strong password for that site (20 characters by default), a different one for every site  
+- Nothing is stored, so there is no password list to leak or sync — remember the master password, and enter the same site name and settings next time  
+- A weak master password weakens every site; `m.facebook.com` and `facebook.com` count as different sites  
+- **Text encryption:** encrypt and decrypt text with a password — AES-256-GCM, key derived with Argon2id  
+- Both tools run on the device and make no network requests; a forgotten password cannot be recovered  
+
 **BOOKMARKS**
 
 - Snapshot, browse, filter, and search your Chrome bookmark tree  
@@ -95,7 +114,7 @@ BBQOne does **not** run a behavioral ad network inside the extension. Read the P
 **LOOK & FEEL**  
 ═══════════════════════════════════════════════════  
 
-Clean, flat layout: a compact **side rail** for Calendar / Notes / Bookmarks (☀ theme and ☁ sync at its foot), **settings + account** in the header, one consistent icon set. Manual **light / dark** theme synced to storage; interface copy in **English** and **Vietnamese**.
+Clean, flat layout: a compact **side rail** for Calendar / Notes / Bookmarks / Passwords & encryption (☁ sync at its foot), **theme, settings + account** in the header, one consistent icon set. **Alt+Shift+O** opens BBQOne from anywhere in Chrome. Manual **light / dark** theme synced to storage; interface copy in **English** and **Vietnamese**.
 
 ---
 
@@ -140,7 +159,7 @@ Questions, bugs, or feature requests:
 
 1. Install the extension  
 2. Pin **BBQOne** in Chrome’s toolbar  
-3. Open the popup → **Dashboard** (notes, bookmarks, calendar)  
+3. Open the popup (or press **Alt+Shift+O**) → **Dashboard** (calendar, notes, bookmarks, passwords & encryption)  
 4. Create notes / manage bookmarks / add events anytime — **no account** required  
 5. **Optional:** Sign in to enable cloud backup & sync (Supabase)  
 
@@ -171,4 +190,5 @@ Productivity
 
 ## Language
 
-English (listing); **UI:** English + Vietnamese  
+**Listing:** English + Vietnamese (`_locales/en` + `_locales/vi`). In the Developer Dashboard, choose **Vietnamese** and paste [`chrome-store-detailed-description.vi.txt`](./chrome-store-detailed-description.vi.txt).  
+**UI:** English + Vietnamese (chosen in Settings, independent of Chrome's language)  

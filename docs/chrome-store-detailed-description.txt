@@ -1,4 +1,4 @@
-Local-first notes, bookmarks, and calendar. Optional cloud sync and Google Calendar link. Private and offline-capable.
+Local-first notes, bookmarks, calendar, a site-password generator and AES encryption. Optional cloud sync. Private, works offline.
 
 BBQOne is a privacy-minded productivity extension with local-first defaults. Capture notes, back up bookmarks, and plan your day with a built-in calendar — all from one clean, compact dashboard.
 
@@ -11,6 +11,11 @@ KEY FEATURES
 NOTES
 Rich text editing with code syntax highlighting, folders, and full-text search. Rename, move, or delete from each row's menu. Optional passphrase-protected secure folders (client-side AES-GCM encryption, 600,000 PBKDF2 iterations).
 Search from the address bar: type "bbq", press Space, then a keyword. Each section of a note is its own suggestion: Enter opens it; Alt+Enter copies that section. In Settings, choose whether suggestions show Title + snippet or Title only, or turn address-bar search off.
+
+PASSWORDS & ENCRYPTION
+Site passwords: type one master password and a website name, and BBQOne creates a strong password (20 characters by default) to paste into that site's sign-up or sign-in form. The same master password, site and settings always give the same password; every site gets a different one. BBQOne does not store any of this, so there is no password list to leak or sync. That means you need to remember your master password, make it long and hard to guess (a weak one weakens every site), and enter the same site name and settings next time (m.facebook.com and facebook.com count as different sites).
+Text encryption: encrypt and decrypt text with a password, using AES-256-GCM with a key derived from the password by Argon2id.
+Both tools run on your device and use no network. If you forget the password, BBQOne cannot recreate your site passwords or decrypt your text.
 
 BOOKMARKS
 Snapshot, browse, search, and restore your Chrome bookmark tree. Export as HTML. Delete all browser bookmarks safely: BBQOne saves a backup first and asks you to type DELETE. Backups sync to your account when you sign in.
@@ -28,7 +33,7 @@ CLOUD SYNC (OPTIONAL)
 Sign in with email and password to sync notes, bookmark backups, and events across devices. Changes made offline sync automatically when you're back online. Each account's data is isolated by server-side Row Level Security. Optional two-step verification: a 6-digit code from your authenticator app, enforced on the server.
 
 DESIGN
-Clean layout with a compact side rail for Calendar, Notes, and Bookmarks. Light and dark themes. English and Vietnamese interface. Undo for deletes.
+Clean layout with a compact side rail for four sections: Calendar, Notes, Bookmarks, and Passwords & encryption. Open BBQOne from anywhere in Chrome with Alt+Shift+O (change it in Settings › Keyboard shortcuts). Light and dark themes. English and Vietnamese interface. Undo for deletes.
 
 ═══════════════════════════════════════════════════
 PRIVACY-FIRST
@@ -38,18 +43,25 @@ No account required. No ads, no analytics, no tracking.
 No content scripts — BBQOne cannot read or modify the pages you visit.
 Without sign-in, your notes, bookmarks, and events stay on your device and BBQOne makes no network requests (fonts are bundled). After sign-in, BBQOne talks only to its Supabase backend for sign-in and sync.
 
+Your master password, the passwords created from it, and the text you encrypt or decrypt are never stored or sent.
+
 Encrypted before upload: notes in secure folders. Regular notes, folders, bookmark backups, and calendar events are stored under your account, isolated by Row Level Security.
 
 Google Calendar link: created only if you ask for it. Anyone with the link can read your calendar, so keep it private — you can replace or turn it off in Settings.
 
 ═══════════════════════════════════════════════════
-WHAT'S NEW IN 2.3.2
+WHAT'S NEW IN 2.4.0
 ═══════════════════════════════════════════════════
 
+New: Site passwords from one master password — a strong one per site, nothing stored
+New: Encrypt and decrypt text with a password (AES-256-GCM, Argon2id)
+New: Alt+Shift+O opens BBQOne from anywhere in Chrome
+New: Welcome tips and clearer empty lists
+New: Vietnamese Store listing
+
+Earlier (2.1 – 2.3.2):
 New: Address-bar search lists each section of a note as its own suggestion — Enter opens that section, Alt+Enter copies just that section
 Changed: No automatic downloads — backup files are saved only when you click "Back up now" in Settings (automatic daily backup is optional, off by default)
-
-Earlier (2.1 – 2.3.1):
 Fix: Changing, upgrading or protecting a secure folder is saved in one step — a dropped connection can no longer make notes unreadable
 New: Optional two-step verification for signed-in accounts — a 6-digit code from your authenticator app after the password (Settings)
 Safer: Delete all bookmarks backs up first and asks you to type DELETE — you can restore from the backup list
@@ -78,7 +90,8 @@ GETTING STARTED
 ═══════════════════════════════════════════════════
 
 1. Install and pin BBQOne in your toolbar
-2. Open the popup — Calendar, Notes, and Bookmarks are in the side rail
-3. Optional: Sign in to enable cloud sync and the Google Calendar link
+2. Open the popup — Calendar, Notes, Bookmarks, and Passwords & encryption are in the side rail
+3. Next time, press Alt+Shift+O to open BBQOne from anywhere in Chrome (change it in Settings › Keyboard shortcuts)
+4. Optional: Sign in to enable cloud sync and the Google Calendar link
 
 No account needed for core workflows.

@@ -17,7 +17,7 @@ When tokens change, update **`global.css` first**, then this document.
 
 ## Overview
 
-BBQOne is a **local-first** productivity popup: **Calendar**, **Notes**, and **Bookmarks**, with optional **Supabase cloud sync**. All UI runs inside extension pages (`index.html` popup); there are **no content scripts** on visited sites.
+BBQOne is a **local-first** productivity popup: **Calendar**, **Notes**, **Bookmarks**, and **Passwords & encryption**, with optional **Supabase cloud sync**. All UI runs inside extension pages (`index.html` popup); there are **no content scripts** on visited sites.
 
 **Design goals:**
 
@@ -130,9 +130,9 @@ The shell is a **flex column**: full-width header → body row (56 px icon rail 
 │ [logo] BBQOne     [● Today titles | count · Tomorrow n ⌄]   ☀ ⚙ 👤│  ← header, full width
 ├────┬─────────────────────────────────────────────────────────┤
 │ 📅 │ OfflineBanner / error strip (conditional)                │
-│ 📝 │ Tab content (calendar | notes 3-col grid | bookmarks)    │
-│ 🔖 │                                                         │
-│    │                                                         │
+│ 📝 │ Tab content (calendar | notes 3-col grid | bookmarks |   │
+│ 🔖 │              passwords & encryption)                     │
+│ 🔒 │                                                         │
 │ ☁  │  ← rail: icons only + tooltip; sync badge at the bottom  │
 └────┴─────────────────────────────────────────────────────────┘
 ```
@@ -149,6 +149,15 @@ The shell is a **flex column**: full-width header → body row (56 px icon rail 
 | Login / Logout | `IconButton` | Padlock (accent) vs door-out; no email in header |
 
 **Tabs:** `RetroButton variant="sm"` inside `.shell__tabs` segmented capsule. Active tab is filled with `var(--accent)` and `var(--on-accent)`; inactive tabs stay transparent but keep hover affordance.
+
+**Rail sections (`HEADER_TABS` in `App.vue`, top to bottom):**
+
+| Section | Icon | Content |
+|---------|------|---------|
+| Calendar (default) | `calendar` | `calendar/CalendarTab.vue` |
+| Notes | `notes` | 3-column grid (below) |
+| Bookmarks | `bookmark` | `bookmarks/BookmarkTab.vue` |
+| Passwords & encryption | `lock` | `tools/AesTool.vue` — mounted with `v-if`, so leaving the section discards everything typed in it |
 
 **Notes tab grid:**
 
@@ -331,6 +340,8 @@ color: var(--success);
 | `ListItemSettingsMenu` | `src/components/ui/ListItemSettingsMenu.vue` | 26×26 gear trigger; Teleport menu with rename / optional move / delete icons; flips up near viewport bottom |
 | `ThemeModeToggle` | `src/components/ui/ThemeModeToggle.vue` | Wraps `IconButton` + sun/moon SVG (17px) |
 | `RetroConfirm` | `src/components/ui/RetroConfirm.vue` | Destructive confirm dialog pattern |
+| `EmptyState` | `src/components/ui/EmptyState.vue` | Shared empty state: muted icon, one line, optional hint and one text action; `compact` for narrow columns (folders, backups) |
+| `WelcomeCard` | `src/components/ui/WelcomeCard.vue` | First-run dialog, shown once to new users without data; five tips; closes with ✕ / Esc / **Get started**, not by clicking the backdrop |
 
 **Icon stroke:** SVG icons in header/toolbar use **1.75** stroke width, **17×17** px — match when adding new icons.
 
@@ -381,6 +392,18 @@ Shared pattern:
 | Search panel | `CalendarSearchPanel.vue` |
 
 Upcoming (1-day) banner dismiss state: `chrome.storage.session` via `calendarBannerDismiss.service.ts`; cleared on sign-in.
+
+### Passwords & encryption
+
+| Piece | File |
+|-------|------|
+| Section shell, mode tabs, Encrypt / Decrypt | `src/components/tools/AesTool.vue` |
+| Site password (default mode) | `src/components/tools/SitePasswordPanel.vue` |
+
+- Three modes in a segmented `role="tablist"`: **Site password** · **Encrypt** · **Decrypt** (← → switch).
+- Key derivation takes a moment: show a `role="progressbar"` and lock the inputs while it runs. Changing any input clears the old result.
+- Password fields are hidden by default with an eye toggle. Weak-password hints warn but never block.
+- Nothing typed here is stored, sent or logged; every text field sets `spellcheck="false"` and `autocomplete="off"`.
 
 ### Notes & bookmarks
 
@@ -504,7 +527,7 @@ Before shipping a new screen or modal:
 ```yaml
 # Mirrors src/assets/styles/global.css — do not edit here without updating CSS
 product: BBQOne
-version: 2.3.2
+version: 2.4.0
 popup:
   minWidth: 720px
   height: 600px
