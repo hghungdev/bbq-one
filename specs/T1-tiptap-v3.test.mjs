@@ -70,8 +70,10 @@ const tiptapLock = Object.entries(lock)
   .filter(([k]) => /^node_modules\/@tiptap\/[^/]+$/.test(k))
   .map(([k, x]) => [k.slice('node_modules/'.length), x.version])
 const tiptapVers = [...new Set(tiptapLock.map(([, v]) => v))]
-check('T1.1 package.json khai @tiptap/core, pm, starter-kit, vue-3 = ^3.32.1; mọi @tiptap/* trong lock cùng một bản ≥ 3.32.1',
-  declared.every(([, r]) => r === '^3.32.1') && tiptapVers.length === 1 && gte(tiptapVers[0], '3.32.1'),
+// T6 (đổi có chủ đích, 2.5.0): không ghi cứng ^3.32.1 nữa — bốn gói khai CÙNG một dải ^3.x.y (≥ 3.32.1), lock một bản duy nhất.
+check('T1.1 package.json khai @tiptap/core, pm, starter-kit, vue-3 cùng một dải ^3.x.y ≥ 3.32.1; mọi @tiptap/* trong lock cùng một bản ≥ 3.32.1',
+  new Set(declared.map(([, r]) => r)).size === 1 && /^\^3\.\d+\.\d+$/.test(declared[0][1]) && gte(declared[0][1].slice(1), '3.32.1') &&
+    tiptapVers.length === 1 && gte(tiptapVers[0], '3.32.1'),
   `${declared.map(([n, r]) => `${n}@${r}`).join(', ')} · lock: ${tiptapVers.join(', ') || '(không có)'}`)
 
 // ── T1.2 schema thật ───────────────────────────────────────────────────────────────────────────────────────────────
