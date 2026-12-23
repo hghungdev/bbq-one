@@ -4,12 +4,19 @@ import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '@/services/supabase'
 import { bootstrapBookmarkBaseline } from '@/services/bookmarkAutoBackup.service'
 import { clearPersistedBookmarkTreeHash } from '@/utils/bookmarkFingerprint'
-import { authService } from '@/services/auth.service'
+import { authService, PasswordChangeError } from '@/services/auth.service'
 import { recoverSupabaseAuthFromStaleSession } from '@/services/supabaseAuthRecovery.service'
 import { BBQ_AUTH_LOGGED_IN_KEY } from '@/constants/storage'
 import { clearUpcomingBannerDismiss } from '@/services/calendarBannerDismiss.service'
 import { mfaService, type TotpEnrollment } from '@/services/mfa.service'
 import { useLangStore } from '@/stores/uiLang'
+
+/** SEC15b: mã lỗi đổi mật khẩu → khóa i18n (`mfaRequired` dùng `mfa.err.codeRequired`). */
+const PASSWORD_ERROR_KEYS = {
+  wrongCurrent: 'settings.pwErrWrongCurrent',
+  relogin: 'settings.pwErrRelogin',
+  uncertain: 'settings.pwErrUncertain',
+} as const
 
 export const useAuthStore = defineStore('auth', () => {
   const session = ref<Session | null>(null)
@@ -173,12 +180,23 @@ export const useAuthStore = defineStore('auth', () => {
     if (mfaEnabled.value && !mfaCode?.trim()) {
       throw new Error(useLangStore().t('mfa.err.codeRequired'))
     }
-    await authService.changePassword({
-      email,
-      currentPassword,
-      newPassword,
-      mfaCode,
-    })
+    try {
+      await authService.changePassword({ email, currentPassword, newPassword, mfaCode })
+    } catch (e) {
+      if (!(e instanceof PasswordChangeError)) throw e
+      const { t } = useLangStore()
+      if (e.code === 'mfaRequired') {
+        // 2FA vừa bật ở máy khác → nạp lại để ô mã hiện ra.
+        await refreshMfa()
+        throw new Error(t('mfa.err.codeRequired'))
+      }
+      if (e.code !== 'wrongCurrent') {
+        // 'relogin' / 'uncertain': phiên trong kho có thể đã đổi.
+        const { data } = await supabase.auth.getSession()
+        await applySession(data.session)
+      }
+      throw new Error(t(PASSWORD_ERROR_KEYS[e.code]))
+    }
     const { data } = await supabase.auth.getSession()
     await applySession(data.session)
   }

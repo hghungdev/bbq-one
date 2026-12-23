@@ -142,7 +142,6 @@ The shell is a **flex column**: full-width header → body row (56 px icon rail 
 | Control | Component | Notes |
 |---------|-----------|-------|
 | Theme | `ThemeModeToggle` | Single icon; toggles light/dark |
-| Clock | `IconButton` | Display only; tooltip shows UTC offset from settings |
 | Cloud sync | `CloudSyncStatusBadge` | When signed in; click = manual sync |
 | Local pending | `SyncStatusBadge` | When anonymous; prompts sign-in |
 | Settings | `IconButton` | Opens `SettingsModal` |
