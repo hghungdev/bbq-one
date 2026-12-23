@@ -1,5 +1,6 @@
 /**
- * A2: tạo mật khẩu cho trang web từ một mật khẩu gốc — tất định: cùng đầu vào → luôn cùng một mật khẩu, không cần lưu.
+ * A2 + A5: tạo mật khẩu từ một mật khẩu gốc — tất định: cùng đầu vào → luôn cùng một mật khẩu, không cần lưu. Tên trang
+ * và tài khoản không bắt buộc; bỏ trống tên trang (`''` trong ngữ cảnh) → một mật khẩu dùng chung cho mọi nơi.
  * Module thuần: không DOM, không API extension, không lưu trữ, không ghi log.
  *
  * ⚠ THUẬT TOÁN PHIÊN BẢN 1 ĐÃ ĐÓNG BĂNG. Đổi bất kỳ chi tiết nào (chuẩn hóa, ngữ cảnh, tham số Argon2id, bộ ký tự, thứ
@@ -52,7 +53,7 @@ export interface SitePasswordOptions extends Partial<SitePasswordCharsets> {
   length?: number
 }
 
-export type SitePasswordErrorCode = 'emptyMaster' | 'emptySite' | 'noCharset' | 'badLength' | 'badCounter'
+export type SitePasswordErrorCode = 'emptyMaster' | 'noCharset' | 'badLength' | 'badCounter'
 
 export class SitePasswordError extends Error {
   readonly code: SitePasswordErrorCode
@@ -123,7 +124,6 @@ export async function deriveSitePassword(
   const site = normalizeSite(opts.site)
 
   if (master === '') throw new SitePasswordError('emptyMaster')
-  if (site === '') throw new SitePasswordError('emptySite')
   if (enabled.length === 0) throw new SitePasswordError('noCharset')
   const minLength = Math.max(SITE_PASSWORD_LIMITS.minLength, enabled.length)
   if (!Number.isInteger(length) || length < minLength || length > SITE_PASSWORD_LIMITS.maxLength) {

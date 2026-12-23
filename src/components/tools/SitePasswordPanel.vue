@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * A2: tạo mật khẩu cho trang web từ mật khẩu gốc. Mọi thứ chỉ nằm trong bộ nhớ của component — không lưu, không gửi,
- * không ghi log; AesTool.vue mount bằng `v-if` nên rời chế độ là mật khẩu gốc biến mất.
+ * A2 + A5: tạo mật khẩu từ mật khẩu gốc; tên trang / tài khoản / lần đổi là tùy chọn nâng cao (đóng sẵn). Mọi thứ chỉ
+ * nằm trong bộ nhớ của component — không lưu, không gửi, không ghi log; AesTool.vue mount bằng `v-if` nên rời chế độ là
+ * mật khẩu gốc biến mất.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -28,7 +29,6 @@ const COPIED_MS = 1500
 /** Ô cần focus theo lỗi. */
 const ERROR_FIELD: Partial<Record<PanelError, string>> = {
   emptyMaster: 'sitepw-master',
-  emptySite: 'sitepw-site',
   noCharset: 'sitepw-lower',
   badLength: 'sitepw-length',
   badCounter: 'sitepw-counter',
@@ -55,6 +55,7 @@ const output = ref('')
 const error = ref<PanelError | null>(null)
 const showMaster = ref(false)
 const showOutput = ref(false)
+const advancedOpen = ref(false)
 const busy = ref(false)
 const progress = ref(0)
 const copied = ref(false)
@@ -72,15 +73,22 @@ const normalizedSite = computed(() => {
   const site = normalizeSite(form.site)
   return site !== '' && site !== form.site.trim() ? site : ''
 })
-const summary = computed(() =>
-  t('sitepw.summary', {
-    site: normalizeSite(form.site),
+const hasSite = computed(() => normalizeSite(form.site) !== '')
+const summary = computed(() => {
+  const settings = {
     length: form.length,
     sets: SETS.filter((name) => form[name])
       .map((name) => t(`sitepw.set.${name}`))
       .join(' '),
     counter: form.counter,
-  }),
+  }
+  return hasSite.value
+    ? t('sitepw.summary', { site: normalizeSite(form.site), ...settings })
+    : t('sitepw.summaryNoSite', settings)
+})
+/** Khối nâng cao có giá trị đang ảnh hưởng tới mật khẩu — phải nói ra cả khi khối đóng. */
+const advancedInUse = computed(
+  () => hasSite.value || normalizeAccount(form.account) !== '' || form.counter !== SITE_PASSWORD_DEFAULTS.counter,
 )
 const isNonDefault = computed(
   () =>
@@ -139,6 +147,8 @@ async function run(): Promise<void> {
     busy.value = false
   }
   if (unmounted) return
+  // Ô lỗi nằm trong khối đang đóng thì không focus được → mở khối trước.
+  if (error.value === 'badCounter') advancedOpen.value = true
   await nextTick()
   const field = error.value ? ERROR_FIELD[error.value] : undefined
   if (field) focusField(field)
@@ -159,6 +169,7 @@ function clearAll(): void {
   Object.assign(form, emptyForm())
   resetResult()
   showMaster.value = false
+  advancedOpen.value = false
   masterRef.value?.focus()
 }
 
@@ -222,43 +233,6 @@ onBeforeUnmount(() => {
           <span>{{ t(`sitepw.weak.${masterIssue}`) }}</span>
         </template>
       </p>
-
-      <label class="ds-label" for="sitepw-site">{{ t('sitepw.site') }}</label>
-      <div class="sitepw__box">
-        <input
-          id="sitepw-site"
-          v-model="form.site"
-          class="sitepw__input"
-          type="text"
-          placeholder="facebook.com"
-          spellcheck="false"
-          autocomplete="off"
-          autocapitalize="off"
-          aria-describedby="sitepw-site-normalized"
-          :aria-invalid="error === 'emptySite'"
-          :readonly="busy"
-        />
-      </div>
-      <p id="sitepw-site-normalized" class="sitepw__side" role="status">
-        <span v-if="normalizedSite" class="sitepw__ellipsis" :title="normalizedSite">
-          {{ t('sitepw.siteNormalized', { site: normalizedSite }) }}
-        </span>
-      </p>
-
-      <label class="ds-label" for="sitepw-account">{{ t('sitepw.account') }}</label>
-      <div class="sitepw__box">
-        <input
-          id="sitepw-account"
-          v-model="form.account"
-          class="sitepw__input"
-          type="text"
-          :placeholder="t('sitepw.accountPlaceholder')"
-          spellcheck="false"
-          autocomplete="off"
-          autocapitalize="off"
-          :readonly="busy"
-        />
-      </div>
     </div>
 
     <div class="sitepw__options">
@@ -282,22 +256,80 @@ onBeforeUnmount(() => {
           {{ t(`sitepw.set.${name}`) }}
         </label>
       </div>
-      <label class="ds-label sitepw__counter-label" for="sitepw-counter">{{ t('sitepw.counter') }}</label>
-      <input
-        id="sitepw-counter"
-        v-model.number="form.counter"
-        class="sitepw__number"
-        type="number"
-        step="1"
-        min="1"
-        :max="SITE_PASSWORD_LIMITS.maxCounter"
-        spellcheck="false"
-        autocomplete="off"
-        aria-describedby="sitepw-counter-hint"
-        :aria-invalid="error === 'badCounter'"
-        :readonly="busy"
-      />
-      <p id="sitepw-counter-hint" class="sitepw__hint">{{ t('sitepw.counterHint') }}</p>
+    </div>
+
+    <div class="sitepw__advanced">
+      <button
+        id="sitepw-advanced"
+        type="button"
+        class="ds-text-action sitepw__toggle"
+        :aria-expanded="advancedOpen"
+        aria-controls="sitepw-advanced-panel"
+        @click="advancedOpen = !advancedOpen"
+      >
+        <AppIcon name="chevron-right" :size="14" class="sitepw__chevron" />
+        {{ t('sitepw.advanced') }}
+        <span v-if="!advancedOpen && advancedInUse" class="sitepw__in-use">{{ t('sitepw.advancedOn') }}</span>
+      </button>
+      <!-- v-show: đóng khối không làm mất giá trị đã gõ. -->
+      <div v-show="advancedOpen" id="sitepw-advanced-panel" class="sitepw__fields sitepw__fields--advanced">
+        <label class="ds-label" for="sitepw-site">{{ t('sitepw.site') }}</label>
+        <div class="sitepw__box">
+          <input
+            id="sitepw-site"
+            v-model="form.site"
+            class="sitepw__input"
+            type="text"
+            placeholder="facebook.com"
+            spellcheck="false"
+            autocomplete="off"
+            autocapitalize="off"
+            aria-describedby="sitepw-site-normalized"
+            :readonly="busy"
+          />
+        </div>
+        <p id="sitepw-site-normalized" class="sitepw__side" role="status">
+          <span v-if="normalizedSite" class="sitepw__ellipsis" :title="normalizedSite">
+            {{ t('sitepw.siteNormalized', { site: normalizedSite }) }}
+          </span>
+        </p>
+
+        <label class="ds-label" for="sitepw-account">{{ t('sitepw.account') }}</label>
+        <div class="sitepw__box">
+          <input
+            id="sitepw-account"
+            v-model="form.account"
+            class="sitepw__input"
+            type="text"
+            :placeholder="t('sitepw.accountPlaceholder')"
+            spellcheck="false"
+            autocomplete="off"
+            autocapitalize="off"
+            :readonly="busy"
+          />
+        </div>
+        <!-- Giữ đủ 3 cột của lưới. -->
+        <span aria-hidden="true" />
+
+        <label class="ds-label" for="sitepw-counter">{{ t('sitepw.counter') }}</label>
+        <div class="sitepw__counter">
+          <input
+            id="sitepw-counter"
+            v-model.number="form.counter"
+            class="sitepw__number"
+            type="number"
+            step="1"
+            min="1"
+            :max="SITE_PASSWORD_LIMITS.maxCounter"
+            spellcheck="false"
+            autocomplete="off"
+            aria-describedby="sitepw-counter-hint"
+            :aria-invalid="error === 'badCounter'"
+            :readonly="busy"
+          />
+          <p id="sitepw-counter-hint" class="sitepw__side">{{ t('sitepw.counterHint') }}</p>
+        </div>
+      </div>
     </div>
 
     <div class="sitepw__actions">
@@ -350,6 +382,7 @@ onBeforeUnmount(() => {
       <p id="sitepw-summary" class="sitepw__summary" role="status">
         <template v-if="output">
           {{ summary }}
+          <span v-if="!hasSite" class="sitepw__no-site">{{ t('sitepw.noSiteHint') }}</span>
           <span v-if="isNonDefault" class="sitepw__non-default">{{ t('sitepw.nonDefault') }}</span>
         </template>
       </p>
@@ -360,10 +393,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* Khoảng cách vừa đủ để khối nâng cao MỞ + tóm tắt 3 dòng vẫn không cuộn trong 744 × 541. */
 .sitepw {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
   flex: 1 0 auto;
   min-width: 0;
 }
@@ -375,6 +409,46 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 10px 12px;
   padding: 6px 0 0 4px;
+}
+
+.sitepw__advanced {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.sitepw__toggle {
+  margin-left: -4px;
+}
+
+.sitepw__chevron {
+  transition: transform 0.12s linear;
+}
+
+.sitepw__toggle[aria-expanded='true'] .sitepw__chevron {
+  transform: rotate(90deg);
+}
+
+.sitepw__in-use {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  font-size: 11px;
+}
+
+.sitepw__counter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  grid-column: 2 / -1;
+  min-width: 0;
+}
+
+.sitepw__fields--advanced {
+  align-self: stretch;
+  row-gap: 6px;
+  padding-top: 0;
 }
 
 .sitepw__box {
@@ -450,7 +524,7 @@ onBeforeUnmount(() => {
 }
 
 .sitepw__number {
-  width: 68px;
+  width: 76px;
   margin: 0;
   padding: 6px 8px 6px 12px;
   border: 1px solid var(--input-border);
@@ -492,19 +566,6 @@ onBeforeUnmount(() => {
 .sitepw__set input:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-}
-
-.sitepw__counter-label {
-  margin-left: auto;
-}
-
-.sitepw__hint {
-  flex: 1 0 100%;
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--font-size-sm);
-  line-height: 1.4;
-  text-align: right;
 }
 
 .sitepw__actions {
@@ -560,6 +621,7 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 
+.sitepw__no-site,
 .sitepw__non-default {
   display: block;
   color: var(--text-primary);
@@ -575,6 +637,7 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sitepw__chevron,
   .sitepw__progress-fill {
     transition: none;
   }
