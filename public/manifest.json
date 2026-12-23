@@ -21,6 +21,11 @@
   "omnibox": {
     "keyword": "bbq"
   },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+O", "mac": "Alt+Shift+O" }
+    }
+  },
   "background": {
     "service_worker": "src/background.ts",
     "type": "module"

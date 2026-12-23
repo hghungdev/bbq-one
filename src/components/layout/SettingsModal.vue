@@ -10,6 +10,7 @@ import AccountEncryptionSetupModal from '@/components/account/AccountEncryptionS
 import BackupSettingsSection from '@/components/backup/BackupSettingsSection.vue'
 import MfaSettingsSection from '@/components/account/MfaSettingsSection.vue'
 import OmniboxSettingsSection from '@/components/layout/OmniboxSettingsSection.vue'
+import ShortcutsSettingsSection from '@/components/layout/ShortcutsSettingsSection.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAccountCryptoStore } from '@/stores/accountCrypto'
 import { useLangStore } from '@/stores/uiLang'
@@ -226,6 +227,9 @@ onUnmounted(() => {
 
         <!-- S12: gợi ý thanh địa chỉ — Tên + đoạn trích / Chỉ tên / Tắt. -->
         <OmniboxSettingsSection />
+
+        <!-- X1: phím mở BBQOne + bảng phím tắt trong app. -->
+        <ShortcutsSettingsSection />
 
         <!-- B1: sao lưu ra file — người không đăng nhập; FEATURES.backupFileSignedIn bật thì người đăng nhập chỉ tải. -->
         <BackupSettingsSection
