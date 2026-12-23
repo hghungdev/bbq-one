@@ -22,8 +22,8 @@ jobs:
       - run: npm ci
       - name: Lỗ hổng — bản đóng gói (chặn từ mức vừa)
         run: npm audit --omit=dev --audit-level=moderate
-      - name: Lỗ hổng — công cụ build (chặn từ mức cao)
-        run: npm audit --audit-level=high
+      - name: Lỗ hổng — công cụ build (chặn từ mức vừa)
+        run: npm audit --audit-level=moderate
       - name: Build (gồm vue-tsc)
         run: cp .env.example .env && npm run build
       - name: Test harness (specs/*.test.mjs)
