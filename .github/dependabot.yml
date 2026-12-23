@@ -10,7 +10,13 @@ updates:
         patterns: ['@tiptap/*']
       build-tools:
         patterns: ['vite', '@vitejs/*', '@crxjs/*', 'typescript', 'vue-tsc']
+    # SEC-21: bản phát hành phải đủ tuổi mới mở PR nâng cấp (cập nhật bảo mật không bị trễ).
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
