@@ -539,6 +539,7 @@ export const en = {
   'crypto.clear': 'Clear',
   'crypto.copy': 'Copy',
   'crypto.copied': 'Copied',
+  'crypto.clipboardClears': 'Clipboard clears itself in 60 seconds.',
   'crypto.error.format': 'This is not text encrypted by this tool. Check that you copied all of it.',
   'crypto.error.auth': 'Wrong password, or the encrypted text was changed.',
   'crypto.error.emptyText': 'Enter the text to encrypt.',

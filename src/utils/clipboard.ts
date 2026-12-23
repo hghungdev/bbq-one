@@ -10,6 +10,7 @@
  *
  * Strategy hiện tại: thử popup writeText trước, fallback sang background offscreen.
  */
+import { requestClipboardClear } from '@/services/clipboardClear.service'
 
 /**
  * Ghi text vào OS clipboard.
@@ -40,3 +41,9 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   }
 }
 
+/** SEC-23: chép nội dung bí mật — như `copyTextToClipboard`, chép được thì hẹn tự xóa clipboard sau 60 giây. */
+export async function copySecretToClipboard(text: string): Promise<boolean> {
+  const ok = await copyTextToClipboard(text)
+  if (ok) void requestClipboardClear()
+  return ok
+}

@@ -43,6 +43,11 @@ import {
   isRecoverableRefreshTokenAuthError,
   recoverSupabaseAuthFromStaleSession,
 } from '@/services/supabaseAuthRecovery.service'
+import {
+  CLIPBOARD_CLEAR_ALARM,
+  isScheduleClipboardClearMessage,
+  scheduleClipboardClear,
+} from '@/services/clipboardClear.service'
 import { OFFSCREEN_CLIPBOARD_LOCK, withWebLock } from '@/utils/webLock'
 import {
   ACCOUNT_AUTOLOCK_ALARM,
@@ -160,6 +165,13 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     void purgeExpiredSessionDek()
     return
   }
+  if (alarm.name === CLIPBOARD_CLEAR_ALARM) {
+    // SEC-23: ghi đè "mù" bằng một dấu cách (chuỗi rỗng thì execCommand('copy') không ghi gì).
+    void copyViaOffscreen(' ').catch((e: unknown) => {
+      console.warn('[BBQOne] không xóa được clipboard:', e)
+    })
+    return
+  }
   if (alarm.name === PENDING_DELETE_FLUSH_ALARM) {
     void flushOrphanedPendingDeleteCommits('respect-expiry').then(scheduleOrphanExpiryAlarm)
     return
@@ -189,7 +201,10 @@ function isCopyToOsClipboardMessage(msg: unknown): msg is CopyToOsClipboardMessa
   return typeof (p as { text?: unknown }).text === 'string'
 }
 
-/** Ghi chữ vào clipboard hệ điều hành qua offscreen document (execCommand) — nút ⧉ (fallback) + thanh địa chỉ (F1). */
+/**
+ * Ghi chữ vào clipboard hệ điều hành qua offscreen document (execCommand) — nút ⧉ (fallback), thanh địa chỉ (F1),
+ * tự xóa clipboard (SEC-23).
+ */
 async function copyViaOffscreen(text: string): Promise<{ ok: boolean; error?: string }> {
   const offscreenUrl = chrome.runtime.getURL('offscreen.html')
   return withWebLock(OFFSCREEN_CLIPBOARD_LOCK, async () => {
@@ -219,6 +234,11 @@ chrome.runtime.onMessage.addListener((msg: unknown, _sender, sendResponse) => {
       if (isFlushPendingDeletesMessage(msg)) {
         await flushOrphanedPendingDeleteCommits('respect-expiry')
         await scheduleOrphanExpiryAlarm()
+        sendResponse({ ok: true })
+        return
+      }
+      if (isScheduleClipboardClearMessage(msg)) {
+        await scheduleClipboardClear()
         sendResponse({ ok: true })
         return
       }

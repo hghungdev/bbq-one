@@ -66,8 +66,8 @@ Compress-Archive -Path dist\* -DestinationPath 261223_final.zip
 
 Nạp `dist/` vào Chrome (`chrome://extensions` → Developer mode → Load unpacked) rồi thử các mục máy chưa kiểm thay được:
 
-1. **Popup thật** → icon ổ khóa → chế độ **Ngẫu nhiên**: đã có sẵn mật khẩu → Sao chép → dán vào ô mật khẩu của một trang
-   đăng ký thật. Xem Chrome có hỏi lưu mật khẩu không (chỉ hỏi khi Chrome đang bật lưu mật khẩu).
+1. **Popup thật** → icon ổ khóa → chế độ **Ngẫu nhiên**: đã có sẵn mật khẩu (đang ẩn) → Sao chép → dán vào ô mật khẩu của một
+   trang đăng ký thật. Đợi hơn 60 giây rồi dán lại vào Notepad → chỉ ra một dấu cách. Xem Chrome có hỏi lưu mật khẩu không (chỉ hỏi khi Chrome đang bật lưu mật khẩu).
 2. Chế độ **Từ mật khẩu gốc**: gõ mật khẩu gốc → Tạo → Sao chép. Đóng popup, mở lại, gõ y hệt → phải ra **đúng chuỗi cũ**.
 3. Bấm **Alt+Shift+O** ở một trang web bất kỳ → popup mở.
 4. Gõ mật khẩu gốc có dấu bằng **Unikey / EVKey**, bấm icon con mắt xem có đúng chữ không.
@@ -124,8 +124,9 @@ Văn bản dán sẵn nằm trong `docs/CHROME-STORE-PERMISSIONS.md` — mỗi k
 | Ô | Việc |
 |---|---|
 | **Single purpose description** | **MỚI** — dán lại khối "Single Purpose" (đã thêm câu về công cụ mật khẩu / mã hóa) |
-| Justification — `clipboardWrite` | **MỚI** — dán lại (đã thêm nút Sao chép trong Mật khẩu & mã hóa) |
-| Justification — `storage`, `unlimitedStorage`, `contextMenus`, `alarms`, `offscreen`, `bookmarks`, `downloads`, host `*.supabase.co` | Giữ nguyên |
+| Justification — `clipboardWrite` | **MỚI** — dán lại (đã thêm nút Sao chép trong Mật khẩu & mã hóa + clipboard tự xóa) |
+| Justification — `alarms`, `offscreen` | **MỚI** — dán lại (đã thêm việc xóa clipboard sau 60 giây) |
+| Justification — `storage`, `unlimitedStorage`, `contextMenus`, `bookmarks`, `downloads`, host `*.supabase.co` | Giữ nguyên |
 | Are you using remote code? | Giữ nguyên: **No** |
 | Data usage (các ô tick loại dữ liệu) | Giữ nguyên — công cụ mật khẩu / mã hóa không thu thập, không lưu, không gửi dữ liệu nào |
 | Privacy policy URL | Giữ nguyên |
@@ -140,7 +141,7 @@ Dán đoạn sau:
 No account is needed to test.
 1. Click the BBQOne toolbar icon. A short welcome card appears on a fresh profile; press Esc or "Get started".
 2. New in 2.4.0: click the lock icon on the left rail ("Passwords & encryption").
-   - Random: a password is already shown; change the length or character options and it regenerates; Copy copies it.
+   - Random: a password is already created (hidden; the eye icon shows it); change the length or character options and it regenerates; Copy copies it, and the clipboard is overwritten after 60 seconds.
    - From master password: type any master password and press Enter; the same input always gives the same password.
    - Encrypt / Decrypt: type text and a password, press Ctrl+Enter.
    These tools run locally, make no network request and store nothing.

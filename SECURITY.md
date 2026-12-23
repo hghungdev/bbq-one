@@ -141,7 +141,8 @@ Nếu **có** dữ liệu khi không đăng nhập, kiểm tra lại policy và 
   là bỏ. Ô nhập đặt `spellcheck="false"` + `autocomplete="off"`.
 - **Giới hạn:** mật khẩu yếu vẫn đoán được (Argon2id chỉ làm mỗi lần đoán đắt hơn; công cụ cảnh báo, không chặn); không chống
   máy đã nhiễm mã độc; chuỗi mã hóa không giấu độ dài văn bản; nội dung đã bấm Sao chép nằm trong clipboard của hệ điều
-  hành; quên mật khẩu là không giải được.
+  hành (mật khẩu và văn bản đã giải mã thì tự xóa sau 60 giây — giới hạn ở mục Mật khẩu ngẫu nhiên; chuỗi đã mã hóa thì
+  không); quên mật khẩu là không giải được.
 
 ## Mật khẩu ngẫu nhiên (A4, 2.4.0)
 
@@ -155,8 +156,15 @@ Nếu **có** dữ liệu khi không đăng nhập, kiểm tra lại policy và 
   bắt buộc đủ mỗi bộ — đáng kể nhất khi mật khẩu ngắn.
 - **Không lưu, không gửi, không log:** mật khẩu chỉ nằm trong bộ nhớ của component; rời chế độ hoặc đóng popup là bỏ. Thiết lập
   cũng không được nhớ.
-- **Giới hạn:** không tạo lại được — người dùng phải tự lưu; mật khẩu hiện sẵn trên màn hình (có nút ẩn); mật khẩu đã bấm Sao
-  chép nằm trong clipboard của hệ điều hành; không chống máy đã nhiễm mã độc.
+- **Ẩn mặc định (SEC-23):** ô mật khẩu che chữ cho tới khi bấm icon con mắt; Sao chép chạy được khi đang ẩn.
+- **Clipboard tự xóa sau 60 giây (SEC-23):** áp dụng khi chép mật khẩu ngẫu nhiên, mật khẩu tạo từ mật khẩu gốc, mật khẩu mã
+  hóa và văn bản đã giải mã. Trang chỉ gửi tín hiệu cho service worker (không kèm nội dung), alarm `bbqone-clipboard-clear` hết
+  giờ thì ghi đè clipboard bằng một dấu cách; chép bí mật lần nữa thì tính lại từ đầu.
+  Lần xóa này **"mù"**: BBQOne không có quyền đọc clipboard nên ghi đè **dù lúc đó clipboard đang chứa gì**, kể cả thứ người dùng
+  vừa chép từ chương trình khác. Lịch sử clipboard của hệ điều hành (Windows Clipboard History, Win+V) **không** bị xóa. Chrome
+  đã đóng thì không xóa được đúng hạn.
+- **Giới hạn:** không tạo lại được — người dùng phải tự lưu; trong lúc chưa bị xóa, chương trình khác đọc được mật khẩu trong
+  clipboard; không chống máy đã nhiễm mã độc.
 
 ## Mật khẩu từ mật khẩu gốc (A2 / A5, 2.4.0)
 

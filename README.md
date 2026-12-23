@@ -78,7 +78,7 @@ A new section for passwords and encryption, and an easier start. No new permissi
 
 Build tools patched: vite 6.4.6, and `node-html-parser` 9 through `overrides` (`specs/T4-build-tools-audit.spec.md`). This does not change the package users install.
 
-Security hardening before release (`specs/SEC20-hardening-2.4.0.spec.md`): when `VITE_SUPABASE_URL` is a valid `https://<project-ref>.supabase.co` address, the build narrows the Content Security Policy to that one Supabase host.
+Security hardening before release (`specs/SEC20-hardening-2.4.0.spec.md`): when `VITE_SUPABASE_URL` is a valid `https://<project-ref>.supabase.co` address, the build narrows the Content Security Policy to that one Supabase host. The random password is hidden until you click the eye icon. About 60 seconds after you copy a password or decrypted text from *Passwords & encryption*, BBQOne overwrites the clipboard — whatever it holds by then; the operating system's clipboard history (Windows: Win+V) is not cleared.
 
 ## What changed in 2.3.2
 

@@ -541,6 +541,7 @@ export const vi: Record<I18nKey, string> = {
   'crypto.clear': 'Xóa',
   'crypto.copy': 'Sao chép',
   'crypto.copied': 'Đã chép',
+  'crypto.clipboardClears': 'Clipboard tự xóa sau 60 giây.',
   'crypto.error.format': 'Đây không phải chuỗi đã mã hóa. Kiểm tra xem đã chép đủ cả chuỗi chưa.',
   'crypto.error.auth': 'Sai mật khẩu, hoặc chuỗi mã hóa đã bị sửa.',
   'crypto.error.emptyText': 'Hãy nhập văn bản cần mã hóa.',
