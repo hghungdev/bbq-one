@@ -398,11 +398,14 @@ Upcoming (1-day) banner dismiss state: `chrome.storage.session` via `calendarBan
 | Piece | File |
 |-------|------|
 | Section shell, mode tabs, Encrypt / Decrypt | `src/components/tools/AesTool.vue` |
-| Site password (default mode) | `src/components/tools/SitePasswordPanel.vue` |
+| Random (default mode) | `src/components/tools/RandomPasswordPanel.vue` |
+| From master password | `src/components/tools/SitePasswordPanel.vue` |
 
-- Three modes in a segmented `role="tablist"`: **Site password** · **Encrypt** · **Decrypt** (← → switch).
+- Four modes in a segmented `role="tablist"`, one row in both languages: **Random** · **From master password** · **Encrypt** · **Decrypt** (← → switch).
+- **Random** has a password ready on open and makes a new one on every setting change; the strength line and the error share one row, so nothing jumps.
+- **From master password** asks only for the master password. Site name, account and change number sit in a collapsed *Advanced* block (`aria-expanded`); when it is closed but in use, the toggle says so.
 - Key derivation takes a moment: show a `role="progressbar"` and lock the inputs while it runs. Changing any input clears the old result.
-- Password fields are hidden by default with an eye toggle. Weak-password hints warn but never block.
+- Password fields are hidden by default with an eye toggle, except the random password, which is shown. Weak-password hints warn but never block.
 - Nothing typed here is stored, sent or logged; every text field sets `spellcheck="false"` and `autocomplete="off"`.
 
 ### Notes & bookmarks

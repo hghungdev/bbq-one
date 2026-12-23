@@ -38,7 +38,7 @@ A **Chrome extension** (Manifest V3) for **notes**, **bookmarks**, a **calendar*
 
 ## Overview
 
-BBQOne brings together everyday knowledge capture and daily planning inside the browser: organized notes, optional encrypted folders, bookmark snapshots, a simple calendar, and tools for site passwords and text encryption—all in one extension popup and dashboard.
+BBQOne brings together everyday knowledge capture and daily planning inside the browser: organized notes, optional encrypted folders, bookmark snapshots, a simple calendar, and tools for creating passwords and encrypting text—all in one extension popup and dashboard.
 
 **Design goals:**
 
@@ -56,7 +56,7 @@ BBQOne brings together everyday knowledge capture and daily planning inside the 
 | **Notes** | Folders, rich-text editing, code-friendly blocks (Shiki highlighting), full-text search, copy-to-clipboard. Settings menu on rows (rename / move / delete); double-click or F2 still renames. Move between **regular** folders only (secure-folder moves deferred). |
 | **Address bar search** | Type `bbq` + Space in Chrome's address bar, then a keyword: matching notes appear as suggestions — **one row per section** for notes with several sections. **Enter** opens the note at that section in BBQOne; **Alt+Enter** copies that section to the clipboard (✓ flashes on the toolbar icon). Searches only the data on this device — no network request. |
 | **Secure folders** | Optional passphrase-protected folders; sensitive titles and bodies are AES-GCM encrypted client-side before leaving your device. |
-| **Passwords & encryption** | **Site password:** one master password + the site name → always the same strong password for that site (20 characters by default; Argon2id, deterministic), a different one per site. **Encrypt / Decrypt:** text with a password, AES-256-GCM with an Argon2id-derived key. Both run on the device — nothing is stored, no network. A forgotten password cannot be recovered. |
+| **Passwords & encryption** | **Random:** a new random password is ready when you open the section (16 characters by default; choose the length and the kinds of characters). **From master password:** the same master password + settings → always the same strong password (20 characters by default; Argon2id, deterministic); add a site name under the advanced options for a different one per site. **Encrypt / Decrypt:** text with a password, AES-256-GCM with an Argon2id-derived key. All of it runs on the device — nothing is stored, no network. Save a random password yourself (it cannot be created again); a forgotten master or encryption password cannot be recovered. |
 | **Bookmarks** | Snapshot your Chrome bookmark tree, browse, search, restore, and export as HTML; backups sync to your account when signed in. |
 | **Backup files** | Without an account: **Back up now** saves a file to Downloads only when you click it; optional automatic daily backup to `Downloads/BBQOne` (off by default — turn it on in Settings › Backup; last 7 days kept); **Restore from file** (replace everything — preview, two confirmations, safety backup first). Settings › Backup. |
 | **Calendar** | Month grid with per-day events, today/tomorrow banner on the dashboard, search across all events, and local-first storage. Event chips use pastel fills in light mode and softer solid chips with a left color rail in dark mode. |
@@ -69,11 +69,14 @@ BBQOne brings together everyday knowledge capture and daily planning inside the 
 
 A new section for passwords and encryption, and an easier start. No new permission, no database migration.
 
-- **Site passwords:** the fourth section on the side rail, *Passwords & encryption*, turns one *master password* + a site name into a strong password for that site (Argon2id, deterministic): the same inputs always give the same password, and every site gets a different one. Passwords are **never stored**, so there is nothing to leak or sync — but you must remember the master password and enter the same site name and settings (length, character sets, account, change number) again. A weak master password weakens every site, and `m.facebook.com` and `facebook.com` are different sites (`specs/A2-site-password.spec.md`).
+- **Random passwords:** the fourth section on the side rail, *Passwords & encryption*, opens with a new *random password* ready to copy. Choose the length (8–64) and any of four character sets, leave out look-alike characters, forbid repeats, or add other symbols; every change makes a new password. Random numbers come from `crypto.getRandomValues` without modulo bias. The password is **never stored** and cannot be created again, so save it yourself — for example when Chrome offers to (`specs/A4-random-password.spec.md`).
+- **From a master password:** type one *master password* and get a strong password that is always the same for the same settings (Argon2id, deterministic) — nothing is stored, so you must remember the master password and any setting you changed. Without a site name it is **the same password everywhere**, so do not reuse it on several sites; the advanced options (site name, account, change number) give a different password per site, and must then be entered the same way again (`m.facebook.com` and `facebook.com` are different sites). A weak master password weakens every password made from it (`specs/A2-site-password.spec.md`, `specs/A5-master-only.spec.md`).
 - **Text encryption:** *Encrypt* / *Decrypt* text with a password — **AES-256-GCM**, key derived with **Argon2id** (64 MiB, 3 passes), output starting with `bbqaes:1:`. It also decrypts plain Base64 `salt ‖ iv ‖ ciphertext` (AES-GCM + PBKDF2-SHA256, 150,000 iterations). Text and passwords are not stored or sent, and a forgotten password cannot be recovered (`specs/A1-aes-text-tool.spec.md`).
 - **Keyboard shortcut:** **Alt+Shift+O** opens BBQOne from anywhere in Chrome. The new Settings › Keyboard shortcuts lists BBQOne's shortcuts and links to Chrome's page for changing this one (`specs/X1-shortcuts.spec.md`).
 - **Easier start:** new users see a short *welcome* card with five tips once; *empty* folder, note and backup lists now have a button for the next step (`specs/X2-welcome-empty-states.spec.md`).
 - **Vietnamese on the Chrome Web Store:** `_locales` for English and Vietnamese — Chrome shows the short description in the browser's language, and the Store listing can have a full *Vietnamese* description (`specs/X3-store-vietnamese.spec.md`).
+
+Build tools patched: vite 6.4.6, and `node-html-parser` 9 through `overrides` (`specs/T4-build-tools-audit.spec.md`). This does not change the package users install.
 
 ## What changed in 2.3.2
 
@@ -197,7 +200,7 @@ See [`docs/CHROME-STORE-PERMISSIONS.md`](docs/CHROME-STORE-PERMISSIONS.md) for t
 - **Anonymous / not signed in (default):** notes, bookmark snapshots, and calendar events are stored **locally** in `chrome.storage.local`. No account is required for core workflows. No network requests are made. Backup files (Settings › Backup) are saved only to your own Downloads folder.
 - **Signed in:** data syncs to **your** configured Supabase project; access is gated per user by Row Level Security (`auth.uid() = user_id`).
 - **Encrypted surfaces:** Secure Folder notes (and notes of accounts that turned on account encryption) are encrypted client-side (AES-GCM) before upload. Other notes, folders, bookmark backups, and calendar events are stored as plaintext under your account (isolated by RLS, not end-to-end encrypted). Calendar events stay unencrypted on purpose so the optional Google Calendar link can work.
-- **Passwords & encryption tools:** the master password, generated passwords, and the text and passwords used for encryption stay in the extension page's memory only — never stored, never sent, never synced.
+- **Passwords & encryption tools:** the master password, random and generated passwords, and the text and passwords used for encryption stay in the extension page's memory only — never stored, never sent, never synced.
 - **Google Calendar link (optional):** a private, one-way iCalendar link (Settings › Google Calendar). Anyone with the link can read your calendar; create a new link or turn it off anytime.
 - **No content scripts.** BBQOne does not inject scripts into the pages you visit.
 - **No tracking, no analytics, no ads.**
@@ -225,7 +228,7 @@ Full policy: [`docs/privacy-policy.html`](docs/privacy-policy.html) — also hos
 | `Ctrl` + `F` | Focus search |
 | `Ctrl` + `N` | Create a new note in the active folder (blocked if the folder is locked) |
 | `Ctrl` + `S` | Flush save for the open editor |
-| `Ctrl+Enter` | In Passwords & encryption: create the site password, encrypt, or decrypt |
+| `Ctrl+Enter` | In Passwords & encryption: create a password, encrypt, or decrypt |
 | `bbq` + `Space` (address bar) | Search notes (one row per section); **Enter** opens it, **Alt+Enter** copies that section |
 | `Esc` | Closes the innermost dialog / menu / search — never the extension (click outside to close it) |
 

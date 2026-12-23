@@ -1,6 +1,6 @@
 {
   "extDescription": {
-    "message": "Local-first notes, bookmarks, calendar, a site-password generator and AES encryption. Optional cloud sync. Private, works offline.",
+    "message": "Local-first notes, bookmarks, calendar, a password generator and AES encryption. Optional cloud sync. Private, works offline.",
     "description": "Short description on the Chrome Web Store and chrome://extensions. Maximum 132 characters."
   }
 }

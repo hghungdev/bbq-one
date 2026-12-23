@@ -20,6 +20,13 @@ CSP cho `extension_pages` nằm trong `public/manifest.json`:
 Sau khi đổi CSP, load lại extension từ `dist/` và smoke test login, search, editor (Shiki); chạy PoC hồi quy bảo mật
 (lệnh trong `specs/REDTEAM-PROFILE.md`). Kế hoạch bảo mật còn lại: `specs/ROADMAP-SEC.md`.
 
+## Phụ thuộc + công cụ build (T4, 2.4.0)
+
+- CI (`.github/workflows/ci.yml`) chặn khi `npm audit --audit-level=high` có lỗi. 2.4.0 vá công cụ build: vite 6.4.6 và
+  `node-html-parser` 9 qua `overrides` trong `package.json` (`@crxjs/vite-plugin` vẫn khai bản 7). Còn 3 lỗi mức vừa cùng một
+  gốc (`minimatch` ← `@vue/language-core` ← `vue-tsc` 2), chờ nâng `vue-tsc` 3 ở 2.5.0. Tất cả là công cụ build, không nằm
+  trong gói gửi người dùng (`npm audit --omit=dev` = 0).
+
 ## Phạm vi mã hóa đầu-cuối (Encrypted account)
 
 | Dữ liệu | Mã hóa phía client | Ghi chú |
@@ -127,20 +134,39 @@ Nếu **có** dữ liệu khi không đăng nhập, kiểm tra lại policy và 
   máy đã nhiễm mã độc; chuỗi mã hóa không giấu độ dài văn bản; nội dung đã bấm Sao chép nằm trong clipboard của hệ điều
   hành; quên mật khẩu là không giải được.
 
-## Mật khẩu trang web (A2, 2.4.0)
+## Mật khẩu ngẫu nhiên (A4, 2.4.0)
 
-`src/utils/sitePassword.ts` — hàm tất định: mật khẩu gốc + tên trang + thiết lập → luôn cùng một mật khẩu.
+`src/utils/randomPassword.ts` — chế độ mặc định của mục Mật khẩu & mã hóa.
+
+- **Nguồn ngẫu nhiên:** `crypto.getRandomValues` (32 bit mỗi lần) + **lấy mẫu loại bỏ**: vứt giá trị ≥ bội lớn nhất của `n` dưới
+  2³² rồi mới `% n`, nên không lệch về ký tự nào. Không dùng `Math.random`.
+- **Cách tạo:** mỗi bộ đang bật góp ≥ 1 ký tự, phần còn lại lấy từ mọi bộ gộp lại (bật "không lặp ký tự" → lấy không hoàn
+  lại), rồi xáo toàn bộ bằng Fisher–Yates. Mặc định 16 ký tự, 4 bộ, bỏ ký tự dễ nhầm `iI1loO0` (66 ký tự); độ dài 8–64.
+- **Số bit hiện trên màn hình là ước lượng:** `độ dài × log2(số ký tự)` làm tròn xuống (mặc định 96), không trừ phần mất đi do
+  bắt buộc đủ mỗi bộ — đáng kể nhất khi mật khẩu ngắn.
+- **Không lưu, không gửi, không log:** mật khẩu chỉ nằm trong bộ nhớ của component; rời chế độ hoặc đóng popup là bỏ. Thiết lập
+  cũng không được nhớ.
+- **Giới hạn:** không tạo lại được — người dùng phải tự lưu; mật khẩu hiện sẵn trên màn hình (có nút ẩn); mật khẩu đã bấm Sao
+  chép nằm trong clipboard của hệ điều hành; không chống máy đã nhiễm mã độc.
+
+## Mật khẩu từ mật khẩu gốc (A2 / A5, 2.4.0)
+
+`src/utils/sitePassword.ts` — hàm tất định: mật khẩu gốc + thiết lập → luôn cùng một mật khẩu. Tên trang và tài khoản **không
+bắt buộc** (tùy chọn nâng cao): để trống = `''` trong `context`. Không có tên trang → **một mật khẩu cho mọi nơi**.
 
 ### Đặc tả thuật toán phiên bản 1
 
 **ĐÓNG BĂNG — đổi là mật khẩu người dùng đổi theo** (họ mất quyền vào tài khoản đã đăng ký). Cần đổi thì thêm phiên bản 2
-chạy song song. `specs/A2-site-password.test.mjs` chốt bằng 5 vector cố định.
+chạy song song. `specs/A2-site-password.test.mjs` chốt bằng 5 vector cố định,
+`specs/A5-master-only.test.mjs` thêm vector cho tên trang rỗng: mật khẩu gốc `correct horse battery staple`, còn lại mặc định →
+`f?%k!mqPrDxKZ3h*sutd`.
 
 1. **Chuẩn hóa**
    - Mật khẩu gốc: NFC; không cắt khoảng trắng, không đổi hoa / thường.
    - Tên trang: NFC → `trim` → chữ thường → bỏ tiền tố giao thức `^[a-z][a-z0-9+.-]*://` → cắt từ ký tự `/`, `?` hoặc `#` đầu
      tiên → bỏ **một** `www.` ở đầu → bỏ các dấu `.` ở cuối → gộp mỗi dãy khoảng trắng thành một dấu cách → `trim`.
      (`https://www.Facebook.com/login?x=1` → `facebook.com`; `m.facebook.com` giữ nguyên.)
+     Không bắt buộc; để trống hoặc chỉ có khoảng trắng = `''`.
    - Tài khoản (không bắt buộc): NFC → `trim` → chữ thường; bỏ trống = `''`.
 2. **Ngữ cảnh:** `flags` = ghép `l` / `u` / `d` / `s` của các bộ ký tự đang bật, đúng thứ tự đó.
    `context = JSON.stringify(['bbqone-site-password', 1, site, account, counter, length, flags])`.
@@ -158,8 +184,10 @@ Mặc định: 20 ký tự, bật cả 4 bộ, lần đổi (`counter`) 1. Giớ
 
 ### Mô hình đe dọa
 
-- **Lộ mật khẩu của một trang:** không suy thẳng ra mật khẩu trang khác, nhưng kẻ tấn công biết thuật toán có thể đoán offline
-  mật khẩu gốc — mỗi lần đoán tốn 64 MiB bộ nhớ và 3 lượt Argon2id. Mật khẩu gốc yếu thì **mọi** trang đều yếu; đoán ra mật
+- **Không nhập tên trang:** mọi nơi dùng chung một mật khẩu — lộ ở một trang là kẻ tấn công thử được ngay ở trang khác. Giao
+  diện nhắc điều này dưới kết quả; muốn tách từng trang thì nhập tên trang hoặc dùng mật khẩu ngẫu nhiên.
+- **Lộ mật khẩu của một trang:** có nhập tên trang thì không suy thẳng ra mật khẩu trang khác, nhưng trong mọi trường hợp kẻ
+  tấn công biết thuật toán đều có thể đoán offline mật khẩu gốc — mỗi lần đoán tốn 64 MiB bộ nhớ và 3 lượt Argon2id. Mật khẩu gốc yếu thì **mọi** trang đều yếu; đoán ra mật
   khẩu gốc là tính được mật khẩu của mọi trang.
 - **Không lưu gì:** mật khẩu gốc, mật khẩu tạo ra và cả thiết lập từng trang (tên trang, tài khoản, độ dài, bộ ký tự, lần đổi)
   đều không ghi xuống máy, không gửi lên máy chủ. Người dùng phải tự nhớ và nhập lại đúng; quên mật khẩu gốc là không tạo

@@ -1,4 +1,4 @@
-Ghi chú, bookmark, lịch, tạo mật khẩu cho trang web và mã hóa AES ngay trên máy. Đồng bộ tùy chọn. Riêng tư, dùng được khi mất mạng.
+Ghi chú, bookmark, lịch, tạo mật khẩu và mã hóa AES ngay trên máy. Đồng bộ tùy chọn. Riêng tư, dùng được khi mất mạng.
 
 BBQOne là tiện ích giúp bạn làm việc gọn gàng hơn mà vẫn giữ được sự riêng tư: mặc định, dữ liệu nằm trên máy của bạn. Viết ghi chú, sao lưu bookmark và lên kế hoạch trong ngày với lịch có sẵn — tất cả trong một bảng điều khiển nhỏ gọn.
 
@@ -13,9 +13,10 @@ Soạn thảo văn bản có định dạng, tô màu cú pháp cho đoạn mã,
 Tìm từ thanh địa chỉ: gõ "bbq", nhấn phím cách rồi gõ từ khóa. Mỗi phần của ghi chú là một dòng gợi ý riêng: Enter để mở, Alt+Enter để sao chép phần đó. Trong Cài đặt, bạn chọn gợi ý hiện "Tên + đoạn trích" hay "Chỉ tên", hoặc tắt hẳn việc tìm từ thanh địa chỉ.
 
 MẬT KHẨU & MÃ HÓA
-Mật khẩu trang web: gõ một mật khẩu gốc và tên trang web, BBQOne tạo ra một mật khẩu mạnh (mặc định 20 ký tự) để bạn dán vào ô đăng ký hoặc đăng nhập của trang đó. Cùng mật khẩu gốc, cùng trang và cùng thiết lập thì luôn ra đúng một mật khẩu; mỗi trang có một mật khẩu khác nhau. BBQOne không lưu bất cứ thông tin nào trong số này nên không có danh sách mật khẩu nào để lộ hay đồng bộ. Vì vậy, bạn cần nhớ mật khẩu gốc, đặt nó đủ dài và khó đoán (mật khẩu gốc yếu thì mọi trang đều yếu theo), và lần sau nhập lại đúng tên trang cùng thiết lập đã dùng (m.facebook.com và facebook.com được tính là hai trang khác nhau).
+Mật khẩu ngẫu nhiên: mở mục này là có sẵn một mật khẩu ngẫu nhiên mới, bấm một lần để sao chép. Bạn chọn được độ dài (từ 8 đến 64 ký tự) và loại ký tự, bỏ các ký tự dễ nhầm như l và 1, hoặc thêm ký hiệu của riêng bạn. Mật khẩu ngẫu nhiên không thể tạo lại, vì vậy bạn hãy lưu nó: Chrome sẽ hỏi lưu khi bạn đăng ký trên một trang web.
+Từ mật khẩu gốc: gõ một mật khẩu gốc, BBQOne tạo ra một mật khẩu mạnh (mặc định 20 ký tự). Lần sau gõ lại đúng mật khẩu gốc với cùng thiết lập là có lại đúng mật khẩu đó, nên không có danh sách mật khẩu nào để lộ hay đồng bộ. Nếu không nhập tên trang, bạn sẽ nhận cùng một mật khẩu ở mọi nơi, vì vậy đừng dùng chung nó cho nhiều trang — hãy thêm tên trang trong phần tùy chọn nâng cao để mỗi trang có một mật khẩu khác nhau. Bạn cần nhớ mật khẩu gốc, đặt nó đủ dài và khó đoán (mật khẩu gốc yếu thì mọi mật khẩu tạo từ nó đều yếu theo), và lần sau nhập lại đúng tên trang cùng thiết lập đã dùng (m.facebook.com và facebook.com được tính là hai trang khác nhau).
 Mã hóa văn bản: mã hóa và giải mã chữ bằng mật khẩu, dùng AES-256-GCM với khóa được tạo từ mật khẩu bằng Argon2id.
-Cả hai công cụ chạy ngay trên máy của bạn, không dùng mạng. Nếu bạn quên mật khẩu, BBQOne không thể tạo lại mật khẩu trang web hay giải mã văn bản giúp bạn.
+Cả ba công cụ chạy ngay trên máy của bạn, không dùng mạng và không lưu gì. Nếu bạn quên mật khẩu gốc hoặc mật khẩu mã hóa, BBQOne không thể tạo lại mật khẩu hay giải mã văn bản giúp bạn.
 
 BOOKMARK
 Sao lưu, duyệt, tìm và khôi phục toàn bộ cây bookmark của Chrome. Xuất ra file HTML. Xóa tất cả bookmark trong trình duyệt một cách an toàn: BBQOne lưu một bản sao lưu trước, rồi yêu cầu bạn gõ XOA để xác nhận (DELETE nếu dùng giao diện tiếng Anh). Các bản sao lưu được đồng bộ vào tài khoản khi bạn đăng nhập.
@@ -43,7 +44,7 @@ Không bắt buộc tài khoản. Không quảng cáo, không phân tích hành 
 Không chèn mã vào trang web — BBQOne không thể đọc hay sửa các trang bạn truy cập.
 Khi chưa đăng nhập, ghi chú, bookmark và sự kiện nằm lại trên máy bạn và BBQOne không gửi yêu cầu mạng nào (phông chữ được đóng gói sẵn). Sau khi đăng nhập, BBQOne chỉ kết nối với máy chủ Supabase của mình để đăng nhập và đồng bộ.
 
-Mật khẩu gốc, mật khẩu được tạo ra và văn bản bạn mã hóa hay giải mã không bao giờ được lưu lại hoặc gửi đi.
+Mật khẩu ngẫu nhiên, mật khẩu gốc, mật khẩu tạo từ mật khẩu gốc và văn bản bạn mã hóa hay giải mã không bao giờ được lưu lại hoặc gửi đi.
 
 Được mã hóa trước khi tải lên: ghi chú trong thư mục bảo mật. Ghi chú thường, thư mục, bản sao lưu bookmark và sự kiện lịch được lưu trong tài khoản của bạn, tách riêng bằng Row Level Security.
 
@@ -53,7 +54,8 @@ Link Google Calendar: chỉ được tạo khi bạn yêu cầu. Ai có link cũ
 CÓ GÌ MỚI TRONG 2.4.0
 ═══════════════════════════════════════════════════
 
-Mới: Mật khẩu trang web — một mật khẩu gốc cộng với tên trang luôn cho ra cùng một mật khẩu mạnh cho trang đó; không lưu gì
+Mới: Mật khẩu ngẫu nhiên — mở mục Mật khẩu & mã hóa là có sẵn; chọn độ dài và loại ký tự, sao chép bằng một cú bấm
+Mới: Mật khẩu từ mật khẩu gốc — gõ lại là ra đúng mật khẩu mạnh đó; thêm tên trang để mỗi trang có một mật khẩu riêng; không lưu gì
 Mới: Mã hóa văn bản — mã hóa và giải mã chữ bằng mật khẩu (AES-256-GCM, Argon2id) ngay trên máy
 Mới: Phím tắt Alt+Shift+O mở BBQOne từ bất kỳ đâu trong Chrome — xem mọi phím tắt trong Cài đặt › Phím tắt
 Mới: Màn hình chào với vài mẹo trong lần dùng đầu tiên, và các danh sách còn trống nay gợi ý bước tiếp theo
