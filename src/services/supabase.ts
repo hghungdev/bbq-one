@@ -31,3 +31,19 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
      */
   },
 })
+
+/**
+ * SEC15: client TẠM cho việc cần đăng nhập lại mà không được đụng phiên đang dùng (đổi mật khẩu).
+ * Không lưu phiên (chỉ RAM), không tự làm mới token, khóa kho riêng → client chính / service worker không thấy nó.
+ */
+export function createDetachedAuthClient() {
+  return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: {
+      flowType: 'pkce',
+      detectSessionInUrl: false,
+      persistSession: false,
+      autoRefreshToken: false,
+      storageKey: 'bbqone-detached-auth',
+    },
+  })
+}

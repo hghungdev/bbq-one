@@ -169,7 +169,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (!email) {
       throw new Error('Chưa đăng nhập hoặc thiếu email tài khoản.')
     }
-    // S2: kiểm mật khẩu cũ = đăng nhập lại → phiên aal1 → phải có mã NGAY; thiếu thì báo trước, không đăng nhập lại.
+    // S2 / SEC15: tài khoản bật 2FA phải có mã — thiếu thì báo trước, không gọi máy chủ.
     if (mfaEnabled.value && !mfaCode?.trim()) {
       throw new Error(useLangStore().t('mfa.err.codeRequired'))
     }
