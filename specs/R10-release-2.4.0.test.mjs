@@ -33,12 +33,17 @@ const json = (...p) => {
 }
 
 console.log('R10 — phát hành 2.4.0')
-const V = '2.4.0'
 const manifest = json('public', 'manifest.json')
+// R11 (đổi có chủ đích, 2.5.0): chỗ ghi "phiên bản hiện tại" kiểm theo manifest (≥ 2.4.0); phần lịch sử 2.4.0 (README
+// "What changed in 2.4.0", "Release 2.4.0 (highlights)", 6 dòng New: của 2.4.0) vẫn kiểm như cũ — từ 2.5.0 sáu dòng đó nằm
+// trong khối "Earlier (2.1 – 2.4.0):".
+const V = manifest.version ?? ''
+const verOf = (v) => String(v).split('.').map((n) => parseInt(n, 10) || 0)
+const atLeast240 = (() => { const a = verOf(V); const b = [2, 4, 0]; for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true })()
 const pkg = json('package.json')
 const lockRoot = json('package-lock.json')
-check('R10.1 manifest / package.json / lock = 2.4.0; quyền + host không đổi; có commands + default_locale (X1, X3)',
-  manifest.version === V && pkg.version === V && lockRoot.version === V && lockRoot.packages?.['']?.version === V &&
+check('R10.1 manifest / package.json / lock cùng phiên bản hiện tại (≥ 2.4.0); quyền + host không đổi; có commands + default_locale (X1, X3)',
+  atLeast240 && manifest.version === V && pkg.version === V && lockRoot.version === V && lockRoot.packages?.['']?.version === V &&
     JSON.stringify(manifest.permissions) === JSON.stringify(['storage', 'unlimitedStorage', 'contextMenus', 'alarms', 'clipboardWrite', 'offscreen', 'bookmarks', 'downloads']) &&
     JSON.stringify(manifest.host_permissions) === JSON.stringify(['https://*.supabase.co/*']) &&
     manifest.commands?._execute_action?.suggested_key?.default === 'Alt+Shift+O' && manifest.default_locale === 'en',
@@ -65,20 +70,22 @@ const en = read('docs', 'chrome-store-detailed-description.txt')
 const enLocale = json('public', '_locales', 'en', 'messages.json').extDescription?.message ?? '(chưa có X3)'
 const viLocale = json('public', '_locales', 'vi', 'messages.json').extDescription?.message ?? '(chưa có X3)'
 const at = en.indexOf(`WHAT'S NEW IN ${V}`)
-const earlierAt = en.indexOf('Earlier (2.1 – 2.3.2):', at)
-const newest = at < 0 || earlierAt < 0 ? '' : en.slice(at, earlierAt)
+const earlierRel = en.slice(Math.max(at, 0)).search(/Earlier \(2\.1 – 2\.\d+\.\d+\):/)
+const earlierAt = at < 0 || earlierRel < 0 ? -1 : at + earlierRel
+// 2.4.0: sáu dòng New: đứng trước "Earlier"; từ 2.5.0: nằm trong khối Earlier → kiểm trên cả khối WHAT'S NEW.
+const newest = at < 0 || earlierAt < 0 ? '' : V === '2.4.0' ? en.slice(at, earlierAt) : en.slice(at, en.indexOf('PRIVACY POLICY', at))
 const earlier = earlierAt < 0 ? '' : en.slice(earlierAt, en.indexOf('PRIVACY POLICY', earlierAt))
 const features = en.slice(en.indexOf('KEY FEATURES'), en.indexOf('PRIVACY-FIRST'))
 check("R10.4 mô tả Store (en): dòng đầu = extDescription; khối PASSWORDS & ENCRYPTION sau NOTES; WHAT'S NEW IN 2.4.0 có 6 dòng New: trước \"Earlier (2.1 – 2.3.2):\" (giữ dòng cũ, không còn tiêu đề 2.3.2)",
   en.split('\n')[0].trim() === enLocale && features.indexOf('\nNOTES\n') >= 0 && features.indexOf('\nNOTES\n') < features.indexOf('\nPASSWORDS & ENCRYPTION\n') && /master password/i.test(features) && /random password/i.test(features) &&
     /AES-256-GCM/.test(features) && /Argon2id/.test(features) && /Alt\+Shift\+O/.test(en) &&
-    (newest.match(/^New: /gm) ?? []).length === 6 && /random password/i.test(newest) && /master password/i.test(newest) && /encrypt/i.test(newest) && /Alt\+Shift\+O/.test(newest) && /welcome/i.test(newest) &&
+    (V === '2.4.0' ? (newest.match(/^New: /gm) ?? []).length === 6 : (newest.match(/^New: /gm) ?? []).length >= 6) && /random password/i.test(newest) && /master password/i.test(newest) && /encrypt/i.test(newest) && /Alt\+Shift\+O/.test(newest) && /welcome/i.test(newest) &&
     /Vietnamese/i.test(newest) && /Alt\+Enter copies just that section/.test(earlier) && /No automatic downloads/.test(earlier) &&
     /two-step verification/i.test(earlier) && !en.includes("WHAT'S NEW IN 2.3.2"),
   `dòng đầu "${en.split('\n')[0].slice(0, 60)}…" · New: ${(newest.match(/^New: /gm) ?? []).length}`)
 
 const vi = read('docs', 'chrome-store-detailed-description.vi.txt')
-const VI_HEADS = ['TÍNH NĂNG CHÍNH', 'RIÊNG TƯ TRƯỚC HẾT', 'CÓ GÌ MỚI TRONG 2.4.0', 'CHÍNH SÁCH RIÊNG TƯ', 'HỖ TRỢ', 'BẮT ĐẦU']
+const VI_HEADS = ['TÍNH NĂNG CHÍNH', 'RIÊNG TƯ TRƯỚC HẾT', `CÓ GÌ MỚI TRONG ${V}`, 'CHÍNH SÁCH RIÊNG TƯ', 'HỖ TRỢ', 'BẮT ĐẦU']
 const viOrder = VI_HEADS.map((h) => vi.indexOf(h))
 const diacritics = (vi.match(/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/gi) ?? []).length
 check('R10.5 mô tả Store tiếng Việt (file .vi.txt mới): dòng đầu = extDescription (vi); đủ 6 khối đúng thứ tự; bản dịch đầy đủ (không sót tiêu đề tiếng Anh), giữ thuật ngữ',

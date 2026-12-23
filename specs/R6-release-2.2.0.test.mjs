@@ -48,7 +48,8 @@ check('R6.2 README: Version = phiên bản hiện tại (R7) + "What changed in 
   'README')
 
 const txt = read('docs', 'chrome-store-detailed-description.txt')
-const news = txt.slice(txt.indexOf("WHAT'S NEW"), txt.indexOf("WHAT'S NEW") + 2000)
+// R11 (đổi có chủ đích, 2.5.0): 5 dòng mới đẩy các dòng cũ ra ngoài 2000 ký tự đầu → kiểm trên cả khối WHAT'S NEW.
+const news = txt.slice(txt.indexOf("WHAT'S NEW"), txt.indexOf('PRIVACY POLICY', txt.indexOf("WHAT'S NEW")))
 check("R6.3 Store: WHAT'S NEW bản hiện tại (R7) còn xóa bookmark an toàn, thanh địa chỉ riêng tư, thư mục bảo mật mạnh hơn — vẫn giữ sao lưu ra file",
   txt.includes(`WHAT'S NEW IN ${V}`) && /bookmark/i.test(news) && /address[- ]bar/i.test(news) && /secure folder/i.test(news) &&
     /Backup files for use without an account/.test(news),

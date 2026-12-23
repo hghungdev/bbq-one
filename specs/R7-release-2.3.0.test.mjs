@@ -47,7 +47,8 @@ check('R7.2 README: Version = phiên bản hiện tại (R8) + "What changed in 
   'README')
 
 const txt = read('docs', 'chrome-store-detailed-description.txt')
-const news = txt.slice(txt.indexOf("WHAT'S NEW"), txt.indexOf("WHAT'S NEW") + 2200)
+// R11 (đổi có chủ đích, 2.5.0): 5 dòng mới đẩy các dòng cũ ra ngoài 2200 ký tự đầu → kiểm trên cả khối WHAT'S NEW.
+const news = txt.slice(txt.indexOf("WHAT'S NEW"), txt.indexOf('PRIVACY POLICY', txt.indexOf("WHAT'S NEW")))
 check("R7.3 Store: WHAT'S NEW bản hiện tại (R8) còn xác thực 2 bước, vẫn giữ các dòng 2.2.0 + sao lưu ra file",
   txt.includes(`WHAT'S NEW IN ${V}`) && /two-step verification/i.test(news) && /bookmark/i.test(news) && /Backup files for use without an account/.test(news),
   'chrome-store-detailed-description.txt')
