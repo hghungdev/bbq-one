@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import NoteItem from '@/components/notes/NoteItem.vue'
 import MoveNoteModal from '@/components/notes/MoveNoteModal.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -107,10 +107,15 @@ const displayedNotes = computed(() => {
 })
 
 /** P3: vẽ dần — 60 dòng đầu, cuộn gần cuối thì vẽ thêm; ghi chú đang chọn nằm trong phần đã vẽ. */
-const { visible, hasMore, sentinel } = useProgressiveList(() => displayedNotes.value, {
+const { visible, hasMore, sentinel: sentinelTarget } = useProgressiveList(() => displayedNotes.value, {
   resetKey: () => [folders.activeFolderId, notes.searchQuery, notes.filterTag],
   // Đang tìm thì cột editor ẩn — không kéo dài danh sách tới ghi chú đang mở.
   mustShowIndex: () => (searching.value ? -1 : displayedNotes.value.findIndex((n) => n.id === notes.activeNoteId)),
+})
+// T5: vue-tsc 3 không còn coi ref="sentinel" là đã dùng biến script → lấy phần tử qua useTemplateRef rồi đưa cho composable.
+const sentinelEl = useTemplateRef<HTMLElement>('sentinel')
+watch(sentinelEl, (el) => {
+  sentinelTarget.value = el
 })
 
 const highlightQuery = computed(() =>
