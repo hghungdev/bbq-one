@@ -201,9 +201,10 @@ if (P) {
 
 console.log('\nT5 — giao diện (tĩnh)')
 const tool = read('src', 'components', 'tools', 'AesTool.vue')
-check('A2.10 AesTool.vue: 3 chế độ, "site" đứng đầu + mặc định; chế độ site vẽ <SitePasswordPanel v-if> (rời chế độ là mật khẩu gốc biến mất)',
-  /const MODES = \['site', 'encrypt', 'decrypt'\] as const/.test(tool) && /const mode = ref<Mode>\('site'\)/.test(tool) &&
-    /<SitePasswordPanel\s+v-if="mode === 'site'"/.test(tool) && /import SitePasswordPanel from '@\/components\/tools\/SitePasswordPanel\.vue'/.test(tool),
+// A4 (đổi có chủ đích, Writer cho phép 2026-12-23): thêm chế độ "random" đứng đầu + mặc định — A4.14 kiểm danh sách + mặc định; A2.10 chỉ còn giữ: chế độ site vẫn có và vẽ bằng v-if.
+check('A2.10 AesTool.vue: vẫn có chế độ "site" trong 4 chế độ (A4); chế độ site vẽ <SitePasswordPanel v-if> (rời chế độ là mật khẩu gốc biến mất)',
+  /const MODES = \['random', 'site', 'encrypt', 'decrypt'\] as const/.test(tool) &&
+    /<SitePasswordPanel\s+v-(?:else-)?if="mode === 'site'"/.test(tool) && /import SitePasswordPanel from '@\/components\/tools\/SitePasswordPanel\.vue'/.test(tool),
   'AesTool.vue chưa có chế độ site')
 const panel = read('src', 'components', 'tools', 'SitePasswordPanel.vue')
 const panelTpl = template(panel)
