@@ -519,6 +519,7 @@ export const en = {
 
   // ── A1: công cụ mã hóa văn bản AES ──
   'crypto.title': 'Passwords & encryption',
+  'crypto.mode.random': 'Random',
   'crypto.mode.site': 'Site password',
   'crypto.mode.encrypt': 'Encrypt',
   'crypto.mode.decrypt': 'Decrypt',
@@ -551,6 +552,28 @@ export const en = {
   'crypto.looksEncrypted': 'This text is already encrypted.',
   'crypto.switchToDecrypt': 'Switch to Decrypt',
   'crypto.note': 'AES-256-GCM · key derived from the password with Argon2id · runs on this device, never sent, never stored · a forgotten password cannot be recovered.',
+
+  // ── A4: mật khẩu ngẫu nhiên ──
+  'randpw.output': 'Random password',
+  'randpw.run': 'New password',
+  'randpw.copy': 'Copy',
+  'randpw.copied': 'Copied',
+  'randpw.length': 'Length',
+  'randpw.set.lower': 'Lowercase (abc)',
+  'randpw.set.upper': 'Uppercase (ABC)',
+  'randpw.set.digits': 'Numbers (0–9)',
+  'randpw.set.symbols': 'Symbols (!@#$%^&*()+)',
+  'randpw.similar': 'Leave out look-alikes (iI1loO0)',
+  'randpw.unique': 'No repeated characters',
+  'randpw.extra': 'Other symbols (optional)',
+  'randpw.strength': '{label} · {bits} bits',
+  'randpw.strength.weak': 'Weak',
+  'randpw.strength.fair': 'Fair',
+  'randpw.strength.strong': 'Strong',
+  'randpw.error.noCharset': 'Choose at least one kind of character.',
+  'randpw.error.badLength': 'Length must be a whole number from {min} to {max}.',
+  'randpw.error.tooFewChars': 'Not enough different characters for this length. Shorten it, turn on more kinds, or allow repeats.',
+  'randpw.note': 'A random password cannot be created again — save it (Chrome offers to save it when you sign up). Not stored in BBQOne, never sent.',
 
   // ── A2: mật khẩu trang web từ mật khẩu gốc ──
   'sitepw.master': 'Master password',

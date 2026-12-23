@@ -1,12 +1,13 @@
 <script setup lang="ts">
 /**
- * A1 + A2: mật khẩu trang web (chế độ chính — SitePasswordPanel) + mã hóa / giải mã văn bản. Mọi thứ chỉ nằm trong bộ
- * nhớ của component — không lưu, không gửi, không ghi log; App.vue mount bằng `v-if` nên rời tab là chữ + mật khẩu
- * biến mất.
+ * A4 + A2 + A1: mật khẩu ngẫu nhiên (mặc định — RandomPasswordPanel), mật khẩu từ mật khẩu gốc (SitePasswordPanel), mã
+ * hóa / giải mã văn bản. Mọi thứ chỉ nằm trong bộ nhớ của component — không lưu, không gửi, không ghi log; App.vue mount
+ * bằng `v-if` nên rời tab là chữ + mật khẩu biến mất.
  */
 import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import RetroButton from '@/components/ui/RetroButton.vue'
+import RandomPasswordPanel from '@/components/tools/RandomPasswordPanel.vue'
 import SitePasswordPanel from '@/components/tools/SitePasswordPanel.vue'
 import { useLangStore } from '@/stores/uiLang'
 import { copyTextToClipboard } from '@/utils/clipboard'
@@ -22,8 +23,8 @@ import {
   type TextCryptoFormat,
 } from '@/utils/textCrypto'
 
-type Mode = 'site' | 'encrypt' | 'decrypt'
-type PaneMode = Exclude<Mode, 'site'>
+type Mode = 'random' | 'site' | 'encrypt' | 'decrypt'
+type PaneMode = Exclude<Mode, 'random' | 'site'>
 /** `copy` / `unknown`: lỗi ngoài mật mã (clipboard bị chặn, hết bộ nhớ…). */
 type ToolError = TextCryptoErrorCode | 'copy' | 'unknown'
 
@@ -34,7 +35,7 @@ interface Pane {
   format: TextCryptoFormat | null
 }
 
-const MODES = ['site', 'encrypt', 'decrypt'] as const
+const MODES = ['random', 'site', 'encrypt', 'decrypt'] as const
 const PANE_MODES = ['encrypt', 'decrypt'] as const
 const COPIED_MS = 1500
 
@@ -42,8 +43,8 @@ const { t } = useLangStore()
 
 const emptyPane = (): Pane => ({ input: '', output: '', error: null, format: null })
 const panes = reactive<Record<PaneMode, Pane>>({ encrypt: emptyPane(), decrypt: emptyPane() })
-const mode = ref<Mode>('site')
-/** Ở chế độ `site` không vẽ ô AES nào; giá trị chỉ để kiểu dữ liệu trọn vẹn. */
+const mode = ref<Mode>('random')
+/** Ở chế độ `random` / `site` không vẽ ô AES nào; giá trị chỉ để kiểu dữ liệu trọn vẹn. */
 const paneMode = computed<PaneMode>(() => (mode.value === 'decrypt' ? 'decrypt' : 'encrypt'))
 const pane = computed(() => panes[paneMode.value])
 
@@ -121,7 +122,7 @@ function switchToDecrypt(): void {
 }
 
 async function run(): Promise<void> {
-  if (busy.value || mode.value === 'site') return
+  if (busy.value || mode.value === 'random' || mode.value === 'site') return
   const m = mode.value
   const target = panes[m]
   const fromButton = actionsRef.value?.contains(document.activeElement) ?? false
@@ -155,9 +156,9 @@ async function run(): Promise<void> {
   else if (fromButton) actionsRef.value?.querySelector('button')?.focus()
 }
 
-/** Ctrl / ⌘ + Enter ở bất kỳ ô chữ nào (nút vẫn giữ Enter / Space của nó). Chế độ `site` tự xử lý phím của nó. */
+/** Ctrl / ⌘ + Enter ở bất kỳ ô chữ nào (nút vẫn giữ Enter / Space của nó). Chế độ `random` / `site` tự xử lý phím. */
 function onKeydown(e: KeyboardEvent): void {
-  if (mode.value === 'site') return
+  if (mode.value === 'random' || mode.value === 'site') return
   if (!(e.ctrlKey || e.metaKey) || e.key !== 'Enter') return
   if (!(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement)) return
   e.preventDefault()
@@ -232,8 +233,9 @@ onBeforeUnmount(() => {
     </header>
 
     <div id="aes-panel" class="aes__panel" role="tabpanel" :aria-labelledby="`aes-tab-${mode}`">
-      <!-- v-if: rời chế độ là mật khẩu gốc biến khỏi trang. -->
-      <SitePasswordPanel v-if="mode === 'site'" />
+      <!-- v-if: rời chế độ là mật khẩu vừa tạo / mật khẩu gốc biến khỏi trang. -->
+      <RandomPasswordPanel v-if="mode === 'random'" />
+      <SitePasswordPanel v-else-if="mode === 'site'" />
       <template v-else>
         <div class="aes__panes">
           <div class="aes__pane">
@@ -371,7 +373,7 @@ onBeforeUnmount(() => {
       </template>
     </div>
 
-    <p v-if="mode !== 'site'" class="aes__note">{{ t('crypto.note') }}</p>
+    <p v-if="mode === 'encrypt' || mode === 'decrypt'" class="aes__note">{{ t('crypto.note') }}</p>
   </section>
 </template>
 
@@ -403,7 +405,8 @@ onBeforeUnmount(() => {
 /* Segmented control — cùng kiểu "Lặp lại" của hộp thoại sự kiện (U13). */
 .aes__modes {
   display: grid;
-  grid-template-columns: repeat(3, minmax(96px, 1fr));
+  /* Rộng theo chữ: bốn nhãn dài ngắn khác nhau vẫn vừa một hàng ở cả hai ngôn ngữ. */
+  grid-template-columns: repeat(4, minmax(84px, auto));
   gap: 2px;
   padding: 3px;
   border-radius: var(--radius-pill);

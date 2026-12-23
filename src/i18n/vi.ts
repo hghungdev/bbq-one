@@ -521,6 +521,7 @@ export const vi: Record<I18nKey, string> = {
 
   // ── A1: công cụ mã hóa văn bản AES ──
   'crypto.title': 'Mật khẩu & mã hóa',
+  'crypto.mode.random': 'Ngẫu nhiên',
   'crypto.mode.site': 'Mật khẩu trang web',
   'crypto.mode.encrypt': 'Mã hóa',
   'crypto.mode.decrypt': 'Giải mã',
@@ -553,6 +554,28 @@ export const vi: Record<I18nKey, string> = {
   'crypto.looksEncrypted': 'Chuỗi này đã được mã hóa.',
   'crypto.switchToDecrypt': 'Chuyển sang Giải mã',
   'crypto.note': 'AES-256-GCM · khóa từ mật khẩu bằng Argon2id · chạy trên máy, không gửi đi đâu, không lưu lại · quên mật khẩu là không khôi phục được.',
+
+  // ── A4: mật khẩu ngẫu nhiên ──
+  'randpw.output': 'Mật khẩu ngẫu nhiên',
+  'randpw.run': 'Tạo mật khẩu khác',
+  'randpw.copy': 'Sao chép',
+  'randpw.copied': 'Đã chép',
+  'randpw.length': 'Độ dài',
+  'randpw.set.lower': 'Chữ thường (abc)',
+  'randpw.set.upper': 'Chữ HOA (ABC)',
+  'randpw.set.digits': 'Số (0–9)',
+  'randpw.set.symbols': 'Ký hiệu (!@#$%^&*()+)',
+  'randpw.similar': 'Loại ký tự dễ nhầm (iI1loO0)',
+  'randpw.unique': 'Không lặp ký tự',
+  'randpw.extra': 'Ký hiệu khác (không bắt buộc)',
+  'randpw.strength': '{label} · {bits} bit',
+  'randpw.strength.weak': 'Yếu',
+  'randpw.strength.fair': 'Khá',
+  'randpw.strength.strong': 'Mạnh',
+  'randpw.error.noCharset': 'Hãy chọn ít nhất một loại ký tự.',
+  'randpw.error.badLength': 'Độ dài phải là số nguyên từ {min} đến {max}.',
+  'randpw.error.tooFewChars': 'Không đủ ký tự khác nhau cho độ dài này. Hãy giảm độ dài, bật thêm loại ký tự, hoặc cho phép lặp.',
+  'randpw.note': 'Mật khẩu ngẫu nhiên không tạo lại được — hãy lưu nó (Chrome hỏi lưu khi bạn đăng ký). Không lưu trong BBQOne, không gửi đi đâu.',
 
   // ── A2: mật khẩu trang web từ mật khẩu gốc ──
   'sitepw.master': 'Mật khẩu gốc',
