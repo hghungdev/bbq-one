@@ -28,7 +28,8 @@
   import { useBookmarksStore } from '@/stores/bookmarks'
   import { maybeAutoBackup } from '@/services/backupFile.service'
   import { BBQ_RESTORE_EPOCH_KEY, BBQ_WELCOME_SEEN_KEY } from '@/constants/storage'
-  import { shouldShowWelcome } from '@/utils/welcome'
+  import { shouldShowWelcome, storedRowCount } from '@/utils/welcome'
+  import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
   import CloudSyncStatusBadge from '@/components/sync/CloudSyncStatusBadge.vue'
   import type { CloudSyncVariant } from '@/components/sync/CloudSyncStatusBadge.vue'
   import SyncStatusBadge from '@/components/sync/SyncStatusBadge.vue'
@@ -280,13 +281,19 @@
   async function maybeShowWelcome(): Promise<void> {
     const r = await chrome.storage.local.get(BBQ_WELCOME_SEEN_KEY)
     if (r[BBQ_WELCOME_SEEN_KEY] === true) return
+    // Y1 (B-1): cache có thể rỗng trong khi kho máy đã có dữ liệu (kho nạp sau) → đếm thẳng trong kho.
+    const local = await chrome.storage.local.get([
+      LOCAL_STORAGE_KEYS.folders,
+      LOCAL_STORAGE_KEYS.notes,
+      LOCAL_STORAGE_KEYS.calendarEvents,
+    ])
     if (
       shouldShowWelcome({
         seen: false,
         signedIn: !isAnonymous.value,
-        folderCount: folders.folders.length,
-        noteCount: notes.notes.length,
-        eventCount: calendarEvents.events.length,
+        folderCount: folders.folders.length + storedRowCount(local[LOCAL_STORAGE_KEYS.folders]),
+        noteCount: notes.notes.length + storedRowCount(local[LOCAL_STORAGE_KEYS.notes]),
+        eventCount: calendarEvents.events.length + storedRowCount(local[LOCAL_STORAGE_KEYS.calendarEvents]),
       })
     ) {
       showWelcome.value = true

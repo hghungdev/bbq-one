@@ -21,7 +21,7 @@ BBQOne is a **local-first** productivity popup: **Calendar**, **Notes**, **Bookm
 
 **Design goals:**
 
-- **Compact & readable** — 720×600 px popup; base text 13px; dense but not cramped.
+- **Compact & readable** — 800×600 px popup; base text 13px; dense but not cramped.
 - **One accent** — Action Blue (`#0066cc` light / `#3b82f6` dark) for links, active tabs, focus rings, and primary actions. Dark mode intentionally avoids ice-blue (`#7dc4ff`) on deep charcoal.
 - **Light + dark** — Class strategy on `<html data-theme="light|dark">`, persisted in `chrome.storage.local`.
 - **Consistent chrome** — Same header, capsule/card surfaces, tokens, and button grammar across tabs and modals.
@@ -117,7 +117,7 @@ Search focus intentionally uses **yellow**; “today” in the grid uses **blue*
 ### Popup constraints (`global.css`)
 
 ```text
-min-width: 720px (--popup-min-width)
+width: 800px (--popup-width)
 height:     600px (fixed; overflow hidden on html/body/#app)
 ```
 
@@ -361,7 +361,6 @@ Shared pattern:
 | Secure folder | `src/components/folders/SecureFolderModal.vue` |
 | Move note | `src/components/notes/MoveNoteModal.vue` |
 | Calendar event | `src/components/calendar/CalendarEventModal.vue` |
-| Bookmark PIN | `src/components/bookmarks/BookmarkPinModal.vue` |
 | Delete backup | `src/components/bookmarks/DeleteBackupModal.vue` |
 | Delete folder | `src/components/folders/DeleteFolderModal.vue` |
 
@@ -371,7 +370,7 @@ Shared pattern:
 - Body: accordion sections (`SettingsAccordionSection`)
 - Footer: `BBQOne v{version}` (mono) + Close button
 
-**Settings sections (current):** UI language, UTC offset, bookmark PIN, account password (signed-in only).
+**Settings sections (current):** Language, Address-bar search (`bbq`), Keyboard shortcuts, Backup (signed-out only), Account — password (signed-in only), Two-step verification (signed-in only), Google Calendar (signed-in only).
 
 ### Sync badges
 
@@ -498,7 +497,7 @@ Keep legal copy in sync with `manifest.json` version and actual permissions.
 4. **Dark mode:** add overrides only in `html[data-theme='dark']` block in `global.css` when introducing new semantic colors.
 5. **Calendar colors:** banners → solid cool fills in `global.css` dark block; month chips → `calendar-events.css` (light pastel vs dark soft-solid + left rail). Do not paste light pastel rgba onto dark cells.
 6. **List row actions:** prefer `ListItemSettingsMenu` over always-visible trash; keep double-click / F2 rename.
-7. **Verify** at 720×600 in Chrome extension popup after visual changes.
+7. **Verify** at 800×600 in Chrome extension popup after visual changes.
 8. **Before release:** run `npm run type-check` and `npm run build`.
 
 ### New Screen Checklist
@@ -532,7 +531,7 @@ Before shipping a new screen or modal:
 product: BBQOne
 version: 2.4.0
 popup:
-  minWidth: 720px
+  width: 800px
   height: 600px
 colors:
   primary: "#0066cc"
