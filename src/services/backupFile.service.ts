@@ -12,8 +12,10 @@ import {
   type BackupCounts,
   type BackupData,
 } from '@/utils/backupFile'
+import { encryptBackupText, isBackupCryptoConfig, type BackupCryptoConfig } from '@/utils/backupCrypto'
 import {
   BBQ_AUTH_LOGGED_IN_KEY,
+  BBQ_BACKUP_CRYPTO_KEY,
   BBQ_BACKUP_STATE_KEY,
   BBQ_NOTE_DRAFT_SESSION_KEY,
   BBQ_PENDING_DELETE_COMMITS_KEY,
@@ -67,6 +69,18 @@ export async function writeBackupState(patch: Partial<BackupState>): Promise<voi
   const { autoEnabled, ...rest } = { ...(await readBackupState()), ...patch }
   const next: StoredBackupState = { ...rest, autoOptIn: autoEnabled }
   await chrome.storage.local.set({ [BBQ_BACKUP_STATE_KEY]: next })
+}
+
+/** S3: cấu hình mã hóa file sao lưu; `null` = chưa bật (hoặc khóa trong kho hỏng / sai dạng). */
+export async function readBackupCrypto(): Promise<BackupCryptoConfig | null> {
+  const raw: unknown = (await chrome.storage.local.get(BBQ_BACKUP_CRYPTO_KEY))[BBQ_BACKUP_CRYPTO_KEY]
+  return raw !== undefined && isBackupCryptoConfig(raw) ? raw : null
+}
+
+/** `null` = tắt mã hóa (file đã tạo vẫn mở được bằng mật khẩu của nó). */
+export async function writeBackupCrypto(config: BackupCryptoConfig | null): Promise<void> {
+  if (config) await chrome.storage.local.set({ [BBQ_BACKUP_CRYPTO_KEY]: config })
+  else await chrome.storage.local.remove(BBQ_BACKUP_CRYPTO_KEY)
 }
 
 const SOURCES = {
@@ -128,13 +142,26 @@ function appVersion(): string {
   }
 }
 
+/** S3: có cấu hình mã hóa → file format 2; không → chữ thường như cũ. Mã hóa lỗi thì ném — không lùi về chữ thường. */
+async function fileText(data: BackupData, now: Date): Promise<{ text: string; encrypted: boolean }> {
+  const plain = serializeBackup(buildBackup(data, { appVersion: appVersion(), now }))
+  const cfg = await readBackupCrypto()
+  if (!cfg) return { text: plain, encrypted: false }
+  const text = await encryptBackupText(plain, cfg, { exportedAt: now.toISOString(), appVersion: appVersion() })
+  return { text, encrypted: true }
+}
+
 /** "Sao lưu ngay" — file có ngày giờ, không ghi đè. */
-export async function backupNow(opts: { source: BackupSource; now: Date }): Promise<{ filename: string; counts: BackupCounts }> {
+export async function backupNow(opts: {
+  source: BackupSource
+  now: Date
+}): Promise<{ filename: string; counts: BackupCounts; encrypted: boolean }> {
   const data = await readBackupData(opts.source)
   const filename = backupFileName('manual', opts.now)
-  await downloadJson(serializeBackup(buildBackup(data, { appVersion: appVersion(), now: opts.now })), filename, false)
+  const { text, encrypted } = await fileText(data, opts.now)
+  await downloadJson(text, filename, false)
   await writeBackupState({ lastBackupAt: opts.now.toISOString(), lastBackupDigest: await backupDigest(data) })
-  return { filename, counts: backupCounts(data) }
+  return { filename, counts: backupCounts(data), encrypted }
 }
 
 export type AutoBackupResult = 'saved' | 'skipped' | 'unchanged' | 'empty' | 'failed'
@@ -163,8 +190,8 @@ export async function maybeAutoBackup(opts: { signedIn: boolean; now: Date }): P
     return 'unchanged'
   }
   try {
-    const file = buildBackup(data, { appVersion: appVersion(), now: opts.now })
-    await downloadJson(serializeBackup(file), backupFileName('auto', opts.now), true)
+    const { text } = await fileText(data, opts.now)
+    await downloadJson(text, backupFileName('auto', opts.now), true)
   } catch (e) {
     // Lần mở sau thử lại (không ghi "đã kiểm").
     console.error('[BBQOne] auto backup failed', e)
@@ -187,8 +214,8 @@ export async function applyRestore(input: BackupData, opts: { now: Date }): Prom
   const data = JSON.parse(JSON.stringify(input)) as BackupData
   const current = await readBackupData('local')
   if (!isBackupEmpty(current)) {
-    const safety = buildBackup(current, { appVersion: appVersion(), now: opts.now })
-    await downloadJson(serializeBackup(safety), backupFileName('before-restore', opts.now), false)
+    const { text } = await fileText(current, opts.now)
+    await downloadJson(text, backupFileName('before-restore', opts.now), false)
   }
   await chrome.storage.local.remove(BBQ_PENDING_DELETE_COMMITS_KEY)
   await chrome.storage.session?.remove(BBQ_NOTE_DRAFT_SESSION_KEY).catch(() => {})

@@ -1,26 +1,37 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import RetroButton from '@/components/ui/RetroButton.vue'
 import RetroConfirm from '@/components/ui/RetroConfirm.vue'
 import SettingsAccordionSection from '@/components/layout/SettingsAccordionSection.vue'
 import BackupRestoreDialog, { type RestorePreview } from '@/components/backup/BackupRestoreDialog.vue'
+import BackupEncryptPanel from '@/components/backup/BackupEncryptPanel.vue'
+import RetroInput from '@/components/ui/RetroInput.vue'
 import { useLangStore } from '@/stores/uiLang'
 import {
   applyRestore,
   backupNow,
+  readBackupCrypto,
   readBackupData,
   readBackupState,
   writeBackupState,
   type BackupState,
 } from '@/services/backupFile.service'
 import { BACKUP_MAX_BYTES, backupCounts, parseBackup, type BackupCounts, type BackupData } from '@/utils/backupFile'
+import {
+  BackupCryptoError,
+  decryptBackupFile,
+  detectEncryptedBackup,
+  type BackupCryptoConfig,
+  type EncryptedBackupFile,
+} from '@/utils/backupCrypto'
 import { sanitizeNoteHtml } from '@/utils/noteHtmlSanitize'
 
 /**
  * B1: Cài đặt › Sao lưu — kiểu Termius (công tắc tự động, "Lần sao lưu gần nhất", "Sao lưu ngay") + khôi phục
  * "thay toàn bộ" (xem trước → xác nhận 2 lần). Đã đăng nhập (cờ FEATURES.backupFileSignedIn): chỉ "Sao lưu ngay".
+ * S3: đặt mật khẩu → mọi file ghi ra đều mã hóa; khôi phục file mã hóa hỏi mật khẩu rồi đi đúng đường cũ.
  */
 const props = defineProps<{
   signedIn: boolean
@@ -48,7 +59,21 @@ const preview = ref<RestorePreview | null>(null)
 const pendingData = shallowRef<BackupData | null>(null)
 const confirmReplace = ref(false)
 
-watch([preview, confirmReplace], ([p, c]) => emit('layer-open', !!p || c))
+/** S3: cấu hình mã hóa trong kho — có = đang bật. */
+const cryptoConfig = shallowRef<BackupCryptoConfig | null>(null)
+const encryptMode = ref<'setup' | 'change' | 'off' | null>(null)
+/** File mã hóa vừa chọn, đang chờ mật khẩu. */
+const pendingEncrypted = shallowRef<{ file: EncryptedBackupFile; name: string } | null>(null)
+const askPassword = ref('')
+const askError = ref<string | null>(null)
+const decrypting = ref(false)
+const decryptProgress = ref(0)
+const decryptPercent = computed(() => Math.round(decryptProgress.value * 100))
+const askInputRef = ref<InstanceType<typeof RetroInput> | null>(null)
+
+watch([preview, confirmReplace, pendingEncrypted, encryptMode], ([p, c, ask, mode]) =>
+  emit('layer-open', !!p || c || !!ask || mode === 'off'),
+)
 
 function formatDate(iso: string): string {
   const d = new Date(iso)
@@ -70,6 +95,7 @@ const lastLabel = computed(() =>
 )
 
 async function refresh(): Promise<void> {
+  cryptoConfig.value = await readBackupCrypto()
   state.value = await readBackupState()
 }
 
@@ -98,7 +124,8 @@ async function onBackupNow(): Promise<void> {
   message.value = null
   try {
     const r = await backupNow({ source: props.signedIn ? 'account-cache' : 'local', now: new Date() })
-    message.value = { kind: 'ok', text: t('backup.saved', { file: r.filename }) }
+    const saved = t('backup.saved', { file: r.filename })
+    message.value = { kind: 'ok', text: r.encrypted ? `${saved} ${t('backup.enc.savedEncrypted')}` : saved }
     await refresh()
   } catch (e) {
     console.error(e)
@@ -135,6 +162,81 @@ async function onFileChange(e: Event): Promise<void> {
     message.value = { kind: 'error', text: t('backup.error.read') }
     return
   }
+  const encrypted = detectEncryptedBackup(text)
+  if (encrypted) {
+    pendingEncrypted.value = { file: encrypted, name: file.name }
+    // Sau khi RetroConfirm tự focus khung của nó.
+    await nextTick()
+    askInputRef.value?.focus()
+    return
+  }
+  await showPreview(text, file.name)
+}
+
+/** Đóng hộp hỏi mật khẩu → quên file + mật khẩu (đang giải mã thì kết quả bị bỏ). */
+function closeAsk(): void {
+  pendingEncrypted.value = null
+  askPassword.value = ''
+  askError.value = null
+}
+
+async function onDecrypt(): Promise<void> {
+  const job = pendingEncrypted.value
+  if (!job || decrypting.value || askPassword.value === '') return
+  decrypting.value = true
+  decryptProgress.value = 0
+  askError.value = null
+  let plain: string | null = null
+  try {
+    plain = await decryptBackupFile(job.file, askPassword.value, {
+      onProgress: (fraction) => {
+        decryptProgress.value = fraction
+      },
+    })
+  } catch (e) {
+    if (pendingEncrypted.value === job) {
+      const code = e instanceof BackupCryptoError ? e.code : null
+      if (code === 'wrongPassword') {
+        askError.value = t('backup.enc.err.wrongPassword')
+      } else {
+        closeAsk()
+        const known = code === 'corrupt' || code === 'unsupported' || code === 'tooLarge'
+        message.value = { kind: 'error', text: known ? t(`backup.enc.err.${code}`) : t('common.operationFailed') }
+      }
+    }
+  } finally {
+    decrypting.value = false
+  }
+  if (pendingEncrypted.value !== job) return
+  if (plain === null) {
+    await nextTick()
+    askInputRef.value?.focus()
+    return
+  }
+  closeAsk()
+  await showPreview(plain, job.name)
+}
+
+function onEncryptDone(result: 'enabled' | 'changed' | 'disabled'): void {
+  encryptMode.value = null
+  message.value = { kind: 'ok', text: t(`backup.enc.${result}`) }
+  void refresh()
+}
+
+function onEncryptFailed(): void {
+  encryptMode.value = null
+  message.value = { kind: 'error', text: t('common.operationFailed') }
+}
+
+function openEncrypt(mode: 'setup' | 'change' | 'off'): void {
+  message.value = null
+  encryptMode.value = mode
+}
+
+onBeforeUnmount(closeAsk)
+
+/** Chuỗi JSON format 1 (đọc thẳng từ file hoặc vừa giải mã) → kiểm + lọc → hộp xem trước. */
+async function showPreview(text: string, fileName: string): Promise<void> {
   const res = parseBackup(text, sanitizeNoteHtml)
   if (!res.ok) {
     message.value = { kind: 'error', text: t(`backup.error.${res.error}`) }
@@ -144,7 +246,7 @@ async function onFileChange(e: Event): Promise<void> {
   const d = res.dropped
   pendingData.value = res.file.data
   preview.value = {
-    fileName: file.name,
+    fileName,
     createdLabel: t('backup.preview.created', {
       date: res.file.exported_at ? formatDate(res.file.exported_at) : '—',
       version: res.file.app_version || '—',
@@ -239,10 +341,74 @@ async function onConfirmReplace(): Promise<void> {
       <AppIcon :name="message.kind === 'ok' ? 'check' : 'alert'" :size="14" />
       {{ message.text }}
     </p>
-    <p class="backup__warn">
+    <p v-if="state && !cryptoConfig" class="backup__warn">
       <AppIcon name="alert" :size="14" />
-      {{ t('backup.warnPlain') }}
+      <span>
+        {{ t('backup.warnPlain') }}
+        <button v-if="!encryptMode" type="button" class="ds-text-action backup__enc-action" @click="openEncrypt('setup')">
+          {{ t('backup.enc.setup') }}
+        </button>
+      </span>
     </p>
+    <p v-else-if="cryptoConfig" class="backup__warn">
+      <AppIcon name="lock" :size="14" />
+      <span>
+        {{ t('backup.enc.on') }}
+        <template v-if="!encryptMode">
+          <button type="button" class="ds-text-action backup__enc-action" @click="openEncrypt('change')">
+            {{ t('backup.enc.change') }}
+          </button>
+          <button type="button" class="ds-text-action ds-text-action--muted backup__enc-action" @click="openEncrypt('off')">
+            {{ t('backup.enc.off') }}
+          </button>
+        </template>
+      </span>
+    </p>
+    <BackupEncryptPanel
+      v-if="encryptMode"
+      :key="encryptMode"
+      :mode="encryptMode"
+      @done="onEncryptDone"
+      @cancel="encryptMode = null"
+      @failed="onEncryptFailed"
+    />
+
+    <!-- S3: file mã hóa → hỏi mật khẩu. Không dùng v-model:open: sai mật khẩu thì hộp vẫn mở để gõ lại. -->
+    <RetroConfirm
+      :open="!!pendingEncrypted"
+      :message="t('backup.enc.askTitle')"
+      :confirm-label="t('crypto.run.decrypt')"
+      :confirm-disabled="decrypting || askPassword === ''"
+      @confirm="onDecrypt"
+      @cancel="closeAsk"
+    >
+      <div class="backup__ask">
+        <p class="backup__ask-file" :title="pendingEncrypted?.name">{{ pendingEncrypted?.name }}</p>
+        <label class="backup__hint" for="bbqone-backup-ask-password">{{ t('backup.enc.askMessage') }}</label>
+        <RetroInput
+          id="bbqone-backup-ask-password"
+          ref="askInputRef"
+          v-model="askPassword"
+          type="password"
+          autocomplete="off"
+          spellcheck="false"
+          :disabled="decrypting"
+          @keydown.enter.prevent="onDecrypt"
+        />
+        <p v-if="askError" class="backup__ask-error" role="alert">{{ askError }}</p>
+        <div
+          v-if="decrypting"
+          class="backup__progress"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          :aria-valuenow="decryptPercent"
+          :aria-label="t('backup.enc.working')"
+        >
+          <div class="backup__progress-fill" :style="{ width: `${decryptPercent}%` }" />
+        </div>
+      </div>
+    </RetroConfirm>
 
     <BackupRestoreDialog
       :open="!!preview"
@@ -380,7 +546,49 @@ async function onConfirmReplace(): Promise<void> {
   color: var(--text-muted);
 }
 
+.backup__enc-action {
+  padding: 0 4px;
+  font-size: 11px;
+}
+
+.backup__ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.backup__ask-file {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.backup__ask-error {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--danger);
+}
+
+.backup__progress {
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.backup__progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.08s linear;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .backup__progress-fill,
   .backup__switch,
   .backup__switch-knob {
     transition: none;

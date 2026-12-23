@@ -150,6 +150,26 @@ Nếu **có** dữ liệu khi không đăng nhập, kiểm tra lại policy và 
   hành (mật khẩu và văn bản đã giải mã thì tự xóa sau 60 giây — giới hạn ở mục Mật khẩu ngẫu nhiên; chuỗi đã mã hóa thì
   không); quên mật khẩu là không giải được.
 
+## File sao lưu mã hóa (S3, 2.5.0)
+
+`src/utils/backupCrypto.ts` — **tùy chọn, mặc định tắt** (Cài đặt › Sao lưu). Mã hóa khóa công khai nên tự sao lưu không cần hỏi
+mật khẩu.
+
+- **Bật:** sinh cặp khóa ECDH P-256; khóa công khai lưu thường, khóa bí mật (PKCS#8) mã hóa AES-256-GCM (AAD
+  `bbqone-backup-key:1`) bằng khóa Argon2id 64 MiB · 3 lượt · 1 luồng từ mật khẩu chuẩn hóa NFC, salt 16 byte. Cả hai nằm ở
+  `chrome.storage.local` › `bbqone_backup_crypto`; mật khẩu và khóa bí mật dạng thô không bao giờ được lưu hay ghi log.
+- **Mỗi file (`format: 2`; sao lưu tay, tự động, bản an toàn trước khi khôi phục):** cặp khóa tạm mới → ECDH → HKDF-SHA256 (salt
+  rỗng, info `bbqone-backup:2`) → AES-256-GCM, IV 12 byte ngẫu nhiên, AAD `bbqone-backup:2`. Bản rõ = nguyên file `format: 1`,
+  nén gzip. File mang theo khóa bí mật đã bọc (`enc.recipient`) → khôi phục ở máy khác chỉ cần file + mật khẩu.
+- **Khôi phục — file là dữ liệu ngoài:** thuật toán, tham số Argon2id (phải đúng bằng của BBQOne) và độ dài từng trường được kiểm
+  **trước** khi chạy Argon2id; giải nén có trần 50 MB; chuỗi giải ra đi qua `parseBackup` + lọc HTML y như file chữ thường.
+- **Giới hạn:** chỉ bảo vệ **file**: dữ liệu trong `chrome.storage.local` vẫn là chữ thường (trừ phần đã mã hóa riêng) nên không
+  chống mã độc đang chạy trên máy. Quên mật khẩu = mất file. Mật khẩu yếu vẫn đoán được từ chính file. Lớp ngoài lộ ngày giờ,
+  phiên bản và kích thước. File không được ký: ai có file cũng có khóa công khai nên tạo được file khác mở bằng cùng mật khẩu —
+  mã hóa không chứng minh file do bạn tạo. Đổi mật khẩu giữ nguyên cặp khóa: file cũ vẫn mở bằng mật khẩu cũ, và ai biết mật khẩu
+  cũ + có một file cũ thì giải được cả file mới; nghi lộ mật khẩu thì **tắt rồi bật lại** (sinh cặp khóa mới). File tạo trước khi
+  bật vẫn là chữ thường — tự xóa.
+
 ## Mật khẩu ngẫu nhiên (A4, 2.4.0)
 
 `src/utils/randomPassword.ts` — chế độ mặc định của mục Mật khẩu & mã hóa.
