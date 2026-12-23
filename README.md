@@ -2,7 +2,7 @@
 
 A **Chrome extension** (Manifest V3) for **notes**, **bookmarks**, a **calendar**, and **password & encryption tools**—with a distinctive retro / terminal-inspired UI. Use it **without an account** (local-first), or **sign in** when you want cloud sync and backup.
 
-**Version:** 2.4.0
+**Version:** 2.5.0
 
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-BBQOne-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/bbqone/ceapgalokgiaajogfjjkcaidnkpmplll)
 
@@ -12,6 +12,7 @@ A **Chrome extension** (Manifest V3) for **notes**, **bookmarks**, a **calendar*
 
 - [Overview](#overview)
 - [Features](#features)
+- [What changed in 2.5.0](#what-changed-in-250)
 - [What changed in 2.4.0](#what-changed-in-240)
 - [What changed in 2.3.2](#what-changed-in-232)
 - [What changed in 2.3.1](#what-changed-in-231)
@@ -58,12 +59,22 @@ BBQOne brings together everyday knowledge capture and daily planning inside the 
 | **Secure folders** | Optional passphrase-protected folders; sensitive titles and bodies are AES-GCM encrypted client-side before leaving your device. |
 | **Passwords & encryption** | **Random:** a new random password is ready when you open the section (16 characters by default; choose the length and the kinds of characters). **From master password:** the same master password + settings → always the same strong password (20 characters by default; Argon2id, deterministic); add a site name under the advanced options for a different one per site. **Encrypt / Decrypt:** text with a password, AES-256-GCM with an Argon2id-derived key. All of it runs on the device — nothing is stored, no network. Save a random password yourself (it cannot be created again); a forgotten master or encryption password cannot be recovered. |
 | **Bookmarks** | Snapshot your Chrome bookmark tree, browse, search, restore, and export as HTML; backups sync to your account when signed in. |
-| **Backup files** | Without an account: **Back up now** saves a file to Downloads only when you click it; optional automatic daily backup to `Downloads/BBQOne` (off by default — turn it on in Settings › Backup; last 7 days kept); **Restore from file** (replace everything — preview, two confirmations, safety backup first). Settings › Backup. |
+| **Backup files** | Without an account: **Back up now** saves a file to Downloads only when you click it; optional automatic daily backup to `Downloads/BBQOne` (off by default — turn it on in Settings › Backup; last 7 days kept); **Restore from file** (replace everything — preview, two confirmations, safety backup first). Optionally **encrypt** backup files with a password (off by default) — automatic backups then need no prompt, and restoring needs only the file and that password. Settings › Backup. |
 | **Calendar** | Month grid with per-day events, today/tomorrow banner on the dashboard, search across all events, and local-first storage. Event chips use pastel fills in light mode and softer solid chips with a left color rail in dark mode. |
 | **Cloud sync (optional)** | Sign in via Supabase Auth (email + password) to sync notes, folders, bookmarks, and calendar events across devices, protected by Row Level Security. |
 | **Theme** | Light + dark UI (`data-theme`); dark uses a deeper charcoal stack and a mid blue accent tuned for dense popup chrome. |
 
 ---
+
+## What changed in 2.5.0
+
+A security and maintenance release: backup files can be encrypted with a password, and account changes are safer. No new permission, no database migration.
+
+- **Encrypted backup files (optional, off by default):** choose *Set a password to encrypt…* in Settings › Backup and every new backup file — manual, automatic, and the safety copy made before a restore — is encrypted on your device. Each file uses **ECDH P-256** + HKDF-SHA256 + **AES-256-GCM**; the private key is wrapped with a key derived from your password by **Argon2id** (64 MiB, 3 passes). Automatic backup never asks for the password, and restoring on any computer needs only the file and the password. If you forget the password, encrypted files cannot be opened — BBQOne does not store it and cannot recover it. Changing the password replaces the whole key pair: files saved earlier still open with the old password, newer ones do not. Old plain-text files still restore, and they stay plain text until you delete them (`specs/S3-backup-encrypt.spec.md`, `specs/Y2-audit-followups.spec.md`).
+- **Changing your account password keeps you signed in:** the current password and the 6-digit code are now checked in a separate temporary session, so a mistyped password or code only shows an error and leaves your session alone. When the change succeeds, a confirmation line appears and your other devices are signed out (`specs/SEC15-change-password-detached.spec.md`, `specs/SEC15b-password-change-edges.spec.md`).
+- **Two-step verification asks about the secret:** before you can turn on *two-step verification*, you must confirm that you saved the setup secret, which lets you add the account to a new phone (`specs/SEC16a-mfa-secret-saved.spec.md`).
+- **Small fixes:** the welcome card no longer appears when this device already has data; typing a password length no longer flashes an error; "copied" marks disappear when the content changes (`specs/Y1-small-fixes.spec.md`).
+- **Maintenance:** `vue-tsc` 3 brings `npm audit` to **0 vulnerabilities** including build tools, and CI now blocks moderate-severity issues in build tools too; Tiptap 3.35.2 and `vue-router` 4.6.5; the GitHub Actions used by CI are pinned to commit SHAs; Dependabot skips the major upgrades that were tested and declined (`specs/T5-vue-tsc-3.spec.md`, `specs/T6-tiptap-3.35.spec.md`, `specs/T7-vue-router-4.6.5.spec.md`, `specs/SEC17-pin-actions-sha.spec.md`).
 
 ## What changed in 2.4.0
 

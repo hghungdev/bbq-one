@@ -273,7 +273,7 @@ export const en = {
   'mfa.disable': 'Turn off two-step verification',
   'mfa.scanHint': 'Scan the QR code with your authenticator app (or enter the secret), then type the 6-digit code it shows.',
   'mfa.secretLabel': 'Secret — save it in a password manager to recover if you lose your phone',
-  'mfa.savedSecret': 'I have saved the secret somewhere safe — it is the only way back in if I lose my phone',
+  'mfa.savedSecret': 'I have saved the secret somewhere safe — without it, losing my phone means asking the administrator to restore access',
   'mfa.codeLabel': '6-digit code',
   'mfa.verify': 'Verify',
   'mfa.cancel': 'Cancel',
