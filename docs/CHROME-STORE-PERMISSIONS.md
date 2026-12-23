@@ -19,7 +19,7 @@ Justification" section.
 Paste into **Single purpose description** (each block below is paste-ready for its form field, ≤ 1,000 characters):
 
 ```text
-BBQOne is a local-first personal productivity dashboard: notes, Chrome bookmark backups, and a calendar in one extension popup. Users write notes (rich text, code blocks, and optional passphrase-protected secure folders with client-side AES-GCM encryption), snapshot, search, restore and export their Chrome bookmarks, and plan events in a month calendar. Data is stored in chrome.storage.local by default; signing in is optional and only syncs the same data to the user's account. The extension runs entirely inside its popup and extension pages and does not inject scripts into the pages users visit.
+BBQOne is a local-first personal productivity dashboard: notes, Chrome bookmark backups, a calendar, and password tools in one extension popup. Users write notes (rich text, code blocks, and optional passphrase-protected secure folders with client-side AES-GCM encryption), snapshot, search, restore and export their Chrome bookmarks, plan events in a month calendar, and create passwords (random, or derived from a master password) or encrypt and decrypt text with a password. The password tools run locally in the popup, use no network and store nothing. Other data is stored in chrome.storage.local by default; signing in is optional and only syncs that data to the user's account. The extension runs entirely inside its popup and extension pages and does not inject scripts into the pages users visit.
 ```
 
 ---
@@ -53,7 +53,7 @@ BBQOne uses chrome.alarms for background housekeeping only: (1) a 24-hour sync r
 ### `clipboardWrite`
 
 ```text
-Powers the copy buttons the user clicks: "Copy note" in the note editor (copies the note's plain text), the copy button next to the private Google Calendar link in Settings, and the copy button for the setup secret when the user turns on two-step verification (so they can keep it in a password manager). The extension writes only the text the user chose to copy, only on click, and never reads from the clipboard.
+Powers the copy buttons the user clicks: "Copy note" in the note editor (copies the note's plain text), the copy button next to the private Google Calendar link in Settings, the copy button for the setup secret when the user turns on two-step verification (so they can keep it in a password manager), and the Copy buttons in Passwords & encryption (the password just created, or the encrypted / decrypted text). Alt+Enter on an address-bar suggestion copies that note section the same way. The extension writes only the text the user chose to copy, only on that action, and never reads from the clipboard.
 ```
 
 ### `offscreen`
@@ -183,6 +183,14 @@ BBQOne follows a **privacy-first, local-first** philosophy:
   extension, which searches notes stored on the device (no network request);
   users choose in Settings whether suggestions show title + snippet or title
   only, or turn it off; copying a note section reuses `clipboardWrite` + `offscreen`.
+- The Passwords & encryption section (random passwords, passwords derived from a
+  master password, AES-256-GCM text encryption) runs entirely in the popup with
+  WebCrypto and one bundled JavaScript library (`@noble/hashes`, Argon2id). It
+  makes no network request and stores nothing — not the passwords, not the text,
+  not the settings. Copy buttons reuse `clipboardWrite` + `offscreen`.
+- The global shortcut (Alt+Shift+O, manifest `commands` key) only opens the popup;
+  `default_locale` + `_locales` only localise the short description. Neither is
+  a permission.
 - Optional two-step verification (TOTP) uses the same Supabase Auth host; once
   turned on, the server returns the account's data only after a valid code.
 - No tracking, no analytics, no advertising.

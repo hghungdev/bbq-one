@@ -175,7 +175,7 @@ Aligned with **`manifest.json`**:
 | `storage`         | Local-first data (`chrome.storage.local` / session) |
 | `bookmarks`       | Read/sync bookmark tree for backup & restore |
 | `downloads`       | Save bookmark exports (HTML) and similar file downloads |
-| `clipboardWrite` + `offscreen` | Reliable clipboard copy from the popup when needed |
+| `clipboardWrite` + `offscreen` | Reliable clipboard copy from the popup when needed (notes, Google Calendar link, 2FA secret, Passwords & encryption) |
 | `contextMenus`    | Toolbar context menu entry (e.g. open dashboard) |
 | `alarms`          | Scheduled background sync for signed-in users |
 

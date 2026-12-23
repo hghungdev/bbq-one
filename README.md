@@ -240,7 +240,7 @@ On macOS, use `⌘` instead of `Ctrl` where the browser maps it.
 
 ### Prerequisites
 
-- **Node.js** LTS (18+ recommended; 20+ is a safe choice)
+- **Node.js** 24.7 or later (CI uses 24; the crypto test harnesses in `specs/` need `crypto.argon2Sync`)
 - **npm**
 - A modern **Chromium-based** browser (Chrome, Edge, etc.)
 
@@ -262,7 +262,7 @@ cp .env.example .env
 | `npm run build` | Type-check + production bundle (extension output) |
 | `npm run type-check` | TypeScript only |
 | `npm run preview` | Preview CLI (optional; primary workflow is loading `dist/` in Chrome) |
-| `npm run sync-version` | Sync extension version from `package.json` to `public/manifest.json` |
+| `npm run sync-version` | Copy the extension version from `public/manifest.json` into `package.json` (runs before every build) |
 
 ### Load in Chrome
 
