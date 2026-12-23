@@ -10,7 +10,7 @@ cảnh; không cần dò lại repo.
 - Kế hoạch vá: `specs/ROADMAP-SEC.md` (thêm mục + bảng Trạng thái).
 - Khi Sir duyệt vá: `specs/<ID>-<slug>.spec.md` + `specs/<ID>-<slug>.test.mjs` → commit `docs(<ID>): spec + failing
   test` (RED) → code → `feat/fix(<ID>): …` (GREEN); làm thẳng trên `main`. Phiên bản: vá = số cuối, chức năng mới = số
-  giữa, nâng cấp lớn ảnh hưởng nhiều = số đầu (`package.json` → `npm run sync-version`).
+  giữa, nâng cấp lớn ảnh hưởng nhiều = số đầu (sửa `public/manifest.json` → `npm run sync-version` chép sang `package.json`).
 - Lệnh: test `for f in specs/*.test.mjs; do node "$f" >/dev/null 2>&1 || echo FAIL $f; done`; kiểu
   `npx vue-tsc --noEmit -p tsconfig.app.json`; build `cp -n .env.example .env; npm run build` (ra `dist/`).
 
