@@ -224,7 +224,7 @@ check('A2.13 ô chữ tắt kiểm chính tả + autocomplete (≥ 4: mật kh�
   `spellcheck × ${spellOff}, autocomplete × ${autoOff}`)
 check('A2.14 lỗi role="alert", thanh tiến độ, nút chính khóa khi chạy, sao chép bằng copyTextToClipboard, cảnh báo mật khẩu gốc yếu (không chặn), 4 checkbox + 2 ô số',
   /role="alert"/.test(panelTpl) && /role="progressbar"/.test(panelTpl) && /:disabled="[^"]*busy[^"]*"/.test(panelTpl) &&
-    /copyTextToClipboard/.test(panel) && /secureFolderPasswordIssue/.test(panel) &&
+    /copy(?:Text|Secret)ToClipboard/.test(panel) && /secureFolderPasswordIssue/.test(panel) && // SEC20 (đổi có chủ đích): chép bí mật qua copySecretToClipboard
     (panelTpl.match(/type="checkbox"/g) ?? []).length >= 1 && (panelTpl.match(/type="number"/g) ?? []).length >= 2,
   'thiếu alert / progressbar / busy / sao chép / cảnh báo / ô nhập')
 

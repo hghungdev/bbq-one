@@ -173,7 +173,8 @@ check('A4.15 RandomPasswordPanel.vue: gọi generateRandomPassword + sanitizeExt
     /randomPasswordBits\(/.test(panel) && missingIds.length === 0,
   `thiếu id: ${missingIds.join(', ') || '—'}`)
 check('A4.16 tạo sẵn khi mở (onMounted) + tạo lại khi đổi thiết lập (watch); sao chép bằng copyTextToClipboard; lỗi role="alert"; dọn khi hủy',
-  /onMounted\(/.test(panel) && /watch\(/.test(panel) && /copyTextToClipboard/.test(panel) && /role="alert"/.test(tpl) && /onBeforeUnmount/.test(panel),
+  // SEC20 (đổi có chủ đích): chép bí mật qua copySecretToClipboard.
+  /onMounted\(/.test(panel) && /watch\(/.test(panel) && /copy(?:Text|Secret)ToClipboard/.test(panel) && /role="alert"/.test(tpl) && /onBeforeUnmount/.test(panel),
   'thiếu onMounted / watch / sao chép / alert / dọn')
 check('A4.17 KHÔNG lưu / gửi gì: không chrome.storage, localStorage, sessionStorage, fetch, supabase, store, console; ô chữ spellcheck=false + autocomplete=off',
   panel !== '' && !/chrome\.storage|localStorage|sessionStorage|\bfetch\(|supabase|useNotesStore|console\./.test(panel) &&
