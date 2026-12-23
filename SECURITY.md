@@ -126,6 +126,11 @@ Nếu **có** dữ liệu khi không đăng nhập, kiểm tra lại policy và 
   2FA: RLS trả 0 dòng (dữ liệu không mất, máy cũ thấy trống).
 - Đổi mật khẩu (đăng nhập lại để kiểm) và tắt 2FA đều hỏi mã. Mất điện thoại: thêm lại bằng chuỗi bí mật đã lưu, hoặc admin
   xóa factor (dashboard › Authentication › Users › MFA). Chưa có mã khôi phục (`recovery_code`) — để sau.
+- **Đổi mật khẩu trên phiên tạm (SEC15, 2.5.0):** kiểm mật khẩu hiện tại, nhập mã 2FA và đổi mật khẩu đều chạy trên một client
+  Supabase tạm (chỉ trong RAM); máy chủ đổi xong mới đưa phiên mới vào client chính. Sai mật khẩu hiện tại hoặc sai mã không ảnh
+  hưởng phiên đang dùng. Đổi xong máy chủ thu hồi mọi phiên khác — máy khác bị đăng xuất khi access token đang giữ hết hạn.
+  Mạng rớt đúng lúc nhận phiên mới: mật khẩu đã đổi, phải đăng nhập lại. Nếu project Supabase bật "Single session per user"
+  (BBQOne không bật) thì lần đăng nhập tạm tự đá phiên đang dùng, kể cả khi sau đó sai mã.
 
 ## Công cụ mã hóa văn bản (A1, 2.4.0)
 
