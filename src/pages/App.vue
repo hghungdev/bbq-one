@@ -290,8 +290,8 @@
       })
     ) {
       showWelcome.value = true
-      return
     }
+    // A3: ghi ngay khi đã quyết — popup đóng bằng cách bấm ra ngoài không làm màn chào hiện lại mãi.
     await chrome.storage.local.set({ [BBQ_WELCOME_SEEN_KEY]: true })
   }
 

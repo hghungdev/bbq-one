@@ -574,7 +574,7 @@ export const en = {
   'sitepw.output.hide': 'Hide password',
   'sitepw.copy': 'Copy',
   'sitepw.copied': 'Copied',
-  'sitepw.summary': '{length} characters · {sets} · change no. {counter}',
+  'sitepw.summary': '{site} · {length} characters · {sets} · change no. {counter}',
   'sitepw.nonDefault': 'Not the default settings — next time you must enter exactly the same ones to get this password again.',
   'sitepw.weak.tooShort': 'Shorter than 10 characters — this password protects every site.',
   'sitepw.weak.common': 'Too common — this password protects every site.',
@@ -593,6 +593,7 @@ export const en = {
   'welcome.tip.sections': 'Calendar, Notes, Bookmarks and Passwords & encryption are on the left bar.',
   'welcome.tip.omnibox': 'Type “bbq” + Space in the address bar to find a note.',
   'welcome.tip.shortcut': '{shortcut} opens BBQOne from anywhere (change it in Settings › Keyboard shortcuts).',
+  'welcome.tip.shortcutUnset': 'Set a shortcut to open BBQOne from anywhere in Settings › Keyboard shortcuts.',
   'welcome.tip.backup': 'Back up to a file in Settings; sign in if you want to sync several devices.',
 } as const
 

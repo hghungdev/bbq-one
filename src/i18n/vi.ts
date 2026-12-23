@@ -576,7 +576,7 @@ export const vi: Record<I18nKey, string> = {
   'sitepw.output.hide': 'Ẩn mật khẩu',
   'sitepw.copy': 'Sao chép',
   'sitepw.copied': 'Đã chép',
-  'sitepw.summary': '{length} ký tự · {sets} · lần {counter}',
+  'sitepw.summary': '{site} · {length} ký tự · {sets} · lần {counter}',
   'sitepw.nonDefault': 'Khác thiết lập mặc định — lần sau phải chọn đúng như vậy mới ra lại mật khẩu này.',
   'sitepw.weak.tooShort': 'Ngắn hơn 10 ký tự — mật khẩu này bảo vệ mọi trang.',
   'sitepw.weak.common': 'Quá phổ biến — mật khẩu này bảo vệ mọi trang.',
@@ -595,5 +595,6 @@ export const vi: Record<I18nKey, string> = {
   'welcome.tip.sections': 'Lịch, Ghi chú, Bookmark, Mật khẩu & mã hóa ở thanh bên trái.',
   'welcome.tip.omnibox': 'Gõ “bbq” + dấu cách trên thanh địa chỉ để tìm ghi chú.',
   'welcome.tip.shortcut': '{shortcut} mở BBQOne từ bất kỳ đâu (đổi trong Cài đặt › Phím tắt).',
+  'welcome.tip.shortcutUnset': 'Đặt phím tắt mở BBQOne từ bất kỳ đâu trong Cài đặt › Phím tắt.',
   'welcome.tip.backup': 'Sao lưu ra file trong Cài đặt; đăng nhập nếu muốn đồng bộ nhiều máy.',
 }

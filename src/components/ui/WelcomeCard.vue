@@ -3,28 +3,43 @@
  * X2: màn chào một lần cho người vừa cài. Chỉ vẽ + phát `close` — App.vue quyết khi nào hiện và ghi cờ "đã xem".
  * Bấm nền không đóng (U31); Esc, ✕ và "Bắt đầu" đóng.
  */
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import IconButton from '@/components/ui/IconButton.vue'
 import RetroButton from '@/components/ui/RetroButton.vue'
-import { DEFAULT_GLOBAL_SHORTCUT } from '@/constants/shortcuts'
+import { DEFAULT_GLOBAL_SHORTCUT, GLOBAL_COMMAND } from '@/constants/shortcuts'
 import { useLangStore } from '@/stores/uiLang'
 
 const emit = defineEmits<{ close: [] }>()
 
 const { t } = useLangStore()
 
-const TIPS = [
+/** A3: phím Chrome đang gán thật; rỗng = chưa gán. Chưa đọc xong / không đọc được → phím gợi ý trong manifest. */
+const globalShortcut = ref(DEFAULT_GLOBAL_SHORTCUT)
+
+const tips = computed(() => [
   { icon: 'device', textKey: 'welcome.tip.local' },
   { icon: 'list', textKey: 'welcome.tip.sections' },
   { icon: 'search', textKey: 'welcome.tip.omnibox' },
-  { icon: 'keyboard', textKey: 'welcome.tip.shortcut' },
+  { icon: 'keyboard', textKey: globalShortcut.value ? 'welcome.tip.shortcut' : 'welcome.tip.shortcutUnset' },
   { icon: 'upload-cloud', textKey: 'welcome.tip.backup' },
-] as const
+] as const)
 
 const panelRef = ref<HTMLElement | null>(null)
 
-onMounted(() => panelRef.value?.querySelector<HTMLButtonElement>('.welcome__actions button')?.focus())
+async function loadGlobalShortcut(): Promise<void> {
+  try {
+    const command = (await chrome.commands?.getAll())?.find((c) => c.name === GLOBAL_COMMAND)
+    if (command) globalShortcut.value = command.shortcut ?? ''
+  } catch {
+    // Không đọc được → giữ phím gợi ý.
+  }
+}
+
+onMounted(() => {
+  panelRef.value?.querySelector<HTMLButtonElement>('.welcome__actions button')?.focus()
+  void loadGlobalShortcut()
+})
 
 function onKeydown(e: KeyboardEvent): void {
   if (e.key !== 'Escape') return
@@ -52,9 +67,9 @@ function onKeydown(e: KeyboardEvent): void {
           </IconButton>
         </header>
         <ul class="welcome__tips">
-          <li v-for="tip in TIPS" :key="tip.textKey" class="welcome__tip">
+          <li v-for="tip in tips" :key="tip.textKey" class="welcome__tip">
             <AppIcon :name="tip.icon" :size="18" class="welcome__tip-icon" />
-            <span>{{ t(tip.textKey, { shortcut: DEFAULT_GLOBAL_SHORTCUT }) }}</span>
+            <span>{{ t(tip.textKey, { shortcut: globalShortcut }) }}</span>
           </li>
         </ul>
         <div class="welcome__actions">

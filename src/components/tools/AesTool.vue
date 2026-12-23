@@ -12,6 +12,7 @@ import { useLangStore } from '@/stores/uiLang'
 import { copyTextToClipboard } from '@/utils/clipboard'
 import { secureFolderPasswordIssue } from '@/utils/passwordStrength'
 import {
+  TEXT_CRYPTO_MAX_PAYLOAD_CHARS,
   TextCryptoError,
   decryptText,
   detectTextCryptoFormat,
@@ -247,6 +248,7 @@ onBeforeUnmount(() => {
               spellcheck="false"
               autocomplete="off"
               autocapitalize="off"
+              :maxlength="TEXT_CRYPTO_MAX_PAYLOAD_CHARS"
               :value="pane.input"
               :readonly="busy"
               :aria-invalid="pane.error === 'format' || pane.error === 'tooLong' || pane.error === 'emptyText'"
