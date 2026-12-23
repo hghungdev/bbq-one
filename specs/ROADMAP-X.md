@@ -67,7 +67,8 @@ extension (không thêm quyền có cảnh báo).
 
 ## Kiểm tay 2.4.0 (Sir — những thứ máy không kiểm thay được)
 
-1. **Popup thật:** bấm icon BBQOne → mục thứ 4 (ổ khóa) → chế độ "Mật khẩu trang web". Gõ mật khẩu gốc + tên trang → Tạo →
+1. **Popup thật:** bấm icon BBQOne → mục thứ 4 (ổ khóa) → chế độ "Từ mật khẩu gốc". Gõ mật khẩu gốc (tên trang nay nằm trong
+   Tùy chọn nâng cao, không bắt buộc) → Tạo →
    Sao chép → dán vào ô mật khẩu của một trang đăng ký thật (thử 1 trang cho ký hiệu, 1 trang không cho → bỏ ô `!@#`).
    Đóng popup, mở lại, gõ lại y hệt → phải ra **đúng chuỗi cũ** (đăng nhập được).
 2. **Phím tắt:** ở một trang web bất kỳ bấm **Alt+Shift+O** → popup mở. Cài đặt › Phím tắt › "Đổi phím tắt…" mở
@@ -77,9 +78,11 @@ extension (không thêm quyền có cảnh báo).
    trang đó công bố — không đọc được mã nguồn trang.)
 4. **Bộ gõ tiếng Việt thật** (Unikey / EVKey): gõ mật khẩu gốc có dấu ở chế độ ẩn (•••) rồi bấm 👁 xem có đúng chữ không —
    bộ gõ hay gõ sai trong ô mật khẩu.
-5. **Cập nhật từ 2.3.2:** nạp bản 2.4.0 đè lên hồ sơ đang dùng → Chrome không tạm tắt extension, không hỏi quyền mới, không
+5. **Mật khẩu ngẫu nhiên:** mở mục thứ 4 → đã có sẵn mật khẩu → Sao chép → dán vào ô đăng ký thật; xem Chrome có hỏi lưu mật
+   khẩu không (chỉ hỏi khi tính năng lưu mật khẩu của Chrome đang bật).
+6. **Cập nhật từ 2.3.2:** nạp bản 2.4.0 đè lên hồ sơ đang dùng → Chrome không tạm tắt extension, không hỏi quyền mới, không
    hiện màn chào (đã có dữ liệu), ghi chú / lịch / bookmark còn nguyên.
-6. **Store:** upload xong, trong Developer Dashboard chọn ngôn ngữ Vietnamese → dán
+7. **Store:** upload xong, trong Developer Dashboard chọn ngôn ngữ Vietnamese → dán
    `docs/chrome-store-detailed-description.vi.txt`.
 
 ## Trạng thái
@@ -96,7 +99,32 @@ extension (không thêm quyền có cảnh báo).
 
 ## Còn mở sau 2.4.0 (ghi lại để Sir quyết)
 
-- **CI sẽ đỏ ở bước `npm audit --audit-level=high`** (`.github/workflows/ci.yml`): `npm audit` đầy đủ báo 9 lỗi ở **công cụ build** (vite ≤ 6.4.5 critical — lỗi máy chủ dev; domutils, css-select high; 6 moderate). Có sẵn từ `main` 2.3.2, không do 2.4.0 thêm; không nằm trong gói phát hành (`--omit=dev` = 0). `npm audit fix` (không phá vỡ) vá được critical + 2 high; nhóm minimatch cần vue-tsc 3 (PR Dependabot #13). Sir đã dời Dependabot sang 2.5.0 → chờ Sir quyết có vá 3 lỗi này trước khi push không.
+- ~~**CI sẽ đỏ ở bước `npm audit --audit-level=high`**~~ → **đã vá ở T4** (xem Đợt 2 bên dưới; còn 3 lỗi mức vừa của `vue-tsc` 2 chờ 2.5.0). Ghi chú gốc: (`.github/workflows/ci.yml`): `npm audit` đầy đủ báo 9 lỗi ở **công cụ build** (vite ≤ 6.4.5 critical — lỗi máy chủ dev; domutils, css-select high; 6 moderate). Có sẵn từ `main` 2.3.2, không do 2.4.0 thêm; không nằm trong gói phát hành (`--omit=dev` = 0). `npm audit fix` (không phá vỡ) vá được critical + 2 high; nhóm minimatch cần vue-tsc 3 (PR Dependabot #13). Sir đã dời Dependabot sang 2.5.0 → chờ Sir quyết có vá 3 lỗi này trước khi push không.
 - Tài liệu cũ lệch code, R10 không yêu cầu sửa: `CHROME-STORE-PERMISSIONS.md` (đoạn Single Purpose + ô `clipboardWrite` chưa nhắc công cụ mật khẩu / mã hóa); `privacy-policy.html` (dòng "Last updated: October 2026", đoạn mở đầu chỉ kể ghi chú / bookmark / lịch); `DESIGN.md` (popup 720 px, component PIN đã gỡ); `README.md` (Node 18+ trong khi harness A1 / A2 cần Node ≥ 24.7; mô tả `sync-version` ngược chiều); dòng "no known vulnerabilities" của 2.1.2 trong mô tả Store.
 - Trạng thái trống của danh sách ghi chú khi lọc theo nhãn mà không khớp vẫn ghi "Chưa có ghi chú" kèm nút tạo (đường này hiện chưa có giao diện gắn nhãn nên chưa ai gặp).
 - `WelcomeCard` / `QuickCreateModal` không giữ focus trong hộp (Tab ra ngoài thì Esc không đóng) — có từ trước với mọi hộp thoại.
+
+## Đợt 2 (2026-12-23, cùng ngày) — Sir bổ sung trước khi phát hành
+
+> **Sir:** "Ưu tiên vá các lỗi có sẵn, sau đó mình làm các task này. Mình mong muốn chỉnh lại xíu bỏ nhập trang giúp mình, và làm
+> thêm giúp 1 option random password giống trang dưới đây … thay vì nhập mật khẩu thì có thể cho user random mật khẩu nhanh
+> hơn" (https://delinea.com/resources/password-generator-it-tool).
+
+Mục thứ 4 nay có **4 chế độ**: **Ngẫu nhiên** (mặc định) · **Từ mật khẩu gốc** · Mã hóa · Giải mã.
+
+| Mục | Commit (docs → code) | Test | Kiểm tra (Writer) |
+|---|---|---|---|
+| T4 vá công cụ build | `db4c4bd` → `e021c4b` + `0209ffe` (Opus 5.6) | ✅ T4 4/4 (RED 3) | vite 6.4.5 → **6.4.6** (hết critical GHSA-p4f5-76q4-ffq7); `overrides` `node-html-parser` ^9.0.22 → `css-select` 7 / `domutils` 4.1 (hết 2 high). `npm audit --audit-level=high` thoát **0**; còn 3 moderate (`minimatch` ← `vue-tsc` 2 → cần `vue-tsc` 3, để 2.5.0); `--omit=dev` 0. `dist/` giống hệt từng byte trước / sau khi vá. `e021c4b` để đỏ T1.6 (spec T4 của Writer bỏ sót test ghi cứng `^6.4.5` + Opus commit trước khi đọc kết quả) → sửa ở `0209ffe`, đổi có chủ đích |
+| A4 mật khẩu ngẫu nhiên | `e1bf786` → `53d6004` (Opus 5.6) | ✅ A4 19/19 (RED 6) | Harness: 20.000 mật khẩu thật — đủ 4 loại, không ký tự dễ nhầm, tần suất từng ký tự ±12 %, vị trí đầu không lệch (đã xáo). Chromium: mở là có sẵn 16 ký tự · 96 bit; 300 lần bấm liên tiếp đều hợp lệ; đổi độ dài / kéo thanh → tự tạo lại; bỏ cả 4 bộ → lỗi + nút Sao chép mờ; "ký hiệu khác" lọc khi gõ và luôn có mặt trong mật khẩu; chỉ số + không lặp + 10 = hoán vị 0–9, 11 → lỗi; 64 ký tự hiện trọn; clipboard đúng chuỗi; rời chế độ → mật khẩu mới + thiết lập về mặc định. A2.10 đổi có chủ đích (4 chế độ) |
+| A5 bỏ nhập trang | `b53dd96` → `0ac8db6` (Opus 5.6) | ✅ A5 5/5 (RED 5); A2 vẫn GREEN | Chỉ gõ mật khẩu gốc → `f?%k!mqPrDxKZ3h*sutd` + dòng nhắc "cùng một mật khẩu ở mọi nơi"; mở Tùy chọn nâng cao + `facebook.com` → vector cũ `N@@@o%TZ@nQbTQ$f@ti2`; đóng khối → nhãn "đang dùng", giá trị còn; lần đổi sai trong khối đóng → tự mở + focus; Xóa → đóng. Đầu vào ngẫu nhiên (có / không tên trang, tiếng Việt + emoji) khớp bản tham chiếu độc lập. **Quyết định của Writer chờ Sir xem:** không xóa hẳn ô Trang web mà gom vào khối nâng cao đóng sẵn (không tên trang = một mật khẩu cho mọi nơi). A2.8 / A2.15 đổi có chủ đích |
+| R10 bổ sung tài liệu | `533a6bf` → `621f121` (Opus 5.6) | ✅ R10 7/7, X3 4/4 (RED 5 + 1); **110 / 110 harness**, `vue-tsc` 0 | Mô tả ngắn đổi thành "a password generator" (125 / 118 ký tự); WHAT'S NEW 6 dòng; SECURITY thêm mục A4 + cập nhật A2 / A5 + mục phụ thuộc / CI. Writer rà: mô tả Store en + vi, SECURITY khớp code. X3.3, T3.8 đổi có chủ đích |
+
+**Audit Chromium trên `621f121` (`dist/` 3,38 MB / 45 file, manifest 2.4.0, quyền y như 2.3.2):** kịch bản A4 + A5 + hồi quy A1 29 / 29;
+kiểm bổ sung "mù" (Opus chưa thấy kịch bản — nó có báo đã đọc `a45.mjs` khi tìm cách chạy extension) 11 / 11; X1 / X2 / X3 / A3
+23 / 23. Cả 4 chế độ vừa 800 × 600 không cuộn (en sáng, vi tối, kể cả khối nâng cao mở); `chrome.storage` không đổi một byte, 0
+request, console sạch.
+
+**Còn mở của đợt 2:** gõ độ dài từng chữ số ("3" rồi "32") thoáng hiện lỗi độ dài; số bit là ước lượng hơi cao với mật khẩu
+ngắn (đã ghi trong SECURITY.md); tên trang cực dài (≥ 300 ký tự) với khối nâng cao mở có thể tràn dọc ~29 px; câu "Chrome hỏi
+lưu khi bạn đăng ký" chỉ đúng khi Chrome đang bật lưu mật khẩu; ô quyền `clipboardWrite` trong `CHROME-STORE-PERMISSIONS.md`
+chưa nhắc các nút Sao chép mới — nên sửa trước khi nộp Store; dòng "no known vulnerabilities" của 2.1.2 trong mô tả Store.
