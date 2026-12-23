@@ -90,6 +90,11 @@ const supabase = {
       calls.push('updateUser')
       return { data: {}, error: null }
     },
+    // SEC15: phiên của client tạm được đưa vào client chính sau khi đổi mật khẩu xong.
+    async setSession() {
+      calls.push('setSession')
+      return { data: { session: st.session, user: st.session?.user ?? null }, error: null }
+    },
     mfa: {
       async getAuthenticatorAssuranceLevel() {
         if (!st.session) return { data: { currentLevel: null, nextLevel: null, currentAuthenticationMethods: [] }, error: null }
@@ -215,7 +220,8 @@ check('S2.5 bookmarkAutoBackup (service worker) bỏ qua khi phiên còn chờ m
 console.log('\nT3 — stores/auth.ts + services/auth.service.ts (CODE THẬT)')
 const authSvcMod = tryLoad('src/services/auth.service.ts', {
   '@/constants/auth': { AUTH_SESSION_DEADLINE_KEY: 'deadline', SESSION_LOGIN_TIMEOUT_MS: 1000 },
-  './supabase': { supabase },
+  // SEC15 (vá mock): auth.service dựng đổi mật khẩu trên client TẠM — ở đây client tạm dùng chung Supabase giả.
+  './supabase': { supabase, createDetachedAuthClient: () => supabase },
   './mfa.service': MFA,
 })
 const storeMod = tryLoad('src/stores/auth.ts', {
@@ -292,8 +298,10 @@ if (!storeMod.useAuthStore) {
   const iSign = calls.indexOf('signIn')
   const iVer = calls.findIndex((c) => c.startsWith('verify:') && c.endsWith(':123456'))
   const iUpd = calls.indexOf('updateUser')
-  check('S2.10 đổi mật khẩu khi bật 2FA: thiếu mã → mfa.err.codeRequired, không signIn; có mã → signIn → verify → updateUser (phiên vẫn aal2)',
-    String(noCode).includes('mfa.err.codeRequired') && !callsNoCode.includes('signIn') && withCode === null && iSign >= 0 && iVer > iSign && iUpd > iVer && st.aal === 'aal2',
+  const iSet = calls.indexOf('setSession')
+  // SEC15 (đổi có chủ đích, 2.5.0): các bước chạy trên client tạm, xong mới setSession vào client chính.
+  check('S2.10 đổi mật khẩu khi bật 2FA: thiếu mã → mfa.err.codeRequired, không gọi máy chủ; có mã → signIn → verify → updateUser → setSession (phiên vẫn aal2)',
+    String(noCode).includes('mfa.err.codeRequired') && callsNoCode.length === 0 && withCode === null && iSign >= 0 && iVer > iSign && iUpd > iVer && iSet > iUpd && st.aal === 'aal2',
     `noCode=${noCode} calls1=${callsNoCode.join(',')} withCode=${withCode} calls2=${calls.join(',')}`)
 
   // S2.11 bật / tắt 2FA trong Cài đặt
