@@ -17,12 +17,13 @@ Store: **2.3.2** (cập nhật 2026-11-03), 13 người dùng, 1 đánh giá 5�
 |---|---|---|---|---|
 | **A1** | **Công cụ mã hóa / giải mã văn bản** — mục thứ 4 trên thanh dọc. AES-256-GCM, khóa từ mật khẩu bằng **Argon2id** (Sir: "loại tốt nhất hiện tại"); tạo mật khẩu, cảnh báo mật khẩu yếu; giải được chuỗi của công cụ tham khảo (w3schools); không lưu, không mạng | M | Thêm thư viện `@noble/hashes` (JS thuần). Không quyền mới, CSP giữ nguyên | `A1-aes-text-tool` |
 | **A2** | **Tạo mật khẩu cho trang web** — chế độ chính của mục thứ 4 (Sir, 2026-12-23: "nhập 1 mật khẩu truyền thống … copy paste ô đăng ký các trang web khác"): mật khẩu gốc + tên trang → **luôn cùng một** mật khẩu 20 ký tự (Argon2id, tất định), mỗi trang một mật khẩu khác, **không lưu gì**; giữ Mã hóa / Giải mã AES của A1 làm chế độ 2 và 3. Kèm 3 chỉnh A1 sau audit | M | Không quyền mới; không ghi `chrome.storage`, không gửi Supabase | `A2-site-password` |
+| **A3** | **Chỉnh sau audit** (Writer, 2026-12-23): U33.1 ↔ X2.6d; màn chào chỉ hiện một lần kể cả khi popup đóng bằng cách bấm ra ngoài; màn chào ghi phím tắt đang gán thật; ô nhập mã hóa có `maxlength`; dòng tóm tắt mật khẩu ghi tên trang đã dùng | XS | — | `A3-audit-followups` |
 | **X1** | **Phím tắt mở BBQOne từ bất kỳ đâu** + mục "Phím tắt" trong Cài đặt (liệt kê phím trong app, phím toàn cục đang gán, nút đổi phím) | S | Khóa `commands` trong manifest — không phải quyền, không cảnh báo | `X1-shortcuts` |
 | **X2** | **Màn hình chào lần đầu + trạng thái trống có nút hành động** (thư mục / ghi chú / trình soạn / bản sao lưu bookmark) | S | 1 khóa `storage.local` ghi "đã xem" | `X2-welcome-empty-states` |
 | **X3** | **Listing tiếng Việt trên Store** — `_locales/en` + `_locales/vi`, mô tả ngắn theo ngôn ngữ; mô tả chi tiết tiếng Việt để Sir dán | S | `default_locale` trong manifest — không cảnh báo | `X3-store-vietnamese` |
 | **R10** | Phát hành **2.4.0** (chức năng mới → tăng số giữa): phiên bản, README, mô tả Store, PERMISSIONS, privacy policy, DESIGN | S | — | `R10-release-2.4.0` (viết sau khi A1–X3 GREEN) |
 
-**Thứ tự:** A1 → A2 → X1 → X2 → X3 → R10. Làm nối tiếp trên một nhánh (`feat/2.4.0`) vì A1 / X1 / X2 cùng đụng
+**Thứ tự:** A1 → A2 → X1 → X2 → X3 → A3 → R10. Làm nối tiếp trên một nhánh (`feat/2.4.0`) vì A1 / X1 / X2 cùng đụng
 `pages/App.vue` + `i18n`, X1 / X3 cùng đụng `public/manifest.json`. Cập nhật 2.3.2 → 2.4.0 **không** làm Chrome tạm tắt
 extension (không thêm quyền có cảnh báo).
 
@@ -61,10 +62,32 @@ extension (không thêm quyền có cảnh báo).
 | Side Panel | L | Xem trên |
 | A1 mở rộng: mã hóa file, lưu chuỗi đã mã hóa thành ghi chú | S–M | Sau khi Sir dùng thử A1 |
 | A2 mở rộng: nhớ **thiết lập** từng trang (tên trang, độ dài, bộ ký tự, lần đổi — không có mật khẩu) chỉ trên máy | S–M | Giải quyết việc quên "trang này đã tắt ký hiệu"; lộ danh sách trang đang dùng nếu đồng bộ → chỉ lưu local |
+| A2 mở rộng: tự điền tên trang từ tab đang mở | S | Cần quyền `activeTab` (không cảnh báo khi cập nhật) nhưng phải sửa câu cam kết "BBQOne không đọc được trang bạn xem" → Sir quyết |
 | Chạy Argon2id trong Web Worker | S | Hiện chạy từng lát trên luồng chính: khung hình cách nhau tối đa ~110 ms khi đang tính |
+
+## Kiểm tay 2.4.0 (Sir — những thứ máy không kiểm thay được)
+
+1. **Popup thật:** bấm icon BBQOne → mục thứ 4 (ổ khóa) → chế độ "Mật khẩu trang web". Gõ mật khẩu gốc + tên trang → Tạo →
+   Sao chép → dán vào ô mật khẩu của một trang đăng ký thật (thử 1 trang cho ký hiệu, 1 trang không cho → bỏ ô `!@#`).
+   Đóng popup, mở lại, gõ lại y hệt → phải ra **đúng chuỗi cũ** (đăng nhập được).
+2. **Phím tắt:** ở một trang web bất kỳ bấm **Alt+Shift+O** → popup mở. Cài đặt › Phím tắt › "Đổi phím tắt…" mở
+   `chrome://extensions/shortcuts`.
+3. **Tương thích công cụ tham khảo:** mã hóa một chuỗi ở https://www.w3schools.com/tools/tool_aes_encrypt.php → dán vào chế
+   độ Giải mã + đúng mật khẩu → ra chữ gốc, ghi "định dạng tương thích". (Writer mới kiểm bằng chuỗi tự dựng theo thông số
+   trang đó công bố — không đọc được mã nguồn trang.)
+4. **Bộ gõ tiếng Việt thật** (Unikey / EVKey): gõ mật khẩu gốc có dấu ở chế độ ẩn (•••) rồi bấm 👁 xem có đúng chữ không —
+   bộ gõ hay gõ sai trong ô mật khẩu.
+5. **Cập nhật từ 2.3.2:** nạp bản 2.4.0 đè lên hồ sơ đang dùng → Chrome không tạm tắt extension, không hỏi quyền mới, không
+   hiện màn chào (đã có dữ liệu), ghi chú / lịch / bookmark còn nguyên.
+6. **Store:** upload xong, trong Developer Dashboard chọn ngôn ngữ Vietnamese → dán
+   `docs/chrome-store-detailed-description.vi.txt`.
 
 ## Trạng thái
 
 | Mục | Commit (docs → feat) | Test | Kiểm tra |
 |---|---|---|---|
 | A1 | `a6fa77e` → `d0aa949` (Opus 5.6) | ✅ 26/26 (RED 11); 101 / 101 harness, `vue-tsc` 0, audit 0 | **Writer audit trên Chromium (`dist/` thật):** Node tự giải được chuỗi do extension tạo bằng Argon2id gốc + AES-GCM + AAD (kiểm chéo); mã hóa ~1,6 s, thanh tiến độ 0 → 100 % từng 2 %, khung hình cách nhau tối đa 112 ms; mã hóa lại → chuỗi khác; sửa ô nhập / mật khẩu → kết quả biến mất; giải chuỗi bị ngắt dòng; sai mật khẩu → lỗi `auth`; chuỗi kiểu công cụ tham khảo (tự dựng, PBKDF2 150.000) → giải được, ghi "compatible"; 🎲 20 ký tự; "abc" cảnh báo vẫn mã hóa; gợi ý chuyển Giải mã; rời tab → ô trống; Ctrl+N / Ctrl+F không nhảy; `chrome.storage` không đổi, 0 request, console sạch; en sáng + vi tối không tràn 800 × 600. `dist/` 3,30 → 3,33 MB. **Chưa kiểm:** chuỗi thật từ trang tham khảo (Sir), clipboard thật, popup thật trên thanh công cụ. 3 chỉnh sau audit → A2 Phần C |
+| A2 | `938bac6` → `a17238a` (Opus 5.6) | ✅ A2 16/16 (RED 7), A1 lại GREEN | **Writer audit trên Chromium:** 5 vector cố định khớp từng ký tự (kể cả gõ URL đầy đủ, mật khẩu tiếng Việt, tài khoản viết hoa + khoảng trắng); đầu vào ngẫu nhiên khớp bản tham chiếu độc lập (Argon2id gốc của Node + ánh xạ BigInt riêng); tạo ~1,8 s; đổi bất kỳ ô nào → kết quả biến mất; lần đổi 2 → chuỗi khác, về 1 → lại chuỗi cũ; tắt cả 4 bộ → lỗi; "abc" cảnh báo vẫn tạo; clipboard đúng chuỗi; rời chế độ / rời tab → ô trống; `chrome.storage` không đổi một byte, 0 request, console sạch; không tràn / không cuộn ở 800 × 600 (en sáng, vi tối). A1: 200.000 ký tự liền nhau mã hóa + giải mã 4,4 s; 200.001 → `tooLong`. Ngoài spec, đã duyệt: `t()` trong `stores/uiLang.ts` thay tham số bằng hàm (chữ người dùng có `$&` không còn bị hiểu là mẫu thay thế) |
+| X1 | `1e1d5df` → `168245f` (Opus 5.6) | ✅ X1 7/7 (RED 5) | Chromium: `chrome.commands.getAll()` = `_execute_action` / `Alt+Shift+O`; Cài đặt › Keyboard shortcuts hiện 3 phím + 9 dòng, không tràn. Tra tài liệu Chrome: họ Alt+Shift chỉ có I, A, N, T → không trùng. **Chưa kiểm:** bấm phím thật ở một trang web (Sir) |
+| X2 | `d9e8eaf` → `cfd67e9` + `833dd50` (Opus 5.6) | ✅ X2 11/11 (RED 11) | Chromium, hồ sơ mới: màn chào hiện (focus nút chính), bấm nền → còn, Esc → đóng + ghi cờ, mở lại → không hiện; kho kiểu 2.3.2 có ghi chú → không hiện, cờ được ghi; mở bằng `?q=` → không hiện, lần mở thường sau mới hiện. Trạng thái trống: "Create the first folder" → hộp tạo thư mục → "Create the first note" → có ghi chú; tìm 0 kết quả → câu riêng có chữ đang tìm; Bookmark "Backup now" → 1 bản. Lỗi quy trình Opus tự báo: commit `cfd67e9` còn đỏ U20.6 / U28.4 (đặt tên icon `menu` mà U28 đã gỡ) → sửa ở `833dd50`. Còn đỏ U33.1 do spec X2 của Writer mâu thuẫn test cũ → A3 |
+| X3 | `2c88822` → `93c5505` (Opus 5.6) | ✅ X3 4/4 (RED 3) | Chromium `--lang=vi`: `getManifest().description` tiếng Việt; `en-US`: tiếng Anh; tên vẫn BBQOne. `dist/_locales/en` + `vi` có đủ. Mô tả ngắn 130 / 132 ký tự (giới hạn 132) |

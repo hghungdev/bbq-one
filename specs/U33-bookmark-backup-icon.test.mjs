@@ -27,7 +27,8 @@ console.log('T — nút sao lưu')
 // U35 (đổi có chủ đích): hàng thanh công cụ bỏ hẳn; tooltip ☁↑ = backupTitle ("Sao lưu ngay" + "lần cuối" khi có).
 check(
   'U33.1 không còn nút chữ "Sao lưu ngay" trên thanh công cụ (U35: không còn cả hàng thanh công cụ)',
-  !tpl.includes('bm-tab__toolbar') && (tpl.match(/bm\.backup\(/g) ?? []).length === 1,
+  // A3 (đổi có chủ đích): ô trống của X2 gọi cùng handler → đếm một lần NGOÀI thẻ <EmptyState … />.
+  !tpl.includes('bm-tab__toolbar') && (tpl.replace(/<EmptyState\b[\s\S]*?\/>/g, '').match(/bm\.backup\(/g) ?? []).length === 1,
   'còn nút chữ',
 )
 check(
