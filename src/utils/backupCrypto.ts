@@ -276,24 +276,23 @@ export async function createBackupCrypto(password: string, onProgress?: Progress
   }
 }
 
-/** Đổi mật khẩu: giải khóa bí mật bằng mật khẩu cũ, bọc lại bằng mật khẩu mới (salt + iv mới). Cặp khóa giữ nguyên. */
+/**
+ * Đổi mật khẩu: kiểm mật khẩu cũ (giải khóa bí mật hiện tại) rồi THAY cả cặp khóa, bọc bằng mật khẩu mới. Không giữ cặp khóa
+ * cũ: mỗi file mang khóa bí mật đã bọc, nên ai có mật khẩu cũ + một file cũ sẽ giải được mọi file mới (Y2). File cũ không bị
+ * ảnh hưởng — vẫn mở bằng mật khẩu cũ.
+ */
 export async function rewrapBackupCrypto(
   config: BackupCryptoConfig,
   oldPassword: string,
   newPassword: string,
   onProgress?: ProgressFn,
 ): Promise<BackupCryptoConfig> {
-  const publicJwk = pickPublicJwk(config.publicJwk)
   const current = parseRecipient(config.recipient)
   if (oldPassword === '' || newPassword === '') throw new BackupCryptoError('emptyPassword')
-  const pkcs8 = await unwrapPrivateKey(current, oldPassword, (f) => onProgress?.(f / 2))
-  try {
-    const recipient = await wrapPrivateKey(pkcs8, newPassword, (f) => onProgress?.(0.5 + f / 2))
-    onProgress?.(1)
-    return { v: 1, publicJwk, recipient }
-  } finally {
-    pkcs8.fill(0)
-  }
+  // Chỉ để kiểm mật khẩu cũ — bản thô không dùng tới, xóa trắng ngay.
+  const oldKey = await unwrapPrivateKey(current, oldPassword, (f) => onProgress?.(f / 2))
+  oldKey.fill(0)
+  return createBackupCrypto(newPassword, (f) => onProgress?.(0.5 + f / 2))
 }
 
 /** Mã hóa một file sao lưu (chuỗi JSON format 1). KHÔNG cần mật khẩu. */
@@ -302,6 +301,10 @@ export async function encryptBackupText(
   config: BackupCryptoConfig,
   meta: { exportedAt: string; appVersion: string },
 ): Promise<string> {
+  // Cấu hình đọc từ kho: kiểm rồi dựng lại từ đúng 7 trường — trường lạ không được đi vào file.
+  parseRecipient(config.recipient)
+  const { salt, iv: wrapIv, ct } = config.recipient
+  const recipient: BackupRecipient = { ...BACKUP_KDF, salt, iv: wrapIv, ct }
   const recipientKey = await importPublicKey(pickPublicJwk(config.publicJwk))
   // Cặp khóa tạm mới cho mỗi file; khóa công khai vẫn xuất được dù `extractable: false`.
   const ephemeral = await crypto.subtle.generateKey(CURVE, false, ['deriveBits'])
@@ -318,7 +321,7 @@ export async function encryptBackupText(
     format: BACKUP_ENC_FORMAT,
     exported_at: meta.exportedAt,
     app_version: meta.appVersion,
-    enc: { alg: BACKUP_ENC_ALG, zip: 'gzip', epk, iv: toBase64(iv), recipient: config.recipient },
+    enc: { alg: BACKUP_ENC_ALG, zip: 'gzip', epk, iv: toBase64(iv), recipient },
     ct: toBase64(new Uint8Array(sealed)),
   }
   return JSON.stringify(file)

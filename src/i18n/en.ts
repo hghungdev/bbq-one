@@ -316,6 +316,7 @@ export const en = {
   'backup.restored': 'Restored from file: {counts}',
   'backup.enc.setup': 'Set a password to encrypt…',
   'backup.enc.on': 'Backup files are encrypted with your password.',
+  'backup.enc.broken': 'Backup encryption settings are damaged — backups are paused. Set the password again or turn encryption off.',
   'backup.enc.change': 'Change password…',
   'backup.enc.off': 'Turn off encryption',
   'backup.enc.password': 'Backup password',

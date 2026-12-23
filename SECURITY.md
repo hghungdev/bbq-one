@@ -166,9 +166,10 @@ mật khẩu.
 - **Giới hạn:** chỉ bảo vệ **file**: dữ liệu trong `chrome.storage.local` vẫn là chữ thường (trừ phần đã mã hóa riêng) nên không
   chống mã độc đang chạy trên máy. Quên mật khẩu = mất file. Mật khẩu yếu vẫn đoán được từ chính file. Lớp ngoài lộ ngày giờ,
   phiên bản và kích thước. File không được ký: ai có file cũng có khóa công khai nên tạo được file khác mở bằng cùng mật khẩu —
-  mã hóa không chứng minh file do bạn tạo. Đổi mật khẩu giữ nguyên cặp khóa: file cũ vẫn mở bằng mật khẩu cũ, và ai biết mật khẩu
-  cũ + có một file cũ thì giải được cả file mới; nghi lộ mật khẩu thì **tắt rồi bật lại** (sinh cặp khóa mới). File tạo trước khi
-  bật vẫn là chữ thường — tự xóa.
+  mã hóa không chứng minh file do bạn tạo. Đổi mật khẩu thay cả cặp khóa: mật khẩu cũ chỉ còn mở được
+  file cũ, không giải được file tạo sau khi đổi. File tạo trước khi bật vẫn là chữ thường — tự xóa.
+- **Cấu hình hỏng (Y2):** `bbqone_backup_crypto` có trong kho nhưng sai dạng → dừng mọi lần ghi file (kể cả tự động và bản an
+  toàn trước khi khôi phục) và báo trong Cài đặt, không lùi về chữ thường.
 
 ## Mật khẩu ngẫu nhiên (A4, 2.4.0)
 
