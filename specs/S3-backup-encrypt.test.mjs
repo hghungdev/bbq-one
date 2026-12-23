@@ -179,8 +179,9 @@ if (C) {
   const textNew = await C.encryptBackupText(PLAIN, cfgNew, meta)
   const got9 = [await code(() => C.decryptBackupFile(f1, PW)), await code(() => C.decryptBackupFile(f1, NEW)), await code(() => C.decryptBackupFile(JSON.parse(textNew), NEW)),
     await code(() => C.decryptBackupFile(JSON.parse(textNew), PW)), await code(() => C.rewrapBackupCrypto(cfg, 'sai mật khẩu cũ', NEW)), await code(() => C.rewrapBackupCrypto(cfg, PW, ''))]
-  check('S3.9 rewrapBackupCrypto: publicJwk giữ nguyên, salt / iv / ct đổi; file cũ mở bằng mật khẩu CŨ (không bằng mới); file mới mở bằng mật khẩu mới; sai mật khẩu cũ → wrongPassword; mật khẩu mới rỗng → emptyPassword',
-    JSON.stringify(cfgNew.publicJwk) === JSON.stringify(cfg.publicJwk) && cfgNew.recipient.salt !== cfg.recipient.salt && cfgNew.recipient.ct !== cfg.recipient.ct &&
+  // Y2 (đổi có chủ đích): đổi mật khẩu THAY cả cặp khóa — publicJwk phải khác cũ.
+  check('S3.9 rewrapBackupCrypto: cặp khóa MỚI (publicJwk đổi — Y2), salt / iv / ct đổi; file cũ mở bằng mật khẩu CŨ (không bằng mới); file mới mở bằng mật khẩu mới; sai mật khẩu cũ → wrongPassword; mật khẩu mới rỗng → emptyPassword',
+    JSON.stringify(cfgNew.publicJwk) !== JSON.stringify(cfg.publicJwk) && cfgNew.recipient.salt !== cfg.recipient.salt && cfgNew.recipient.ct !== cfg.recipient.ct &&
       got9.join(',') === 'OK,wrongPassword,OK,wrongPassword,wrongPassword,emptyPassword', got9.join(','))
 
   // ── S3.10 nhận dạng ──
@@ -277,14 +278,20 @@ if (S && B && C) {
     const plainAgain = await lastText()
     store.set('bbqone_backup_crypto', { v: 1, publicJwk: 'hỏng' })
     const broken = await S.readBackupCrypto()
-    const r4 = await S.backupNow({ source: 'local', now })
-    const afterBroken = await lastText()
-    check('S3.12 service: chưa bật → format 1, encrypted false; đã bật → format 2 không lộ chữ thường, encrypted true, giải ra đúng ghi chú; tự sao lưu ra format 2 không hỏi mật khẩu; bản before-restore format 2; tắt → lại format 1; khóa hỏng → coi như chưa bật',
+    // Y2 (đổi có chủ đích): khóa hỏng KHÔNG còn bị coi là "chưa bật" — backupNow ném, không tải file nào.
+    const dBroken = downloads.length
+    let brokenErr = null
+    try {
+      await S.backupNow({ source: 'local', now })
+    } catch (e) {
+      brokenErr = e
+    }
+    check('S3.12 service: chưa bật → format 1, encrypted false; đã bật → format 2 không lộ chữ thường, encrypted true, giải ra đúng ghi chú; tự sao lưu ra format 2 không hỏi mật khẩu; bản before-restore format 2; tắt → lại format 1; khóa hỏng → backupNow ném, không tải file (Y2)',
       r1.encrypted === false && JSON.parse(plainText).format === 1 && plainText.includes(TITLE) && JSON.stringify(stored) === JSON.stringify(cfg) &&
         r2.encrypted === true && !!encFile && !encText.includes('Zebra-7391') && inner?.format === 1 && inner.data.notes[0].title === TITLE && r2.filename === r1.filename &&
         auto === 'saved' && autoDownloads === 1 && JSON.parse(autoText).format === 2 && !autoText.includes('Ghi chú hai') &&
         /bbqone-before-restore-/.test(safetyName ?? '') && JSON.parse(safetyText).format === 2 && !safetyText.includes('Zebra-7391') &&
-        cleared && r3.encrypted === false && JSON.parse(plainAgain).format === 1 && broken === null && r4.encrypted === false && JSON.parse(afterBroken).format === 1,
+        cleared && r3.encrypted === false && JSON.parse(plainAgain).format === 1 && broken === null && brokenErr !== null && downloads.length === dBroken,
       `r1=${r1.encrypted} r2=${r2.encrypted} auto=${auto} safety=${safetyName} cleared=${cleared} broken=${JSON.stringify(broken)}`)
   } catch (e) {
     check('S3.12 service: đường ghi file có / không mã hóa', false, e.message)
