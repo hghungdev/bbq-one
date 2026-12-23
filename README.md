@@ -78,6 +78,8 @@ A new section for passwords and encryption, and an easier start. No new permissi
 
 Build tools patched: vite 6.4.6, and `node-html-parser` 9 through `overrides` (`specs/T4-build-tools-audit.spec.md`). This does not change the package users install.
 
+Security hardening before release (`specs/SEC20-hardening-2.4.0.spec.md`): when `VITE_SUPABASE_URL` is a valid `https://<project-ref>.supabase.co` address, the build narrows the Content Security Policy to that one Supabase host.
+
 ## What changed in 2.3.2
 
 Two changes requested after 2.3.1 reached the Chrome Web Store. No new permission, no database migration.
