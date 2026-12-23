@@ -110,6 +110,64 @@ Nếu **có** dữ liệu khi không đăng nhập, kiểm tra lại policy và 
 - Đổi mật khẩu (đăng nhập lại để kiểm) và tắt 2FA đều hỏi mã. Mất điện thoại: thêm lại bằng chuỗi bí mật đã lưu, hoặc admin
   xóa factor (dashboard › Authentication › Users › MFA). Chưa có mã khôi phục (`recovery_code`) — để sau.
 
+## Công cụ mã hóa văn bản (A1, 2.4.0)
+
+`src/utils/textCrypto.ts` — mã hóa / giải mã chữ bằng mật khẩu, chạy trong trang extension.
+
+- **Định dạng ghi ra:** `bbqaes:1:` + base64url không đệm của `salt(16) ‖ iv(12) ‖ ciphertext ‖ tag(16)`. Salt và IV lấy mới
+  bằng `crypto.getRandomValues` ở mỗi lần mã hóa.
+- **Khóa:** Argon2id 64 MiB · 3 lượt · 1 luồng (`@noble/hashes`, JS thuần, đóng gói sẵn), mật khẩu chuẩn hóa NFC, ra khóa
+  32 byte. **Mã hóa:** AES-256-GCM (WebCrypto), AAD `bbqaes:1`. Đổi thuật toán / tham số = tiền tố mới (`bbqaes:2:`), không
+  sửa hằng số của phiên bản 1.
+- **Định dạng tương thích — chỉ đọc:** Base64 chuẩn không tiền tố của `salt(16) ‖ iv(12) ‖ ciphertext ‖ tag(16)`, khóa
+  PBKDF2-SHA256 150.000 vòng, không AAD. BBQOne không bao giờ ghi ra định dạng này.
+- **Không lưu, không log, không mạng:** chữ, mật khẩu và kết quả chỉ nằm trong bộ nhớ của component; rời mục hoặc đóng popup
+  là bỏ. Ô nhập đặt `spellcheck="false"` + `autocomplete="off"`.
+- **Giới hạn:** mật khẩu yếu vẫn đoán được (Argon2id chỉ làm mỗi lần đoán đắt hơn; công cụ cảnh báo, không chặn); không chống
+  máy đã nhiễm mã độc; chuỗi mã hóa không giấu độ dài văn bản; nội dung đã bấm Sao chép nằm trong clipboard của hệ điều
+  hành; quên mật khẩu là không giải được.
+
+## Mật khẩu trang web (A2, 2.4.0)
+
+`src/utils/sitePassword.ts` — hàm tất định: mật khẩu gốc + tên trang + thiết lập → luôn cùng một mật khẩu.
+
+### Đặc tả thuật toán phiên bản 1
+
+**ĐÓNG BĂNG — đổi là mật khẩu người dùng đổi theo** (họ mất quyền vào tài khoản đã đăng ký). Cần đổi thì thêm phiên bản 2
+chạy song song. `specs/A2-site-password.test.mjs` chốt bằng 5 vector cố định.
+
+1. **Chuẩn hóa**
+   - Mật khẩu gốc: NFC; không cắt khoảng trắng, không đổi hoa / thường.
+   - Tên trang: NFC → `trim` → chữ thường → bỏ tiền tố giao thức `^[a-z][a-z0-9+.-]*://` → cắt từ ký tự `/`, `?` hoặc `#` đầu
+     tiên → bỏ **một** `www.` ở đầu → bỏ các dấu `.` ở cuối → gộp mỗi dãy khoảng trắng thành một dấu cách → `trim`.
+     (`https://www.Facebook.com/login?x=1` → `facebook.com`; `m.facebook.com` giữ nguyên.)
+   - Tài khoản (không bắt buộc): NFC → `trim` → chữ thường; bỏ trống = `''`.
+2. **Ngữ cảnh:** `flags` = ghép `l` / `u` / `d` / `s` của các bộ ký tự đang bật, đúng thứ tự đó.
+   `context = JSON.stringify(['bbqone-site-password', 1, site, account, counter, length, flags])`.
+3. **Salt:** `SHA-256(UTF-8(context))` — 32 byte.
+4. **Entropy:** Argon2id(UTF-8(mật khẩu gốc), salt), 64 MiB · 3 lượt · 1 luồng, ra 64 byte.
+5. **Ánh xạ:** coi 64 byte là một số nguyên không dấu big-endian `E` (BigInt); `take(n)` trả `E mod n` rồi gán
+   `E = E div n`.
+   - Bộ ký tự, theo thứ tự: `a–z` · `A–Z` · `0–9` · ký hiệu `!@#$%&*?-_=+`. `sets` = các bộ đang bật; `alphabet` = nối chúng
+     lại theo thứ tự đó.
+   - Lấy `length − sets.length` ký tự, mỗi ký tự `alphabet[take(alphabet.length)]`, nối theo thứ tự lấy.
+   - Lấy **đủ** các ký tự bắt buộc trước — mỗi bộ trong `sets` một ký tự `set[take(set.length)]` — rồi mới chèn lần lượt từng
+     ký tự đó vào vị trí `take(độ dài hiện tại + 1)` (0 = đầu chuỗi).
+
+Mặc định: 20 ký tự, bật cả 4 bộ, lần đổi (`counter`) 1. Giới hạn: độ dài 8–64, lần đổi 1–9999.
+
+### Mô hình đe dọa
+
+- **Lộ mật khẩu của một trang:** không suy thẳng ra mật khẩu trang khác, nhưng kẻ tấn công biết thuật toán có thể đoán offline
+  mật khẩu gốc — mỗi lần đoán tốn 64 MiB bộ nhớ và 3 lượt Argon2id. Mật khẩu gốc yếu thì **mọi** trang đều yếu; đoán ra mật
+  khẩu gốc là tính được mật khẩu của mọi trang.
+- **Không lưu gì:** mật khẩu gốc, mật khẩu tạo ra và cả thiết lập từng trang (tên trang, tài khoản, độ dài, bộ ký tự, lần đổi)
+  đều không ghi xuống máy, không gửi lên máy chủ. Người dùng phải tự nhớ và nhập lại đúng; quên mật khẩu gốc là không tạo
+  lại được.
+- **Không chống** máy đã nhiễm mã độc (đọc bàn phím / màn hình / clipboard) hay trang giả mạo mà người dùng tự dán mật khẩu
+  vào.
+
+
 ## Encrypted account (S2C1)
 
 - Bật (opt-in) qua ceremony: passphrase (≥10, PBKDF2-SHA256 600k) + recovery key 160-bit hiện

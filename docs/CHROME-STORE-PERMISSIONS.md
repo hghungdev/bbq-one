@@ -1,7 +1,7 @@
 # BBQOne — Chrome Web Store Permissions Justification
 
 This document explains why each permission declared in `public/manifest.json`
-is required for BBQOne **v2.3.2** (permissions unchanged since v1.3.3 — the Google Calendar link is served by a Supabase Edge Function; the extension itself never contacts Google Calendar. v2.0.1 added only the manifest **`omnibox`** key for address-bar search, which is not a permission and shows no install / update warning; v2.1.0 reuses `downloads` for JSON backup files; v2.2.0–v2.3.1 add a safer "Delete all" for bookmarks (backup first), address-bar privacy modes and optional two-step verification (TOTP) through the existing Supabase host; v2.3.2 shows one address-bar suggestion per note section and makes automatic backup files opt-in — still no new permission). The content below is the **source of
+is required for BBQOne **v2.4.0** (permissions unchanged since v1.3.3 — the Google Calendar link is served by a Supabase Edge Function; the extension itself never contacts Google Calendar. v2.0.1 added only the manifest **`omnibox`** key for address-bar search, which is not a permission and shows no install / update warning; v2.1.0 reuses `downloads` for JSON backup files; v2.2.0–v2.3.1 add a safer "Delete all" for bookmarks (backup first), address-bar privacy modes and optional two-step verification (TOTP) through the existing Supabase host; v2.3.2 shows one address-bar suggestion per note section and makes automatic backup files opt-in — still no new permission; v2.4.0 adds the manifest keys **`commands`** (the keyboard shortcut that opens the popup) and **`default_locale`** (English and Vietnamese short description), which are not permissions and show no install / update warning, and its password and text-encryption tools run on the device with WebCrypto and a bundled JavaScript library (`@noble/hashes`) — no remote code, no network requests; their copy buttons reuse `clipboardWrite` + `offscreen`). The content below is the **source of
 truth** when filling out the Chrome Web Store submission form's "Permission
 Justification" section.
 
@@ -156,7 +156,9 @@ form-action 'none'
 **Answer**: **No.**
 
 All JavaScript and WebAssembly is bundled into the extension at build time
-via Vite + `@crxjs/vite-plugin`. The extension loads only:
+via Vite + `@crxjs/vite-plugin`, including the `@noble/hashes` library (plain
+JavaScript, Argon2id) used by the password and text-encryption tools. The
+extension loads only:
 
 - **Supabase REST / Auth endpoints** (`*.supabase.co`) — data
   endpoints, not code endpoints.
