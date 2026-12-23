@@ -126,6 +126,13 @@ function focusField(id: string): void {
   rootRef.value?.querySelector<HTMLElement>(`#${id}`)?.focus()
 }
 
+/** Khối nâng cao đang đóng thì ô tên trang chưa focus được → mở rồi đợi vẽ xong. */
+async function openSiteField(): Promise<void> {
+  advancedOpen.value = true
+  await nextTick()
+  focusField('sitepw-site')
+}
+
 async function run(): Promise<void> {
   if (busy.value) return
   const fromButton = document.activeElement?.id === 'sitepw-run'
@@ -332,6 +339,15 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <!-- SEC-20: nói TRƯỚC khi tạo, không đợi có kết quả. -->
+    <div v-if="!hasSite" id="sitepw-no-site" class="sitepw__no-site" role="note">
+      <AppIcon name="alert" :size="14" class="sitepw__alert-icon" />
+      <p class="sitepw__no-site-text">{{ t('sitepw.noSiteHint') }}</p>
+      <button id="sitepw-add-site" type="button" class="ds-text-action" @click="openSiteField">
+        {{ t('sitepw.addSite') }}
+      </button>
+    </div>
+
     <div class="sitepw__actions">
       <RetroButton id="sitepw-run" primary :disabled="busy" title="Enter" @click="run">
         {{ t('sitepw.run') }}
@@ -387,7 +403,6 @@ onBeforeUnmount(() => {
       <p id="sitepw-summary" class="sitepw__summary" role="status">
         <template v-if="output">
           {{ summary }}
-          <span v-if="!hasSite" class="sitepw__no-site">{{ t('sitepw.noSiteHint') }}</span>
           <span v-if="isNonDefault" class="sitepw__non-default">{{ t('sitepw.nonDefault') }}</span>
         </template>
       </p>
@@ -398,11 +413,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Khoảng cách vừa đủ để khối nâng cao MỞ + tóm tắt 3 dòng vẫn không cuộn trong 744 × 541. */
+/* Khoảng cách vừa đủ để khối nâng cao MỞ + cảnh báo chưa có tên trang + tóm tắt 2 dòng vẫn không cuộn trong 744 × 541. */
 .sitepw {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
   flex: 1 0 auto;
   min-width: 0;
 }
@@ -413,7 +428,7 @@ onBeforeUnmount(() => {
   grid-template-columns: max-content minmax(0, 340px) minmax(0, 1fr);
   align-items: center;
   gap: 10px 12px;
-  padding: 6px 0 0 4px;
+  padding: 2px 0 0 4px;
 }
 
 .sitepw__advanced {
@@ -452,7 +467,7 @@ onBeforeUnmount(() => {
 
 .sitepw__fields--advanced {
   align-self: stretch;
-  row-gap: 6px;
+  row-gap: 4px;
   padding-top: 0;
 }
 
@@ -573,6 +588,29 @@ onBeforeUnmount(() => {
   outline-offset: 2px;
 }
 
+.sitepw__no-site {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px 3px 10px;
+  border-radius: var(--radius-md);
+  background: var(--calendar-banner-today-bg);
+}
+
+.sitepw__no-site-text {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  color: var(--calendar-banner-today-text);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.sitepw__no-site > .app-icon,
+.sitepw__no-site > .ds-text-action {
+  flex: 0 0 auto;
+}
+
 .sitepw__actions {
   display: flex;
   align-items: center;
@@ -608,7 +646,7 @@ onBeforeUnmount(() => {
 .sitepw__result {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .sitepw__result-head {
@@ -638,7 +676,6 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 
-.sitepw__no-site,
 .sitepw__non-default {
   display: block;
   color: var(--text-primary);

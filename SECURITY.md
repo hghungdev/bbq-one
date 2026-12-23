@@ -202,7 +202,8 @@ Mặc định: 20 ký tự, bật cả 4 bộ, lần đổi (`counter`) 1. Giớ
 ### Mô hình đe dọa
 
 - **Không nhập tên trang:** mọi nơi dùng chung một mật khẩu — lộ ở một trang là kẻ tấn công thử được ngay ở trang khác. Giao
-  diện nhắc điều này dưới kết quả; muốn tách từng trang thì nhập tên trang hoặc dùng mật khẩu ngẫu nhiên.
+  diện cảnh báo điều này ngay từ trước khi tạo (SEC-20), kèm nút thêm tên trang; muốn tách từng trang thì nhập tên trang hoặc
+  dùng mật khẩu ngẫu nhiên.
 - **Lộ mật khẩu của một trang:** có nhập tên trang thì không suy thẳng ra mật khẩu trang khác, nhưng trong mọi trường hợp kẻ
   tấn công biết thuật toán đều có thể đoán offline mật khẩu gốc — mỗi lần đoán tốn 64 MiB bộ nhớ và 3 lượt Argon2id. Mật khẩu gốc yếu thì **mọi** trang đều yếu; đoán ra mật
   khẩu gốc là tính được mật khẩu của mọi trang.
