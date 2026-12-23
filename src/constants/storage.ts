@@ -48,5 +48,7 @@ export const BBQ_FOREIGN_STASH_KEY = 'bbqone_foreign_stash_v1'
 
 /** B1: trạng thái sao lưu ra file — công tắc tự động, lần sao lưu gần nhất + dấu SHA-256, ngày đã kiểm, lần khôi phục. */
 export const BBQ_BACKUP_STATE_KEY = 'bbqone_backup_state'
+/** S3: mã hóa file sao lưu đang bật — khóa công khai + khóa bí mật ĐÃ bọc bằng mật khẩu (không bao giờ có mật khẩu). */
+export const BBQ_BACKUP_CRYPTO_KEY = 'bbqone_backup_crypto'
 /** B1: đổi mỗi lần khôi phục từ file — trang BBQOne khác đang mở thấy thì tải lại (RAM cũ không được ghi đè). */
 export const BBQ_RESTORE_EPOCH_KEY = 'bbqone_restore_epoch'
