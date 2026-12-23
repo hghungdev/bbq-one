@@ -275,7 +275,7 @@ export const vi: Record<I18nKey, string> = {
   'mfa.disable': 'Tắt xác thực 2 bước',
   'mfa.scanHint': 'Quét mã QR bằng ứng dụng xác thực (hoặc nhập chuỗi bí mật), rồi nhập mã 6 số đang hiện.',
   'mfa.secretLabel': 'Chuỗi bí mật — lưu vào trình quản lý mật khẩu để khôi phục khi mất điện thoại',
-  'mfa.savedSecret': 'Tôi đã lưu chuỗi bí mật ở nơi an toàn — mất điện thoại thì đây là cách duy nhất để vào lại',
+  'mfa.savedSecret': 'Tôi đã lưu chuỗi bí mật ở nơi an toàn — không có nó, mất điện thoại là phải nhờ quản trị viên mở lại tài khoản',
   'mfa.codeLabel': 'Mã 6 số',
   'mfa.verify': 'Xác nhận',
   'mfa.cancel': 'Hủy',

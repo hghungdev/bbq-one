@@ -1,7 +1,7 @@
 # BBQOne — Chrome Web Store Permissions Justification
 
 This document explains why each permission declared in `public/manifest.json`
-is required for BBQOne **v2.4.0** (permissions unchanged since v1.3.3 — the Google Calendar link is served by a Supabase Edge Function; the extension itself never contacts Google Calendar. v2.0.1 added only the manifest **`omnibox`** key for address-bar search, which is not a permission and shows no install / update warning; v2.1.0 reuses `downloads` for JSON backup files; v2.2.0–v2.3.1 add a safer "Delete all" for bookmarks (backup first), address-bar privacy modes and optional two-step verification (TOTP) through the existing Supabase host; v2.3.2 shows one address-bar suggestion per note section and makes automatic backup files opt-in — still no new permission; v2.4.0 adds the manifest keys **`commands`** (the keyboard shortcut that opens the popup) and **`default_locale`** (English and Vietnamese short description), which are not permissions and show no install / update warning, and its tools — random passwords, passwords from a master password, and text encryption — run on the device with WebCrypto (random passwords use `crypto.getRandomValues`) and a bundled JavaScript library (`@noble/hashes`) — no remote code, no network requests; their copy buttons reuse `clipboardWrite` + `offscreen`). The content below is the **source of
+is required for BBQOne **v2.5.0** (permissions unchanged since v1.3.3 — the Google Calendar link is served by a Supabase Edge Function; the extension itself never contacts Google Calendar. v2.0.1 added only the manifest **`omnibox`** key for address-bar search, which is not a permission and shows no install / update warning; v2.1.0 reuses `downloads` for JSON backup files; v2.2.0–v2.3.1 add a safer "Delete all" for bookmarks (backup first), address-bar privacy modes and optional two-step verification (TOTP) through the existing Supabase host; v2.3.2 shows one address-bar suggestion per note section and makes automatic backup files opt-in — still no new permission; v2.4.0 adds the manifest keys **`commands`** (the keyboard shortcut that opens the popup) and **`default_locale`** (English and Vietnamese short description), which are not permissions and show no install / update warning, and its tools — random passwords, passwords from a master password, and text encryption — run on the device with WebCrypto (random passwords use `crypto.getRandomValues`) and a bundled JavaScript library (`@noble/hashes`) — no remote code, no network requests; their copy buttons reuse `clipboardWrite` + `offscreen`; v2.5.0 adds no permission and no manifest key — optional password encryption of backup files runs on the device and reuses `downloads` + `storage`). The content below is the **source of
 truth** when filling out the Chrome Web Store submission form's "Permission
 Justification" section.
 
@@ -29,7 +29,7 @@ BBQOne is a local-first personal productivity dashboard: notes, Chrome bookmark 
 ### `storage`
 
 ```text
-Persist user-created data (notes, folders, bookmark backups, calendar events) and preferences (theme, language, what address-bar suggestions show) in chrome.storage.local. This is the basis of BBQOne's local-first design: by default no data leaves the user's device. chrome.storage.session (in memory, cleared when the browser closes) holds only short-lived state: the sign-in session token, a safety copy of the note draft being edited (so an unsaved edit survives the popup closing), and, for accounts that turned on note encryption, the unlocked key until it auto-locks. Without this permission no data can be saved.
+Persist user-created data (notes, folders, bookmark backups, calendar events) and preferences (theme, language, what address-bar suggestions show) in chrome.storage.local. This is the basis of BBQOne's local-first design: by default no data leaves the user's device. chrome.storage.session (in memory, cleared when the browser closes) holds only short-lived state: the sign-in session token, a safety copy of the note draft being edited (so an unsaved edit survives the popup closing), and, for accounts that turned on note encryption, the unlocked key until it auto-locks. If the user sets a backup password, the backup encryption settings are stored too: a public key and the private key encrypted with that password, never the password itself. Without this permission no data can be saved.
 ```
 
 ### `unlimitedStorage`
@@ -73,7 +73,7 @@ Reads the user's Chrome bookmark tree to show, search and back it up in the Book
 ```text
 Saves files the user keeps on their own computer, built in memory and written with chrome.downloads.download (no prompt, no network):
 1. "Export as HTML" in the Bookmarks tab — a standard Netscape bookmark HTML file to keep or import into another browser (only when the user clicks Export).
-2. Backup files (not signed in, since v2.1.0) — a JSON backup file of the user's own notes, calendar events and bookmark backups: "Back up now" in Settings (only when the user clicks), plus an optional automatic backup that is off by default and runs only if the user turns it on in Settings › Backup — at most once a day when BBQOne is opened and the data changed, into Downloads/BBQOne (one file per weekday, overwritten the next week). Before "Restore from file" replaces data, a safety backup file of the current data is saved the same way. Nothing is uploaded.
+2. Backup files (not signed in, since v2.1.0) — a JSON backup file of the user's own notes, calendar events and bookmark backups: "Back up now" in Settings (only when the user clicks), plus an optional automatic backup that is off by default and runs only if the user turns it on in Settings › Backup — at most once a day when BBQOne is opened and the data changed, into Downloads/BBQOne (one file per weekday, overwritten the next week). Before "Restore from file" replaces data, a safety backup file of the current data is saved the same way. Users can encrypt backup files with their own password, which BBQOne never stores. Nothing is uploaded.
 ```
 
 ---
@@ -161,7 +161,8 @@ wildcard; `host_permissions` is unchanged.
 
 All JavaScript and WebAssembly is bundled into the extension at build time
 via Vite + `@crxjs/vite-plugin`, including the `@noble/hashes` library (plain
-JavaScript, Argon2id) used by the master-password and text-encryption tools. The
+JavaScript, Argon2id) used by the master-password and text-encryption tools and
+by optional backup-file encryption. The
 extension loads only:
 
 - **Supabase REST / Auth endpoints** (`*.supabase.co`) — data

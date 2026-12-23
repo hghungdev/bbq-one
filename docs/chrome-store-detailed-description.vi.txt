@@ -28,7 +28,7 @@ LINK GOOGLE CALENDAR (TÙY CHỌN)
 Đã đăng nhập? Bạn có thể tạo một link riêng tư, một chiều trong Cài đặt › Google Calendar rồi thêm vào Google Calendar (mục "Từ URL"). Sự kiện trong BBQOne sẽ hiện trong Google Calendar của bạn. Google tự quyết định lúc nào cập nhật link — thường trong vòng vài giờ. Bạn có thể tắt hoặc thay link bất cứ lúc nào.
 
 SAO LƯU RA FILE (KHÔNG CẦN TÀI KHOẢN)
-Khi không dùng tài khoản, mọi thứ nằm trong trình duyệt này — bấm "Sao lưu ngay" trong Cài đặt để lưu một file sao lưu vào thư mục Tải xuống, rồi khôi phục trên máy tính bất kỳ. Có thể bật tự động sao lưu hằng ngày (mặc định tắt). Ghi chú trong thư mục bảo mật vẫn được mã hóa bên trong file.
+Khi không dùng tài khoản, mọi thứ nằm trong trình duyệt này — bấm "Sao lưu ngay" trong Cài đặt để lưu một file sao lưu vào thư mục Tải xuống, rồi khôi phục trên máy tính bất kỳ. Có thể bật tự động sao lưu hằng ngày (mặc định tắt). Ghi chú trong thư mục bảo mật vẫn được mã hóa bên trong file. Bạn cũng có thể mã hóa mọi file sao lưu mới bằng mật khẩu (tùy chọn, mặc định tắt); BBQOne không lưu mật khẩu đó nên nếu quên thì không khôi phục được.
 
 ĐỒNG BỘ ĐÁM MÂY (TÙY CHỌN)
 Đăng nhập bằng email và mật khẩu để đồng bộ ghi chú, bản sao lưu bookmark và sự kiện giữa các máy. Những gì bạn sửa lúc mất mạng sẽ tự đồng bộ khi có mạng trở lại. Dữ liệu của mỗi tài khoản được tách riêng bằng Row Level Security trên máy chủ. Có thể bật xác thực 2 bước: mã 6 số từ ứng dụng xác thực, được kiểm tra ở phía máy chủ.
@@ -51,17 +51,22 @@ Mật khẩu ngẫu nhiên, mật khẩu gốc, mật khẩu tạo từ mật kh
 Link Google Calendar: chỉ được tạo khi bạn yêu cầu. Ai có link cũng đọc được lịch của bạn, vì vậy hãy giữ kín — bạn có thể thay hoặc tắt link trong Cài đặt.
 
 ═══════════════════════════════════════════════════
-CÓ GÌ MỚI TRONG 2.4.0
+CÓ GÌ MỚI TRONG 2.5.0
 ═══════════════════════════════════════════════════
 
+Mới: Mã hóa file sao lưu bằng mật khẩu (tùy chọn) — đặt mật khẩu sao lưu trong Cài đặt; khi khôi phục chỉ cần file và mật khẩu đó
+Sửa: Đổi mật khẩu tài khoản không còn làm bạn bị đăng xuất khi gõ sai mật khẩu hiện tại hoặc mã 6 số, và đổi xong có dòng xác nhận
+An toàn hơn: Khi bật xác thực 2 bước, BBQOne yêu cầu bạn xác nhận đã lưu chuỗi bí mật
+Sửa: Màn hình chào không còn hiện khi bạn đã có dữ liệu; ô độ dài mật khẩu không còn thoáng báo lỗi trong lúc gõ
+Bảo mật: Cập nhật trình soạn thảo, bộ định tuyến và công cụ đóng gói; các bước kiểm tra tự động được ghim phiên bản và nay chặn cả lỗi bảo mật mức vừa
+
+Trước đó (2.1 – 2.4.0):
 Mới: Mật khẩu ngẫu nhiên — mở mục Mật khẩu & mã hóa là có sẵn; chọn độ dài và loại ký tự, sao chép bằng một cú bấm
 Mới: Mật khẩu từ mật khẩu gốc — gõ lại là ra đúng mật khẩu mạnh đó; thêm tên trang để mỗi trang có một mật khẩu riêng; không lưu gì
 Mới: Mã hóa văn bản — mã hóa và giải mã chữ bằng mật khẩu (AES-256-GCM, Argon2id) ngay trên máy
 Mới: Phím tắt Alt+Shift+O mở BBQOne từ bất kỳ đâu trong Chrome — xem mọi phím tắt trong Cài đặt › Phím tắt
 Mới: Màn hình chào với vài mẹo trong lần dùng đầu tiên, và các danh sách còn trống nay gợi ý bước tiếp theo
 Mới: Trang của BBQOne trên Chrome Web Store có bản tiếng Việt
-
-Trước đó (2.1 – 2.3.2):
 Mới: Tìm từ thanh địa chỉ hiện mỗi phần của ghi chú thành một gợi ý riêng — Enter mở đúng phần đó, Alt+Enter chỉ sao chép phần đó
 Thay đổi: Không còn tự động tải file — file sao lưu chỉ được lưu khi bạn bấm "Sao lưu ngay" trong Cài đặt (tự động sao lưu hằng ngày là tùy chọn, mặc định tắt)
 Sửa lỗi: Đổi mật khẩu, nâng cấp hoặc bật bảo mật cho thư mục được lưu trong một bước — mất kết nối giữa chừng không còn làm ghi chú không đọc được

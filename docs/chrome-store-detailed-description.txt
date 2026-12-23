@@ -28,7 +28,7 @@ GOOGLE CALENDAR LINK (OPTIONAL)
 Signed in? Create a private, one-way link in Settings › Google Calendar and add it in Google Calendar ("From URL"). Your BBQOne events then appear in Google Calendar. Google decides when to refresh the link — usually within several hours. Turn the link off or replace it at any time.
 
 BACKUP FILES (NO ACCOUNT NEEDED)
-Without an account, everything lives in this browser — click "Back up now" in Settings to save a backup file to your Downloads folder, and restore it on any computer. Optional daily automatic backup (off by default). Notes in secure folders stay encrypted inside the file.
+Without an account, everything lives in this browser — click "Back up now" in Settings to save a backup file to your Downloads folder, and restore it on any computer. Optional daily automatic backup (off by default). Notes in secure folders stay encrypted inside the file. You can also encrypt every new backup file with a password (optional, off by default); BBQOne does not store that password, so a forgotten one cannot be recovered.
 
 CLOUD SYNC (OPTIONAL)
 Sign in with email and password to sync notes, bookmark backups, and events across devices. Changes made offline sync automatically when you're back online. Each account's data is isolated by server-side Row Level Security. Optional two-step verification: a 6-digit code from your authenticator app, enforced on the server.
@@ -51,17 +51,22 @@ Encrypted before upload: notes in secure folders. Regular notes, folders, bookma
 Google Calendar link: created only if you ask for it. Anyone with the link can read your calendar, so keep it private — you can replace or turn it off in Settings.
 
 ═══════════════════════════════════════════════════
-WHAT'S NEW IN 2.4.0
+WHAT'S NEW IN 2.5.0
 ═══════════════════════════════════════════════════
 
+New: Optional password encryption for backup files — set a backup password in Settings; restoring needs only the file and that password
+Fix: Changing your account password no longer signs you out when the current password or the 6-digit code is mistyped, and it now confirms when done
+Safer: Turning on two-step verification asks you to confirm that you saved the secret
+Fix: The welcome card no longer shows when you already have data; the password length box no longer flashes an error while typing
+Security: Editor, router and build tools updated; automated checks are pinned and now block medium-severity issues too
+
+Earlier (2.1 – 2.4.0):
 New: Random passwords — one is ready when you open Passwords & encryption; choose the length and characters, copy with one click
 New: Passwords from a master password — type it again to get the same strong password; add a site name for a different one per site; nothing stored
 New: Encrypt and decrypt text with a password (AES-256-GCM, Argon2id)
 New: Alt+Shift+O opens BBQOne from anywhere in Chrome
 New: Welcome tips and clearer empty lists
 New: Vietnamese Store listing
-
-Earlier (2.1 – 2.3.2):
 New: Address-bar search lists each section of a note as its own suggestion — Enter opens that section, Alt+Enter copies just that section
 Changed: No automatic downloads — backup files are saved only when you click "Back up now" in Settings (automatic daily backup is optional, off by default)
 Fix: Changing, upgrading or protecting a secure folder is saved in one step — a dropped connection can no longer make notes unreadable
