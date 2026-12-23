@@ -8,6 +8,7 @@
   import Sidebar from '@/components/layout/Sidebar.vue'
   import BookmarkTab from '@/components/bookmarks/BookmarkTab.vue'
   import CalendarTab from '@/components/calendar/CalendarTab.vue'
+  import AesTool from '@/components/tools/AesTool.vue'
   import CalendarAgendaChip from '@/components/calendar/CalendarAgendaChip.vue'
   import CalendarOverdueReminderDialog from '@/components/calendar/CalendarOverdueReminderDialog.vue'
   import ConflictBackupsDialog from '@/components/sync/ConflictBackupsDialog.vue'
@@ -84,12 +85,13 @@
   const showSettings = ref(false)
   /** B1: Cài đặt mở từ route `?restore=1` (chọn file trong tab) / `?restore=done` (vừa khôi phục). */
   const backupFocus = ref<'restore' | 'done' | null>(null)
-  const activeTab = ref<'notes' | 'bookmarks' | 'calendar'>('calendar')
-  /** U16 / U20 / U28: 3 mục chính — trên thanh dọc bên trái, chỉ icon (tên ở tooltip). */
+  const activeTab = ref<'notes' | 'bookmarks' | 'calendar' | 'crypto'>('calendar')
+  /** U16 / U20 / U28 / A1: 4 mục chính — trên thanh dọc bên trái, chỉ icon (tên ở tooltip). */
   const HEADER_TABS = [
     { id: 'calendar', label: 'app.tabs.calendar', icon: 'calendar' },
     { id: 'notes', label: 'app.tabs.notes', icon: 'notes' },
     { id: 'bookmarks', label: 'app.tabs.bookmark', icon: 'bookmark' },
+    { id: 'crypto', label: 'app.tabs.crypto', icon: 'lock' },
   ] as const
   const tabsRef = ref<HTMLElement | null>(null)
 
@@ -224,10 +226,11 @@
       // U5: mỗi tab có ô 🔍 riêng trong thanh công cụ của nó.
       if (activeTab.value === 'calendar') calendarEvents.requestSearchFocus()
       else if (activeTab.value === 'bookmarks') bookmarks.requestSearchFocus()
-      else notes.requestSearchFocus()
+      else if (activeTab.value === 'notes') notes.requestSearchFocus()
     }
     if (e.ctrlKey && e.key.toLowerCase() === 'n') {
       e.preventDefault()
+      if (activeTab.value === 'crypto') return
       const fid = folders.activeFolderId
       if (!fid || secure.isFolderLocked(fid)) return
       void notes.createNote(fid)
@@ -799,6 +802,11 @@
 
           <div v-if="activeTab === 'calendar'" class="shell__grid shell__grid--full">
             <CalendarTab class="shell__col--full" />
+          </div>
+
+          <!-- A1: phải là v-if — rời tab là chữ + mật khẩu không còn trong trang. -->
+          <div v-if="activeTab === 'crypto'" class="shell__grid shell__grid--full">
+            <AesTool class="shell__col--full" />
           </div>
         </template>
         <DashboardSkeleton v-else class="shell__loading-skel" />
