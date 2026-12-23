@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import SectionHeader from '@/components/ui/SectionHeader.vue'
 import InlineSearch from '@/components/ui/InlineSearch.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
 import DeleteBackupModal from '@/components/bookmarks/DeleteBackupModal.vue'
 import RetroConfirm from '@/components/ui/RetroConfirm.vue'
 import { bookmarksService } from '@/services/bookmarks.service'
@@ -205,10 +206,16 @@ async function onRefreshLive(): Promise<void> {
             <SkeletonLoader variant="line" width="60%" height="10" rounded="6px" />
           </div>
         </div>
-        <p
+        <EmptyState
           v-else-if="bm.backups.length === 0"
-          class="bm-tab__empty"
-        >{{ t('bookmark.noneYet') }}</p>
+          compact
+          icon="upload-cloud"
+          :title="t('bookmark.noneYet')"
+          :hint="t('bookmark.emptyHint')"
+          :action-label="t('bookmark.backupNow')"
+          :action-disabled="bm.loading"
+          @action="bm.backup(backupLabel)"
+        />
         <div
           v-for="bk in bm.backups"
           :key="bk.id"

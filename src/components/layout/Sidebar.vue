@@ -6,6 +6,7 @@ import SecureFolderModal from '@/components/folders/SecureFolderModal.vue'
 import TagBadge from '@/components/ui/TagBadge.vue'
 import InlineSearch from '@/components/ui/InlineSearch.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
 import SectionHeader from '@/components/ui/SectionHeader.vue'
 import QuickCreateModal from '@/components/ui/QuickCreateModal.vue'
 import { useFoldersStore } from '@/stores/folders'
@@ -215,12 +216,16 @@ function closeCreateFolderModal(): void {
         @request-delete="openDeleteFolder"
         @open-secure-modal="openSecureModal"
       />
-      <p
+      <EmptyState
         v-if="folders.folders.length === 0"
-        class="sidebar__empty retro-empty"
-      >
-        {{ t('sidebar.noFolders') }}
-      </p>
+        compact
+        icon="folder"
+        :title="t('sidebar.noFolders')"
+        :hint="t('sidebar.emptyHint')"
+        :action-label="t('sidebar.createFirst')"
+        :action-disabled="busy"
+        @action="openCreateFolderModal"
+      />
     </div>
 
     <div v-if="uniqueTags.length" class="sidebar__tags">

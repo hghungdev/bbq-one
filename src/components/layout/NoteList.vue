@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import NoteItem from '@/components/notes/NoteItem.vue'
 import MoveNoteModal from '@/components/notes/MoveNoteModal.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
 import SectionHeader from '@/components/ui/SectionHeader.vue'
 import QuickCreateModal from '@/components/ui/QuickCreateModal.vue'
 import RetroConfirm from '@/components/ui/RetroConfirm.vue'
@@ -260,18 +261,26 @@ async function onMovePick(folderId: string): Promise<void> {
       >
         {{ t('notes.folderLocked') }}
       </p>
-      <p
+      <EmptyState
         v-else-if="!canAddNote && !notes.searchQuery.trim()"
-        class="note-list__empty retro-empty"
-      >
-        {{ folders.folders.length === 0 ? t('notes.createFolderFirst') : t('notes.selectFolderFirst') }}
-      </p>
-      <p
-        v-else-if="displayedNotes.length === 0"
-        class="note-list__empty retro-empty"
-      >
-        {{ t('notes.noNotes') }}
-      </p>
+        icon="notes"
+        :title="folders.folders.length === 0 ? t('notes.createFolderFirst') : t('notes.selectFolderFirst')"
+      />
+      <EmptyState
+        v-else-if="displayedNotes.length === 0 && notes.searchQuery.trim() && !notes.searchLoading"
+        icon="search"
+        :title="t('notes.noSearchResults', { q: notes.searchQuery.trim() })"
+      />
+      <!-- Đang chờ kết quả tìm thì chưa nói gì: nút tạo ghi chú không dùng được lúc tìm. -->
+      <EmptyState
+        v-else-if="displayedNotes.length === 0 && !searching"
+        icon="notes"
+        :title="t('notes.noNotes')"
+        :hint="t('notes.emptyHint')"
+        :action-label="t('notes.createFirst')"
+        :action-disabled="busy"
+        @action="openCreateNoteModal"
+      />
     </div>
 
     <QuickCreateModal

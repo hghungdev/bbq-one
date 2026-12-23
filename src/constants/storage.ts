@@ -16,6 +16,9 @@ export const BBQ_AUTH_LOGGED_IN_KEY = 'bbq_auth_logged_in'
 /** Ngôn ngữ giao diện người dùng đã chọn ('en' | 'vi'). */
 export const UI_LANG_KEY = 'ui_lang'
 
+/** X2: `true` = màn chào lần đầu đã xem (hoặc không cần: đã có dữ liệu / đã đăng nhập) — không hiện lại. */
+export const BBQ_WELCOME_SEEN_KEY = 'bbqone_welcome_seen'
+
 /** S12: gợi ý thanh địa chỉ (`bbq …`) — 'full' | 'title' | 'off' (utils/omniboxNotes `parseOmniboxMode`). */
 export const BBQ_OMNIBOX_MODE_KEY = 'bbqone_omnibox_mode'
 

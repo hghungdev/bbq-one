@@ -86,6 +86,8 @@ export const vi: Record<I18nKey, string> = {
   // ── Sidebar / Folders ──
   'sidebar.folders': 'Thư mục',
   'sidebar.noFolders': 'Chưa có thư mục',
+  'sidebar.emptyHint': 'Ghi chú được xếp trong thư mục.',
+  'sidebar.createFirst': 'Tạo thư mục đầu tiên',
   'sidebar.tags': 'Thẻ',
   'sidebar.addFolder': '+ THƯ MỤC',
   'sidebar.aria.addFolder': 'Thêm thư mục',
@@ -111,6 +113,9 @@ export const vi: Record<I18nKey, string> = {
   'notes.searchResults': 'Kết quả',
   'notes.scopeAllFolders': 'mọi thư mục',
   'notes.noNotes': 'Chưa có ghi chú',
+  'notes.emptyHint': 'Có thể bấm Ctrl+N.',
+  'notes.createFirst': 'Tạo ghi chú đầu tiên',
+  'notes.noSearchResults': 'Không có ghi chú nào khớp “{q}”',
   'notes.createFolderFirst': 'Hãy tạo thư mục trước, sau đó thêm ghi chú tại đây.',
   'notes.selectFolderFirst': 'Chọn một thư mục để xem và thêm ghi chú.',
   'notes.folderLocked': 'Thư mục đang khóa — mở khóa qua menu chuột phải',
@@ -139,6 +144,7 @@ export const vi: Record<I18nKey, string> = {
 
   // ── Note editor ──
   'editor.noNoteSelected': 'Chọn một ghi chú để xem và chỉnh sửa',
+  'editor.emptyHint': 'Mẹo: gõ bbq + dấu cách trên thanh địa chỉ để tìm ghi chú.',
   'editor.noBody': 'Chưa có nội dung',
   'editor.addFirstBody': 'Thêm nội dung',
   'editor.bodyLabel': 'Phần nội dung',
@@ -333,6 +339,7 @@ export const vi: Record<I18nKey, string> = {
   'bookmark.lastBackup': 'Sao lưu lần cuối: {date}',
   'bookmark.backups': 'Bản sao lưu',
   'bookmark.noneYet': 'Chưa có bản sao lưu',
+  'bookmark.emptyHint': 'Có bản sao lưu thì khôi phục lại được bookmark của trình duyệt.',
   'bookmark.live': 'Bookmark trình duyệt',
   'bookmark.backupView': 'Bản sao lưu',
   'bookmark.results': 'Kết quả',
@@ -580,4 +587,13 @@ export const vi: Record<I18nKey, string> = {
   'sitepw.error.badCounter': 'Lần đổi phải là số nguyên từ 1 đến {max}.',
   'sitepw.error.copy': 'Không sao chép được. Hãy hiện mật khẩu, chọn chữ rồi bấm Ctrl+C.',
   'sitepw.note': 'Cùng mật khẩu gốc + cùng trang + cùng thiết lập → luôn ra đúng mật khẩu này. Chạy trên máy, không gửi đi đâu, không lưu lại. Quên mật khẩu gốc thì không tạo lại được.',
+
+  // ── X2: màn chào lần đầu ──
+  'welcome.title': 'Chào mừng đến BBQOne',
+  'welcome.start': 'Bắt đầu',
+  'welcome.tip.local': 'Dùng ngay, không cần tài khoản — mọi thứ nằm trên máy này.',
+  'welcome.tip.sections': 'Lịch, Ghi chú, Bookmark, Mật khẩu & mã hóa ở thanh bên trái.',
+  'welcome.tip.omnibox': 'Gõ “bbq” + dấu cách trên thanh địa chỉ để tìm ghi chú.',
+  'welcome.tip.shortcut': '{shortcut} mở BBQOne từ bất kỳ đâu (đổi trong Cài đặt › Phím tắt).',
+  'welcome.tip.backup': 'Sao lưu ra file trong Cài đặt; đăng nhập nếu muốn đồng bộ nhiều máy.',
 }
