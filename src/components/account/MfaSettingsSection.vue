@@ -22,11 +22,14 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 const message = ref<string | null>(null)
 const copied = ref(false)
+// SEC16a: chuỗi bí mật là đường khôi phục duy nhất khi mất điện thoại — phải xác nhận đã lưu mới cho xác minh.
+const savedSecret = ref(false)
 let copiedTimer: ReturnType<typeof setTimeout> | undefined
-// Y1: lượt bật mới / hủy / xác nhận xong → nhãn "đã chép" của chuỗi bí mật cũ không còn đúng.
+// Y1: lượt bật mới / hủy / xác nhận xong → nhãn "đã chép" + ô tick "đã lưu" của chuỗi bí mật cũ không còn đúng.
 watch(enroll, () => {
   clearTimeout(copiedTimer)
   copied.value = false
+  savedSecret.value = false
 })
 
 onMounted(() => {
@@ -67,6 +70,7 @@ function onStart(): Promise<void> {
 }
 
 function onConfirm(): Promise<void> {
+  if (!savedSecret.value) return Promise.resolve()
   if (!enroll.value || !codeOk()) return Promise.resolve()
   const factorId = enroll.value.factorId
   return run(async () => {
@@ -132,6 +136,10 @@ async function onCopySecret(): Promise<void> {
       <p class="mfa-set__clears" role="status">
         <template v-if="copied">{{ t('crypto.clipboardClears') }}</template>
       </p>
+      <label class="mfa-set__check">
+        <input id="mfa-enroll-saved" v-model="savedSecret" type="checkbox" :disabled="busy" />
+        {{ t('mfa.savedSecret') }}
+      </label>
       <label class="mfa-set__label" for="mfa-enroll-code">{{ t('mfa.codeLabel') }}</label>
       <RetroInput
         id="mfa-enroll-code"
@@ -147,7 +155,7 @@ async function onCopySecret(): Promise<void> {
         <button type="button" class="ds-text-action ds-text-action--muted" :disabled="busy" @click="onCancelEnroll">
           {{ t('mfa.cancel') }}
         </button>
-        <RetroButton variant="sm" type="button" primary :disabled="busy" @click="onConfirm">
+        <RetroButton variant="sm" type="button" primary :disabled="busy || !savedSecret" @click="onConfirm">
           {{ busy ? t('secureFolder.unlocking') : t('mfa.verify') }}
         </RetroButton>
       </div>
@@ -251,6 +259,17 @@ async function onCopySecret(): Promise<void> {
   color: var(--text-muted);
   line-height: 1.35;
   text-align: right;
+}
+
+.mfa-set__check {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-primary);
+  cursor: pointer;
 }
 
 .mfa-set__actions {
