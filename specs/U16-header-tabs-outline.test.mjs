@@ -33,7 +33,7 @@ check(
   nav !== '' && !nav.includes('<RetroButton') &&
     ((nav.match(/role="tab"/g) ?? []).length === 3 ||
       (/v-for="tab in HEADER_TABS"/.test(nav) && /role="tab"/.test(nav) &&
-        (/const HEADER_TABS = \[([\s\S]*?)\] as const/.exec(app)?.[1].match(/id: '/g) ?? []).length === 3)) &&
+        (/const HEADER_TABS = \[([\s\S]*?)\] as const/.exec(app)?.[1].match(/id: '/g) ?? []).length === 4)) && // A1 (đổi có chủ đích): thêm mục thứ 4 "crypto"
     !/\.shell__tabs :deep\(\.retro-btn/.test(style) && !/shell__tab[\w-]*[^{]*\{[^}]*!important/.test(style),
   'còn RetroButton / !important',
 )
