@@ -26,6 +26,11 @@ Sau khi đổi CSP, load lại extension từ `dist/` và smoke test login, sear
   `node-html-parser` 9 qua `overrides` trong `package.json` (`@crxjs/vite-plugin` vẫn khai bản 7). Còn 3 lỗi mức vừa cùng một
   gốc (`minimatch` ← `@vue/language-core` ← `vue-tsc` 2), chờ nâng `vue-tsc` 3 ở 2.5.0. Tất cả là công cụ build, không nằm
   trong gói gửi người dùng (`npm audit --omit=dev` = 0).
+- **Thư viện mật mã (SEC-21):** `@noble/hashes` ghim đúng `2.5.1` (không `^`) — nâng phiên bản là một thay đổi có chủ đích.
+  `specs/SEC20-hardening-2.4.0.test.mjs` so Argon2id của thư viện với Argon2id gốc của Node bằng đầu vào ngẫu nhiên ở mỗi lần
+  chạy CI.
+- **Dependabot `cooldown`:** PR nâng phiên bản chỉ mở khi bản phát hành đã đủ 7 ngày (npm bản lớn: 30 ngày); cập nhật bảo mật
+  không bị trễ.
 
 ## Phạm vi mã hóa đầu-cuối (Encrypted account)
 
