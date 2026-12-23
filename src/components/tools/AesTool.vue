@@ -38,6 +38,8 @@ interface Pane {
 const MODES = ['random', 'site', 'encrypt', 'decrypt'] as const
 const PANE_MODES = ['encrypt', 'decrypt'] as const
 const COPIED_MS = 1500
+/** Chép bí mật: đủ lâu để đọc dòng "Clipboard tự xóa sau 60 giây". */
+const SECRET_COPIED_MS = 4000
 
 const { t } = useLangStore()
 
@@ -197,7 +199,7 @@ async function copy(what: 'output' | 'password'): Promise<void> {
   copied.value = what
   copiedTimer = setTimeout(() => {
     copied.value = null
-  }, COPIED_MS)
+  }, isSecret ? SECRET_COPIED_MS : COPIED_MS)
 }
 
 onBeforeUnmount(() => {

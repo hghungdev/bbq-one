@@ -25,7 +25,8 @@ import {
 type PanelError = SitePasswordErrorCode | 'copy' | 'unknown'
 
 const SETS = ['lower', 'upper', 'digits', 'symbols'] as const
-const COPIED_MS = 1500
+/** Chép bí mật: đủ lâu để đọc dòng "Clipboard tự xóa sau 60 giây". */
+const SECRET_COPIED_MS = 4000
 /** Ô cần focus theo lỗi. */
 const ERROR_FIELD: Partial<Record<PanelError, string>> = {
   emptyMaster: 'sitepw-master',
@@ -193,7 +194,7 @@ async function copy(): Promise<void> {
   if (error.value === 'copy') error.value = null
   copiedTimer = setTimeout(() => {
     copied.value = false
-  }, COPIED_MS)
+  }, SECRET_COPIED_MS)
 }
 
 onMounted(() => masterRef.value?.focus())

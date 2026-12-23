@@ -13,6 +13,12 @@ export default defineConfig(({ mode }) => {
   const csp = pinSupabaseCsp(manifest, env.VITE_SUPABASE_URL)
   if (csp.pinned) {
     console.log(`[bbqone] CSP connect-src ghim: ${csp.source}`)
+  } else if (mode === 'store') {
+    // SEC20b: gói phát hành không được còn wildcard → dừng trước khi sinh file nào.
+    throw new Error(
+      '[bbqone] build:store dừng: CSP connect-src chưa ghim được — VITE_SUPABASE_URL trống hoặc không phải host supabase.co ' +
+        'hợp lệ. Sửa .env rồi chạy lại. Nếu đang có dist/ thì đó là bản build cũ, đừng nén.',
+    )
   } else {
     console.warn(
       `[bbqone] CSP connect-src GIỮ ${SUPABASE_CSP_WILDCARD} — VITE_SUPABASE_URL trống hoặc không phải host supabase.co hợp lệ`,

@@ -78,7 +78,7 @@ A new section for passwords and encryption, and an easier start. No new permissi
 
 Build tools patched: vite 6.4.6, and `node-html-parser` 9 through `overrides` (`specs/T4-build-tools-audit.spec.md`). This does not change the package users install.
 
-Security hardening before release (`specs/SEC20-hardening-2.4.0.spec.md`): when `VITE_SUPABASE_URL` is a valid `https://<project-ref>.supabase.co` address, the build narrows the Content Security Policy to that one Supabase host. The random password is hidden until you click the eye icon. About 60 seconds after you copy a password or decrypted text from *Passwords & encryption*, BBQOne overwrites the clipboard — whatever it holds by then; the operating system's clipboard history (Windows: Win+V) is not cleared. *From master password* warns before you create a password without a site name.
+Security hardening before release (`specs/SEC20-hardening-2.4.0.spec.md`): when `VITE_SUPABASE_URL` is a valid `https://<project-ref>.supabase.co` address, the build narrows the Content Security Policy to that one Supabase host. The random password is hidden until you click the eye icon. About 60 seconds after you copy a password or decrypted text from *Passwords & encryption*, BBQOne overwrites the clipboard — whatever it holds by then, unless you have since copied something non-secret with BBQOne (a note, the encrypted text…), which cancels the overwrite; the operating system's clipboard history (Windows: Win+V) is not cleared. *From master password* warns before you create a password without a site name.
 
 ## What changed in 2.3.2
 
@@ -262,6 +262,7 @@ cp .env.example .env
 |---------|-------------|
 | `npm run dev` | Development build with hot reload |
 | `npm run build` | Type-check + production bundle (extension output) |
+| `npm run build:store` | Release build for the Chrome Web Store: same as `build`, but fails if the CSP cannot be pinned to the Supabase host in `VITE_SUPABASE_URL` |
 | `npm run type-check` | TypeScript only |
 | `npm run preview` | Preview CLI (optional; primary workflow is loading `dist/` in Chrome) |
 | `npm run sync-version` | Copy the extension version from `public/manifest.json` into `package.json` (runs before every build) |

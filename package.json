@@ -9,6 +9,8 @@
     "calendar-feed:bundle": "node scripts/bundle-calendar-feed.mjs",
     "prebuild": "node scripts/sync-extension-version.mjs",
     "build": "vue-tsc -b && vite build",
+    "prebuild:store": "node scripts/sync-extension-version.mjs",
+    "build:store": "vue-tsc -b && vite build --mode store",
     "preview": "vite preview",
     "type-check": "vue-tsc --noEmit -p tsconfig.app.json",
     "memory:export": "node scripts/sync-claude-memory.mjs export",
