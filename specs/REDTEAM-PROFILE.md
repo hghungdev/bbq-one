@@ -6,7 +6,7 @@ cảnh; không cần dò lại repo.
 ## Quy ước
 
 - Trả lời + báo cáo **tiếng Việt**; tài liệu gọi người dùng là **"Sir"**.
-- Báo cáo: `specs/SEC-REDTEAM-<YYYY-MM-DD>.md`, đánh số tiếp **SEC-25** trở đi (SEC-1…12: 2026-10-29; SEC-13…18: 2026-10-30; SEC-19: Security Advisor 2026-10-30; SEC-20…24: 2026-12-23).
+- Báo cáo: `specs/SEC-REDTEAM-<YYYY-MM-DD>.md`, đánh số tiếp **SEC-32** trở đi (SEC-25…31: 2.5.0, 2026-12-23; SEC-1…12: 2026-10-29; SEC-13…18: 2026-10-30; SEC-19: Security Advisor 2026-10-30; SEC-20…24: 2026-12-23).
 - Kế hoạch vá: `specs/ROADMAP-SEC.md` (thêm mục + bảng Trạng thái).
 - Khi Sir duyệt vá: `specs/<ID>-<slug>.spec.md` + `specs/<ID>-<slug>.test.mjs` → commit `docs(<ID>): spec + failing
   test` (RED) → code → `feat/fix(<ID>): …` (GREEN); làm thẳng trên `main`. Phiên bản: vá = số cuối, chức năng mới = số
@@ -86,12 +86,30 @@ phiên Supabase, cây bookmark Chrome của người dùng.
   phát hành), quét `dist/` tìm host lạ / `eval`. T4: vite 6.4.6 + `overrides` `node-html-parser` ^9.
 - Manifest: thêm `commands` (`_execute_action`) + `default_locale` — không phải quyền, không mở cửa nào cho trang web.
 
+## Phòng thủ thêm (2026-12-23, bản 2.5.0)
+
+- **File sao lưu mã hóa** (`utils/backupCrypto.ts`, tùy chọn, `format: 2`): ECDH P-256 (cặp khóa tạm mỗi file) → HKDF-SHA256 →
+  AES-256-GCM, AAD `bbqone-backup:2`; khóa bí mật (PKCS#8) bọc bằng Argon2id 64 MiB · 3 lượt, AAD `bbqone-backup-key:1`; tham số KDF
+  trong file phải **đúng bằng** hằng số (kiểm trước khi chạy Argon2id); giải nén từng khúc có trần 50 MB; sau giải mã vẫn đi qua
+  `parseBackup`. Đổi mật khẩu thay cả cặp khóa; cấu hình hỏng (`broken`) → dừng, không ghi chữ thường. Cửa vào mới: **file mã hóa
+  người khác đưa** (đã có PoC ở `specs/e2e/s3.mjs`).
+- **Đổi mật khẩu tài khoản** dựng trên client Supabase tạm (`createDetachedAuthClient`, không lưu phiên) — phiên chính chỉ đổi khi
+  máy chủ đã đổi xong; mất phản hồi → giữ phiên tạm. GoTrue: đổi mật khẩu thu hồi mọi phiên khác; `current_password` chỉ được kiểm
+  khi dashboard bật "Require current password".
+- **Chuỗi cung ứng:** `npm audit` 0 kể cả công cụ build (`vue-tsc` 3), CI chặn từ mức vừa, action ghim theo commit SHA, Dependabot
+  `ignore` bản lớn `vue-router` / `typescript` / `vite` / `@crxjs/vite-plugin` / `@vitejs/plugin-vue` / `@types/node`; cài gói mới bằng
+  `npm install --before=<hôm nay − 7 ngày>`.
+- **Kịch bản audit + E2E với GoTrue giả:** `specs/e2e/` (xem README ở đó) — không cần dựng lại.
+
 ## Còn mở (xem `specs/ROADMAP-SEC.md` + `specs/SEC-REDTEAM-2026-10-30.md` + `specs/SEC-REDTEAM-2026-12-23.md`)
 
 SEC-20…23 ✅ vá trong 2.4.0 trước khi phát hành (`SEC20`, `SEC20b`, `SEC20c`): cảnh báo tên trang; `@noble/hashes` ghim 2.5.1 +
 Dependabot cooldown; CSP `connect-src` ghim host lúc build (`build/pinSupabaseCsp.ts`, `npm run build:store`); mật khẩu ngẫu nhiên
 ẩn mặc định + clipboard tự xóa 60 giây (`services/clipboardClear.service.ts`, mọi bí mật chép qua `copySecretToClipboard`).
 Còn mở: SEC-24 (chưa kiểm: Chrome hỏi lưu ô mật khẩu gốc); giới hạn xóa clipboard "mù" + Win+V.
+
+2.5.0 (`specs/SEC-REDTEAM-2026-12-23-2.5.0.md`, `specs/ROADMAP-Y.md`): SEC-15 ✅, SEC-17 ✅, SEC-3 ✅ (file sao lưu mã hóa, tùy chọn),
+SEC-25…27 + SEC-31 ✅ vá trong bản; SEC-28…30 giới hạn thiết kế. Còn mở: **SEC-16** (mới có bước đệm SEC16a), SEC-18, SEC-24, SEC-3c.
 **PoC CSP:** build với `VITE_SUPABASE_URL=https://abcdefghijklmnopqrst.supabase.co` rồi `fetch` tới project khác từ trang +
 service worker, nghe `securitypolicyviolation`.
 
@@ -125,3 +143,4 @@ ra ngoài, 0 vi phạm CSP, cây Chrome chỉ còn `https:`. Selector chính: `.
 | 2026-10-29 | Toàn bộ (bản 2.1.0) | `specs/SEC-REDTEAM-2026-10-29.md` | 12 ca; SEC-1 (phần vá), 4, 5, 6, 7, 8 đã vá ở 2.1.1 |
 | 2026-10-30 | Toàn bộ, trọng tâm 2.1.2 → 2.3.0 (`fec9ac9`) | `specs/SEC-REDTEAM-2026-10-30.md` | 6 ca mới (SEC-13 Cao có PoC mất dữ liệu); SEC-1/2/9/10/11/12 của lần trước đã vá |
 | 2026-12-23 | Diff 2.3.2 → 2.4.0 (`537cd61..700c83b`) | `specs/SEC-REDTEAM-2026-12-23.md` | 0 Nghiêm trọng / Cao; SEC-20 Vừa (thiết kế, chốt trước phát hành), SEC-21…23 Thấp, SEC-24 chưa kiểm; PoC hồi quy + 8 PoC chèn mã mới đều sạch |
+| 2026-12-23 | Diff 2.4.0 → 2.5.0 (`19463d3..` nhánh `feat/2.5.0`) | `specs/SEC-REDTEAM-2026-12-23-2.5.0.md` | 0 ca mở từ Vừa trở lên; SEC-25 Vừa + SEC-26 / 27 / 31 Thấp tìm ra khi audit và vá ngay; SEC-28…30 thông tin; PoC file mã hóa độc, CSP, hồi quy đều sạch |
