@@ -131,6 +131,10 @@ base-uri 'none';
 form-action 'none'
 ```
 
+The release build narrows `connect-src` to BBQOne's own Supabase project host
+(`https://<project-ref>.supabase.co`), so the published package's CSP has no
+wildcard; `host_permissions` is unchanged.
+
 - `default-src 'self'`: anything not listed below loads only from the
   extension package.
 - `'wasm-unsafe-eval'` is required by **Shiki** (syntax highlighter used in

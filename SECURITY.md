@@ -13,7 +13,11 @@ CSP cho `extension_pages` nằm trong `public/manifest.json`:
 - `script-src 'self' 'wasm-unsafe-eval'` — cho phép bundle extension + WebAssembly (Shiki highlight).
 - `style-src` — `'self'`, `'unsafe-inline'` (HTML từ Shiki, style scoped của Vue).
 - `font-src` — `'self'`, `data:` — font Inter đóng gói kèm (`src/assets/fonts/inter/`, P1), không gọi máy chủ font ngoài.
-- `connect-src` — `'self'` + Supabase HTTPS (see current `public/manifest.json`).
+- `connect-src` — `'self'` + Supabase HTTPS. Nguồn `public/manifest.json` ghi `https://*.supabase.co`; lúc build,
+  `build/pinSupabaseCsp.ts` (gọi trong `vite.config.ts`) ghim thành đúng host project lấy từ `VITE_SUPABASE_URL` (SEC-22) → CSP
+  chặn trang extension và service worker gửi dữ liệu tới project Supabase khác. URL trống hoặc không phải host `supabase.co` hợp
+  lệ (vd mẫu trong `.env.example`) thì build **giữ wildcard** và in cảnh báo `[bbqone] CSP connect-src GIỮ …`. `host_permissions`
+  không đổi. Sang project Supabase khác = phải build và phát hành lại.
 - 2.1.1 (SEC-5) siết thêm: `default-src 'self'`, `img-src 'self' data:`, `object-src 'none'`, `frame-src 'none'`,
   `base-uri 'none'`, `form-action 'none'` — ảnh / iframe / form / `<base>` từ ngoài bị chặn.
 

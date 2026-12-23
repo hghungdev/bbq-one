@@ -49,6 +49,9 @@ Kiểm trước khi nén (mở `dist/manifest.json`):
 - `"permissions"` vẫn đúng 8 mục: `storage`, `unlimitedStorage`, `contextMenus`, `alarms`, `clipboardWrite`, `offscreen`,
   `bookmarks`, `downloads`; `"host_permissions"` vẫn chỉ `https://*.supabase.co/*`
 - có thư mục `dist/_locales/en` và `dist/_locales/vi`
+- log build có dòng `[bbqone] CSP connect-src ghim: https://…` và `connect-src` trong `dist/manifest.json` là **đúng host
+  project** của Sir, không còn `*.supabase.co` (`host_permissions` thì vẫn có). Thấy chữ `GIỮ` → `VITE_SUPABASE_URL` trong `.env`
+  sai hoặc trống: **dừng, đừng nén**
 
 Nén **nội dung** thư mục `dist` (file `manifest.json` phải nằm ở gốc file zip, không nằm trong thư mục con) — đổi tên file
 theo ngày như các lần trước:
@@ -83,7 +86,7 @@ Trang chính sách riêng tư mà Store trỏ tới (<https://hghungdev.github.i
 nhánh `main` **trước** khi bấm Submit, để người duyệt đọc đúng bản mới.
 
 Sau khi push: mở link trên, tìm chữ `Password and encryption tools` — thấy là được. Tab **Actions** trên GitHub phải xanh
-(các bước: `npm audit`, build, 110 test).
+(các bước: `npm audit`, build, 111 test).
 
 ---
 
