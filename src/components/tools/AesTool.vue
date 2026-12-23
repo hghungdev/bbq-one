@@ -1,11 +1,13 @@
 <script setup lang="ts">
 /**
- * A1: công cụ mã hóa / giải mã văn bản. Mọi thứ chỉ nằm trong bộ nhớ của component — không lưu, không gửi, không ghi
- * log; App.vue mount bằng `v-if` nên rời tab là chữ + mật khẩu biến mất.
+ * A1 + A2: mật khẩu trang web (chế độ chính — SitePasswordPanel) + mã hóa / giải mã văn bản. Mọi thứ chỉ nằm trong bộ
+ * nhớ của component — không lưu, không gửi, không ghi log; App.vue mount bằng `v-if` nên rời tab là chữ + mật khẩu
+ * biến mất.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import RetroButton from '@/components/ui/RetroButton.vue'
+import SitePasswordPanel from '@/components/tools/SitePasswordPanel.vue'
 import { useLangStore } from '@/stores/uiLang'
 import { copyTextToClipboard } from '@/utils/clipboard'
 import { secureFolderPasswordIssue } from '@/utils/passwordStrength'
@@ -19,7 +21,8 @@ import {
   type TextCryptoFormat,
 } from '@/utils/textCrypto'
 
-type Mode = 'encrypt' | 'decrypt'
+type Mode = 'site' | 'encrypt' | 'decrypt'
+type PaneMode = Exclude<Mode, 'site'>
 /** `copy` / `unknown`: lỗi ngoài mật mã (clipboard bị chặn, hết bộ nhớ…). */
 type ToolError = TextCryptoErrorCode | 'copy' | 'unknown'
 
@@ -30,15 +33,18 @@ interface Pane {
   format: TextCryptoFormat | null
 }
 
-const MODES = ['encrypt', 'decrypt'] as const
+const MODES = ['site', 'encrypt', 'decrypt'] as const
+const PANE_MODES = ['encrypt', 'decrypt'] as const
 const COPIED_MS = 1500
 
 const { t } = useLangStore()
 
 const emptyPane = (): Pane => ({ input: '', output: '', error: null, format: null })
-const panes = reactive<Record<Mode, Pane>>({ encrypt: emptyPane(), decrypt: emptyPane() })
-const mode = ref<Mode>('encrypt')
-const pane = computed(() => panes[mode.value])
+const panes = reactive<Record<PaneMode, Pane>>({ encrypt: emptyPane(), decrypt: emptyPane() })
+const mode = ref<Mode>('site')
+/** Ở chế độ `site` không vẽ ô AES nào; giá trị chỉ để kiểu dữ liệu trọn vẹn. */
+const paneMode = computed<PaneMode>(() => (mode.value === 'decrypt' ? 'decrypt' : 'encrypt'))
+const pane = computed(() => panes[paneMode.value])
 
 const password = ref('')
 const showPassword = ref(false)
@@ -69,7 +75,7 @@ const looksEncrypted = computed(
   () => mode.value === 'encrypt' && detectTextCryptoFormat(panes.encrypt.input) === 'bbq1',
 )
 
-function resetResult(m: Mode): void {
+function resetResult(m: PaneMode): void {
   panes[m].output = ''
   panes[m].error = null
   panes[m].format = null
@@ -77,13 +83,13 @@ function resetResult(m: Mode): void {
 
 function onInput(e: Event): void {
   pane.value.input = (e.target as HTMLTextAreaElement).value
-  resetResult(mode.value)
+  resetResult(paneMode.value)
 }
 
 /** Mật khẩu dùng chung hai chế độ → kết quả của CẢ HAI đều cũ (tránh chép chuỗi kèm nhầm mật khẩu mới). */
 function setPassword(value: string): void {
   password.value = value
-  MODES.forEach(resetResult)
+  PANE_MODES.forEach(resetResult)
 }
 
 function onGenerate(): void {
@@ -98,7 +104,8 @@ function setMode(next: Mode): void {
 function onModeKeydown(e: KeyboardEvent): void {
   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
   e.preventDefault()
-  setMode(mode.value === 'encrypt' ? 'decrypt' : 'encrypt')
+  const step = e.key === 'ArrowRight' ? 1 : MODES.length - 1
+  setMode(MODES[(MODES.indexOf(mode.value) + step) % MODES.length])
   void nextTick(() => tabsRef.value?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus())
 }
 
@@ -113,7 +120,7 @@ function switchToDecrypt(): void {
 }
 
 async function run(): Promise<void> {
-  if (busy.value) return
+  if (busy.value || mode.value === 'site') return
   const m = mode.value
   const target = panes[m]
   const fromButton = actionsRef.value?.contains(document.activeElement) ?? false
@@ -147,8 +154,9 @@ async function run(): Promise<void> {
   else if (fromButton) actionsRef.value?.querySelector('button')?.focus()
 }
 
-/** Ctrl / ⌘ + Enter ở bất kỳ ô chữ nào (nút vẫn giữ Enter / Space của nó). */
+/** Ctrl / ⌘ + Enter ở bất kỳ ô chữ nào (nút vẫn giữ Enter / Space của nó). Chế độ `site` tự xử lý phím của nó. */
 function onKeydown(e: KeyboardEvent): void {
+  if (mode.value === 'site') return
   if (!(e.ctrlKey || e.metaKey) || e.key !== 'Enter') return
   if (!(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement)) return
   e.preventDefault()
@@ -158,7 +166,7 @@ function onKeydown(e: KeyboardEvent): void {
 function clearAll(): void {
   if (busy.value) return
   pane.value.input = ''
-  resetResult(mode.value)
+  resetResult(paneMode.value)
   password.value = ''
   showPassword.value = false
   inputRef.value?.focus()
@@ -182,9 +190,6 @@ async function copy(what: 'output' | 'password'): Promise<void> {
     copied.value = null
   }, COPIED_MS)
 }
-
-// Focus ngay trong onMounted (không nextTick): đi bằng ↑ ↓ trên thanh dọc thì App.vue dời focus về nút sau đó.
-onMounted(() => inputRef.value?.focus())
 
 onBeforeUnmount(() => {
   unmounted = true
@@ -226,141 +231,145 @@ onBeforeUnmount(() => {
     </header>
 
     <div id="aes-panel" class="aes__panel" role="tabpanel" :aria-labelledby="`aes-tab-${mode}`">
-      <div class="aes__panes">
-        <div class="aes__pane">
-          <div class="aes__pane-head">
-            <label class="ds-label" for="aes-input">{{ inputLabel }}</label>
+      <!-- v-if: rời chế độ là mật khẩu gốc biến khỏi trang. -->
+      <SitePasswordPanel v-if="mode === 'site'" />
+      <template v-else>
+        <div class="aes__panes">
+          <div class="aes__pane">
+            <div class="aes__pane-head">
+              <label class="ds-label" for="aes-input">{{ inputLabel }}</label>
+            </div>
+            <textarea
+              id="aes-input"
+              ref="inputRef"
+              class="aes__text"
+              :class="{ 'aes__text--mono': mode === 'decrypt' }"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+              :value="pane.input"
+              :readonly="busy"
+              :aria-invalid="pane.error === 'format' || pane.error === 'tooLong' || pane.error === 'emptyText'"
+              @input="onInput"
+            />
+            <div class="aes__pane-foot">
+              <p v-if="pane.error" class="aes__error" role="alert">
+                {{ pane.error === 'unknown' ? t('common.operationFailed') : t(`crypto.error.${pane.error}`) }}
+              </p>
+              <p v-else-if="looksEncrypted" class="aes__hint">
+                {{ t('crypto.looksEncrypted') }}
+                <button type="button" class="ds-text-action aes__switch" :disabled="busy" @click="switchToDecrypt">
+                  {{ t('crypto.switchToDecrypt') }}
+                </button>
+              </p>
+              <span class="aes__count">{{ t('crypto.charCount', { n: pane.input.length }) }}</span>
+            </div>
           </div>
-          <textarea
-            id="aes-input"
-            ref="inputRef"
-            class="aes__text"
-            :class="{ 'aes__text--mono': mode === 'decrypt' }"
-            spellcheck="false"
-            autocomplete="off"
-            autocapitalize="off"
-            :value="pane.input"
-            :readonly="busy"
-            :aria-invalid="pane.error === 'format' || pane.error === 'tooLong' || pane.error === 'emptyText'"
-            @input="onInput"
-          />
-          <div class="aes__pane-foot">
-            <p v-if="pane.error" class="aes__error" role="alert">
-              {{ pane.error === 'unknown' ? t('common.operationFailed') : t(`crypto.error.${pane.error}`) }}
-            </p>
-            <p v-else-if="looksEncrypted" class="aes__hint">
-              {{ t('crypto.looksEncrypted') }}
-              <button type="button" class="ds-text-action aes__switch" :disabled="busy" @click="switchToDecrypt">
-                {{ t('crypto.switchToDecrypt') }}
+
+          <div class="aes__pane">
+            <div class="aes__pane-head">
+              <label class="ds-label" for="aes-output">{{ outputLabel }}</label>
+              <button
+                type="button"
+                class="ds-text-action"
+                :disabled="!pane.output"
+                @click="copy('output')"
+              >
+                <AppIcon :name="copied === 'output' ? 'check' : 'copy'" :size="14" />
+                {{ copied === 'output' ? t('crypto.copied') : t('crypto.copy') }}
               </button>
-            </p>
-            <span class="aes__count">{{ t('crypto.charCount', { n: pane.input.length }) }}</span>
+            </div>
+            <textarea
+              id="aes-output"
+              class="aes__text aes__text--output"
+              :class="{ 'aes__text--mono': mode === 'encrypt' }"
+              spellcheck="false"
+              autocomplete="off"
+              readonly
+              :value="pane.output"
+            />
+            <div class="aes__pane-foot">
+              <p v-if="pane.format" class="aes__hint">{{ t(`crypto.format.${pane.format}`) }}</p>
+            </div>
           </div>
         </div>
 
-        <div class="aes__pane">
-          <div class="aes__pane-head">
-            <label class="ds-label" for="aes-output">{{ outputLabel }}</label>
+        <div class="aes__password-row">
+          <label class="ds-label" for="aes-password">{{ t('crypto.password') }}</label>
+          <div class="aes__password">
+            <input
+              id="aes-password"
+              ref="passwordRef"
+              class="aes__password-input"
+              :type="showPassword ? 'text' : 'password'"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+              aria-describedby="aes-password-issue"
+              :value="password"
+              :readonly="busy"
+              @input="setPassword(($event.target as HTMLInputElement).value)"
+            />
             <button
               type="button"
-              class="ds-text-action"
-              :disabled="!pane.output"
-              @click="copy('output')"
+              class="ds-icon-action"
+              :aria-label="showPassword ? t('crypto.password.hide') : t('crypto.password.show')"
+              :title="showPassword ? t('crypto.password.hide') : t('crypto.password.show')"
+              @click="showPassword = !showPassword"
             >
-              <AppIcon :name="copied === 'output' ? 'check' : 'copy'" :size="14" />
-              {{ copied === 'output' ? t('crypto.copied') : t('crypto.copy') }}
+              <AppIcon :name="showPassword ? 'eye-off' : 'eye'" />
+            </button>
+            <button
+              v-if="mode === 'encrypt'"
+              type="button"
+              class="ds-icon-action"
+              :aria-label="t('crypto.password.generate')"
+              :title="t('crypto.password.generate')"
+              :disabled="busy"
+              @click="onGenerate"
+            >
+              <AppIcon name="dice" />
+            </button>
+            <button
+              type="button"
+              class="ds-icon-action"
+              :aria-label="copied === 'password' ? t('crypto.copied') : t('crypto.password.copy')"
+              :title="copied === 'password' ? t('crypto.copied') : t('crypto.password.copy')"
+              :disabled="!password"
+              @click="copy('password')"
+            >
+              <AppIcon :name="copied === 'password' ? 'check' : 'copy'" />
             </button>
           </div>
-          <textarea
-            id="aes-output"
-            class="aes__text aes__text--output"
-            :class="{ 'aes__text--mono': mode === 'encrypt' }"
-            spellcheck="false"
-            autocomplete="off"
-            readonly
-            :value="pane.output"
-          />
-          <div class="aes__pane-foot">
-            <p v-if="pane.format" class="aes__hint">{{ t(`crypto.format.${pane.format}`) }}</p>
+          <p id="aes-password-issue" class="aes__weak" role="status">
+            <template v-if="passwordIssue">
+              <AppIcon name="alert" :size="14" />
+              <span>{{ t(`crypto.weak.${passwordIssue}`) }}</span>
+            </template>
+          </p>
+        </div>
+
+        <div ref="actionsRef" class="aes__actions">
+          <RetroButton primary :disabled="busy" title="Ctrl / ⌘ + Enter" @click="run">
+            {{ t(`crypto.run.${mode}`) }}
+          </RetroButton>
+          <RetroButton :disabled="busy" @click="clearAll">{{ t('crypto.clear') }}</RetroButton>
+          <div
+            v-if="busy"
+            class="aes__progress"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            :aria-valuenow="progressPercent"
+            :aria-label="t('crypto.progress')"
+          >
+            <div class="aes__progress-fill" :style="{ width: `${progressPercent}%` }" />
           </div>
         </div>
-      </div>
-
-      <div class="aes__password-row">
-        <label class="ds-label" for="aes-password">{{ t('crypto.password') }}</label>
-        <div class="aes__password">
-          <input
-            id="aes-password"
-            ref="passwordRef"
-            class="aes__password-input"
-            :type="showPassword ? 'text' : 'password'"
-            spellcheck="false"
-            autocomplete="off"
-            autocapitalize="off"
-            aria-describedby="aes-password-issue"
-            :value="password"
-            :readonly="busy"
-            @input="setPassword(($event.target as HTMLInputElement).value)"
-          />
-          <button
-            type="button"
-            class="ds-icon-action"
-            :aria-label="showPassword ? t('crypto.password.hide') : t('crypto.password.show')"
-            :title="showPassword ? t('crypto.password.hide') : t('crypto.password.show')"
-            @click="showPassword = !showPassword"
-          >
-            <AppIcon :name="showPassword ? 'eye-off' : 'eye'" />
-          </button>
-          <button
-            v-if="mode === 'encrypt'"
-            type="button"
-            class="ds-icon-action"
-            :aria-label="t('crypto.password.generate')"
-            :title="t('crypto.password.generate')"
-            :disabled="busy"
-            @click="onGenerate"
-          >
-            <AppIcon name="dice" />
-          </button>
-          <button
-            type="button"
-            class="ds-icon-action"
-            :aria-label="copied === 'password' ? t('crypto.copied') : t('crypto.password.copy')"
-            :title="copied === 'password' ? t('crypto.copied') : t('crypto.password.copy')"
-            :disabled="!password"
-            @click="copy('password')"
-          >
-            <AppIcon :name="copied === 'password' ? 'check' : 'copy'" />
-          </button>
-        </div>
-        <p id="aes-password-issue" class="aes__weak" role="status">
-          <template v-if="passwordIssue">
-            <AppIcon name="alert" :size="14" />
-            <span>{{ t(`crypto.weak.${passwordIssue}`) }}</span>
-          </template>
-        </p>
-      </div>
-
-      <div ref="actionsRef" class="aes__actions">
-        <RetroButton primary :disabled="busy" title="Ctrl / ⌘ + Enter" @click="run">
-          {{ t(`crypto.run.${mode}`) }}
-        </RetroButton>
-        <RetroButton :disabled="busy" @click="clearAll">{{ t('crypto.clear') }}</RetroButton>
-        <div
-          v-if="busy"
-          class="aes__progress"
-          role="progressbar"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          :aria-valuenow="progressPercent"
-          :aria-label="t('crypto.progress')"
-        >
-          <div class="aes__progress-fill" :style="{ width: `${progressPercent}%` }" />
-        </div>
-      </div>
+      </template>
     </div>
 
-    <p class="aes__note">{{ t('crypto.note') }}</p>
+    <p v-if="mode !== 'site'" class="aes__note">{{ t('crypto.note') }}</p>
   </section>
 </template>
 
@@ -392,7 +401,7 @@ onBeforeUnmount(() => {
 /* Segmented control — cùng kiểu "Lặp lại" của hộp thoại sự kiện (U13). */
 .aes__modes {
   display: grid;
-  grid-template-columns: repeat(2, minmax(96px, 1fr));
+  grid-template-columns: repeat(3, minmax(96px, 1fr));
   gap: 2px;
   padding: 3px;
   border-radius: var(--radius-pill);
@@ -497,6 +506,8 @@ html[data-theme='dark'] .aes__mode--on {
 .aes__text--mono {
   font-family: var(--font-mono);
   font-size: 12px;
+  /* Chuỗi `bbqaes:1:…` có dấu `-`: ngắt dòng ở đó trông như bị chèn dấu. */
+  word-break: break-all;
 }
 
 .aes__text:focus-visible {

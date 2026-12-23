@@ -1,0 +1,580 @@
+<script setup lang="ts">
+/**
+ * A2: tạo mật khẩu cho trang web từ mật khẩu gốc. Mọi thứ chỉ nằm trong bộ nhớ của component — không lưu, không gửi,
+ * không ghi log; AesTool.vue mount bằng `v-if` nên rời chế độ là mật khẩu gốc biến mất.
+ */
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import AppIcon from '@/components/ui/AppIcon.vue'
+import RetroButton from '@/components/ui/RetroButton.vue'
+import { useLangStore } from '@/stores/uiLang'
+import { copyTextToClipboard } from '@/utils/clipboard'
+import { secureFolderPasswordIssue } from '@/utils/passwordStrength'
+import {
+  SITE_PASSWORD_DEFAULTS,
+  SITE_PASSWORD_LIMITS,
+  SITE_PASSWORD_SETS,
+  SitePasswordError,
+  deriveSitePassword,
+  normalizeAccount,
+  normalizeSite,
+  type SitePasswordErrorCode,
+} from '@/utils/sitePassword'
+
+/** `copy` / `unknown`: lỗi ngoài thuật toán (clipboard bị chặn, hết bộ nhớ…). */
+type PanelError = SitePasswordErrorCode | 'copy' | 'unknown'
+
+const SETS = ['lower', 'upper', 'digits', 'symbols'] as const
+const COPIED_MS = 1500
+/** Ô cần focus theo lỗi. */
+const ERROR_FIELD: Partial<Record<PanelError, string>> = {
+  emptyMaster: 'sitepw-master',
+  emptySite: 'sitepw-site',
+  noCharset: 'sitepw-lower',
+  badLength: 'sitepw-length',
+  badCounter: 'sitepw-counter',
+}
+
+const { t } = useLangStore()
+
+/** `v-model.number` trả `''` khi ô số trống → `deriveSitePassword` báo badLength / badCounter. */
+interface Form {
+  master: string
+  site: string
+  account: string
+  length: number | ''
+  counter: number | ''
+  lower: boolean
+  upper: boolean
+  digits: boolean
+  symbols: boolean
+}
+const emptyForm = (): Form => ({ master: '', site: '', account: '', ...SITE_PASSWORD_DEFAULTS })
+const form = reactive<Form>(emptyForm())
+
+const output = ref('')
+const error = ref<PanelError | null>(null)
+const showMaster = ref(false)
+const showOutput = ref(false)
+const busy = ref(false)
+const progress = ref(0)
+const copied = ref(false)
+
+const rootRef = ref<HTMLElement | null>(null)
+const masterRef = ref<HTMLInputElement | null>(null)
+
+let copiedTimer: ReturnType<typeof setTimeout> | undefined
+let unmounted = false
+
+const progressPercent = computed(() => Math.round(progress.value * 100))
+const masterIssue = computed(() => (form.master === '' ? null : secureFolderPasswordIssue(form.master)))
+/** Tên trang thật sự đem đi tính — chỉ nói khi khác chữ đang gõ. */
+const normalizedSite = computed(() => {
+  const site = normalizeSite(form.site)
+  return site !== '' && site !== form.site.trim() ? site : ''
+})
+const summary = computed(() =>
+  t('sitepw.summary', {
+    length: form.length,
+    sets: SETS.filter((name) => form[name])
+      .map((name) => t(`sitepw.set.${name}`))
+      .join(' '),
+    counter: form.counter,
+  }),
+)
+const isNonDefault = computed(
+  () =>
+    normalizeAccount(form.account) !== '' ||
+    form.length !== SITE_PASSWORD_DEFAULTS.length ||
+    form.counter !== SITE_PASSWORD_DEFAULTS.counter ||
+    SETS.some((name) => form[name] !== SITE_PASSWORD_DEFAULTS[name]),
+)
+const errorText = computed(() => {
+  switch (error.value) {
+    case null:
+      return ''
+    case 'unknown':
+      return t('common.operationFailed')
+    case 'badLength':
+      return t('sitepw.error.badLength', { min: SITE_PASSWORD_LIMITS.minLength, max: SITE_PASSWORD_LIMITS.maxLength })
+    case 'badCounter':
+      return t('sitepw.error.badCounter', { max: SITE_PASSWORD_LIMITS.maxCounter })
+    default:
+      return t(`sitepw.error.${error.value}`)
+  }
+})
+
+function resetResult(): void {
+  output.value = ''
+  error.value = null
+  showOutput.value = false
+  copied.value = false
+}
+
+// Đổi bất kỳ ô nào → kết quả cũ không còn đúng. `sync`: xóa ngay, không có khung hình nào còn mật khẩu cũ.
+watch(form, resetResult, { flush: 'sync' })
+
+function focusField(id: string): void {
+  rootRef.value?.querySelector<HTMLElement>(`#${id}`)?.focus()
+}
+
+async function run(): Promise<void> {
+  if (busy.value) return
+  const fromButton = document.activeElement?.id === 'sitepw-run'
+  resetResult()
+  progress.value = 0
+  busy.value = true
+  try {
+    const password = await deriveSitePassword(
+      // Ô số trống (`''`) → NaN để module tự báo lỗi đúng ô.
+      { ...form, length: form.length === '' ? NaN : form.length, counter: form.counter === '' ? NaN : form.counter },
+      (fraction) => {
+        progress.value = fraction
+      },
+    )
+    if (!unmounted) output.value = password
+  } catch (e) {
+    error.value = e instanceof SitePasswordError ? e.code : 'unknown'
+  } finally {
+    busy.value = false
+  }
+  if (unmounted) return
+  await nextTick()
+  const field = error.value ? ERROR_FIELD[error.value] : undefined
+  if (field) focusField(field)
+  // Nút chính bị khóa lúc chạy nên mất focus — trả lại cho người dùng bàn phím.
+  else if (fromButton) focusField('sitepw-run')
+}
+
+/** Enter (kể cả Ctrl / ⌘ + Enter) ở ô nhập nào cũng chạy; nút giữ Enter / Space của nó; bỏ qua Enter chốt chữ của bộ gõ. */
+function onKeydown(e: KeyboardEvent): void {
+  if (e.key !== 'Enter' || e.isComposing) return
+  if (!(e.target instanceof HTMLInputElement) || e.target.id === 'sitepw-output') return
+  e.preventDefault()
+  void run()
+}
+
+function clearAll(): void {
+  if (busy.value) return
+  Object.assign(form, emptyForm())
+  resetResult()
+  showMaster.value = false
+  masterRef.value?.focus()
+}
+
+async function copy(): Promise<void> {
+  if (!output.value) return
+  const ok = await copyTextToClipboard(output.value)
+  if (unmounted) return
+  clearTimeout(copiedTimer)
+  copied.value = ok
+  if (!ok) {
+    error.value = 'copy'
+    return
+  }
+  if (error.value === 'copy') error.value = null
+  copiedTimer = setTimeout(() => {
+    copied.value = false
+  }, COPIED_MS)
+}
+
+onMounted(() => masterRef.value?.focus())
+
+onBeforeUnmount(() => {
+  unmounted = true
+  clearTimeout(copiedTimer)
+  Object.assign(form, emptyForm())
+  resetResult()
+})
+</script>
+
+<template>
+  <div ref="rootRef" class="sitepw" @keydown="onKeydown">
+    <div class="sitepw__fields">
+      <label class="ds-label" for="sitepw-master">{{ t('sitepw.master') }}</label>
+      <div class="sitepw__box">
+        <input
+          id="sitepw-master"
+          ref="masterRef"
+          v-model="form.master"
+          class="sitepw__input sitepw__input--mono"
+          :type="showMaster ? 'text' : 'password'"
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="off"
+          aria-describedby="sitepw-master-issue"
+          :aria-invalid="error === 'emptyMaster'"
+          :readonly="busy"
+        />
+        <button
+          type="button"
+          class="ds-icon-action"
+          :aria-label="showMaster ? t('sitepw.master.hide') : t('sitepw.master.show')"
+          :title="showMaster ? t('sitepw.master.hide') : t('sitepw.master.show')"
+          @click="showMaster = !showMaster"
+        >
+          <AppIcon :name="showMaster ? 'eye-off' : 'eye'" />
+        </button>
+      </div>
+      <p id="sitepw-master-issue" class="sitepw__side" role="status">
+        <template v-if="masterIssue">
+          <AppIcon name="alert" :size="14" class="sitepw__alert-icon" />
+          <span>{{ t(`sitepw.weak.${masterIssue}`) }}</span>
+        </template>
+      </p>
+
+      <label class="ds-label" for="sitepw-site">{{ t('sitepw.site') }}</label>
+      <div class="sitepw__box">
+        <input
+          id="sitepw-site"
+          v-model="form.site"
+          class="sitepw__input"
+          type="text"
+          placeholder="facebook.com"
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="off"
+          aria-describedby="sitepw-site-normalized"
+          :aria-invalid="error === 'emptySite'"
+          :readonly="busy"
+        />
+      </div>
+      <p id="sitepw-site-normalized" class="sitepw__side" role="status">
+        <span v-if="normalizedSite" class="sitepw__ellipsis" :title="normalizedSite">
+          {{ t('sitepw.siteNormalized', { site: normalizedSite }) }}
+        </span>
+      </p>
+
+      <label class="ds-label" for="sitepw-account">{{ t('sitepw.account') }}</label>
+      <div class="sitepw__box">
+        <input
+          id="sitepw-account"
+          v-model="form.account"
+          class="sitepw__input"
+          type="text"
+          :placeholder="t('sitepw.accountPlaceholder')"
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="off"
+          :readonly="busy"
+        />
+      </div>
+    </div>
+
+    <div class="sitepw__options">
+      <label class="ds-label" for="sitepw-length">{{ t('sitepw.length') }}</label>
+      <input
+        id="sitepw-length"
+        v-model.number="form.length"
+        class="sitepw__number"
+        type="number"
+        step="1"
+        :min="SITE_PASSWORD_LIMITS.minLength"
+        :max="SITE_PASSWORD_LIMITS.maxLength"
+        spellcheck="false"
+        autocomplete="off"
+        :aria-invalid="error === 'badLength'"
+        :readonly="busy"
+      />
+      <div class="sitepw__sets">
+        <label v-for="name in SETS" :key="name" class="sitepw__set" :title="SITE_PASSWORD_SETS[name]">
+          <input :id="`sitepw-${name}`" v-model="form[name]" type="checkbox" :disabled="busy" />
+          {{ t(`sitepw.set.${name}`) }}
+        </label>
+      </div>
+      <label class="ds-label sitepw__counter-label" for="sitepw-counter">{{ t('sitepw.counter') }}</label>
+      <input
+        id="sitepw-counter"
+        v-model.number="form.counter"
+        class="sitepw__number"
+        type="number"
+        step="1"
+        min="1"
+        :max="SITE_PASSWORD_LIMITS.maxCounter"
+        spellcheck="false"
+        autocomplete="off"
+        aria-describedby="sitepw-counter-hint"
+        :aria-invalid="error === 'badCounter'"
+        :readonly="busy"
+      />
+      <p id="sitepw-counter-hint" class="sitepw__hint">{{ t('sitepw.counterHint') }}</p>
+    </div>
+
+    <div class="sitepw__actions">
+      <RetroButton id="sitepw-run" primary :disabled="busy" title="Enter" @click="run">
+        {{ t('sitepw.run') }}
+      </RetroButton>
+      <RetroButton :disabled="busy" @click="clearAll">{{ t('sitepw.clear') }}</RetroButton>
+      <div
+        v-if="busy"
+        class="sitepw__progress"
+        role="progressbar"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        :aria-valuenow="progressPercent"
+        :aria-label="t('crypto.progress')"
+      >
+        <div class="sitepw__progress-fill" :style="{ width: `${progressPercent}%` }" />
+      </div>
+      <p v-else-if="error" class="sitepw__error" role="alert">{{ errorText }}</p>
+    </div>
+
+    <div class="sitepw__result">
+      <label class="ds-label" for="sitepw-output">{{ t('sitepw.output') }}</label>
+      <div class="sitepw__box sitepw__box--output">
+        <input
+          id="sitepw-output"
+          class="sitepw__input sitepw__input--mono"
+          :type="showOutput ? 'text' : 'password'"
+          spellcheck="false"
+          autocomplete="off"
+          readonly
+          aria-describedby="sitepw-summary"
+          :value="output"
+        />
+        <button
+          type="button"
+          class="ds-icon-action"
+          :aria-label="showOutput ? t('sitepw.output.hide') : t('sitepw.output.show')"
+          :title="showOutput ? t('sitepw.output.hide') : t('sitepw.output.show')"
+          :disabled="!output"
+          @click="showOutput = !showOutput"
+        >
+          <AppIcon :name="showOutput ? 'eye-off' : 'eye'" />
+        </button>
+        <button type="button" class="ds-text-action" :disabled="!output" @click="copy">
+          <AppIcon :name="copied ? 'check' : 'copy'" :size="14" />
+          {{ copied ? t('sitepw.copied') : t('sitepw.copy') }}
+        </button>
+      </div>
+      <p id="sitepw-summary" class="sitepw__summary" role="status">
+        <template v-if="output">
+          {{ summary }}
+          <span v-if="isNonDefault" class="sitepw__non-default">{{ t('sitepw.nonDefault') }}</span>
+        </template>
+      </p>
+    </div>
+
+    <p class="sitepw__note">{{ t('sitepw.note') }}</p>
+  </div>
+</template>
+
+<style scoped>
+.sitepw {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+/* Cột phải là chỗ của cảnh báo / "Sẽ dùng": hiện / mất không làm nhảy khung lúc đang gõ. */
+.sitepw__fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 340px) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 12px;
+  padding: 6px 0 0 4px;
+}
+
+.sitepw__box {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 2px 6px 2px 0;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-secondary);
+}
+
+.sitepw__box--output {
+  background: var(--bg-panel);
+}
+
+.sitepw__box:has(.sitepw__input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+
+.sitepw__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 8px 6px 14px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  caret-color: var(--accent);
+  font: inherit;
+  font-size: var(--font-size-base);
+}
+
+.sitepw__input--mono {
+  font-family: var(--font-mono);
+}
+
+.sitepw__input::placeholder {
+  color: var(--text-muted);
+}
+
+.sitepw__side {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.sitepw__alert-icon {
+  color: var(--calendar-banner-today-icon);
+}
+
+.sitepw__ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sitepw__options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding-left: 4px;
+}
+
+.sitepw__number {
+  width: 68px;
+  margin: 0;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.sitepw__number:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+
+.sitepw__sets {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: 8px;
+}
+
+.sitepw__set {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sitepw__set input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.sitepw__set input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.sitepw__counter-label {
+  margin-left: auto;
+}
+
+.sitepw__hint {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+  text-align: right;
+}
+
+.sitepw__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+}
+
+.sitepw__progress {
+  flex: 1 1 auto;
+  height: 6px;
+  margin-left: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.sitepw__progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.08s linear;
+}
+
+.sitepw__error {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0 0 0 6px;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.sitepw__result {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sitepw__result > .ds-label {
+  padding-left: 4px;
+}
+
+/* Giữ sẵn 2 dòng: có kết quả thì ghi chú bên dưới không bị đẩy. */
+.sitepw__summary {
+  min-height: 34px;
+  margin: 0;
+  padding: 0 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.sitepw__non-default {
+  display: block;
+  color: var(--text-primary);
+}
+
+.sitepw__note {
+  margin: auto 0 0;
+  padding: 8px 4px 0;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sitepw__progress-fill {
+    transition: none;
+  }
+}
+</style>

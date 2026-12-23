@@ -12,7 +12,9 @@ export const TEXT_CRYPTO_PREFIX = 'bbqaes:1:'
 export const TEXT_CRYPTO_ARGON2 = { memoryKiB: 65536, passes: 3, parallelism: 1 } as const
 export const TEXT_CRYPTO_COMPAT_ITERATIONS = 150_000
 /** Giới hạn chữ gốc khi mã hóa (đơn vị UTF-16, như `String.length`). */
-export const TEXT_CRYPTO_MAX_CHARS = 1_000_000
+export const TEXT_CRYPTO_MAX_CHARS = 200_000
+/** Giới hạn chuỗi cần giải (đã bỏ khoảng trắng): 200.000 ký tự × 3 byte × 4/3 ≈ 800.000 ký tự Base64 + phần đầu. */
+export const TEXT_CRYPTO_MAX_PAYLOAD_CHARS = 810_000
 
 /** AAD gắn phiên bản định dạng vào thẻ xác thực. */
 const AAD = 'bbqaes:1'
@@ -28,6 +30,7 @@ const PROGRESS_STEP = 0.02
 const PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
 const PASSWORD_MIN = 12
 const PASSWORD_MAX = 64
+const PASSWORD_DEFAULT = 20
 
 export type TextCryptoFormat = 'bbq1' | 'compat'
 export type TextCryptoErrorCode = 'emptyText' | 'emptyPassword' | 'tooLong' | 'format' | 'auth'
@@ -147,6 +150,7 @@ export async function decryptText(
   password: string,
   onProgress?: ProgressFn,
 ): Promise<{ text: string; format: TextCryptoFormat }> {
+  if (payload.replace(/\s+/g, '').length > TEXT_CRYPTO_MAX_PAYLOAD_CHARS) throw new TextCryptoError('tooLong')
   const parsed = parsePayload(payload)
   if (!parsed) throw new TextCryptoError('format')
   if (password === '') throw new TextCryptoError('emptyPassword')
@@ -174,8 +178,9 @@ export async function decryptText(
 }
 
 /** Mật khẩu ngẫu nhiên (20 ký tự ≈ 116 bit). Lấy mẫu loại bỏ: byte ngoài bội số của bảng chữ bị bỏ nên không lệch. */
-export function generatePassword(length = 20): string {
-  const size = Math.min(PASSWORD_MAX, Math.max(PASSWORD_MIN, Math.floor(length)))
+export function generatePassword(length = PASSWORD_DEFAULT): string {
+  const wanted = Number.isFinite(length) ? Math.floor(length) : PASSWORD_DEFAULT
+  const size = Math.min(PASSWORD_MAX, Math.max(PASSWORD_MIN, wanted))
   const limit = 256 - (256 % PASSWORD_ALPHABET.length)
   const buffer = new Uint8Array(PASSWORD_MAX)
   let out = ''
