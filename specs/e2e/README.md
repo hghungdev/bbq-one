@@ -1,0 +1,30 @@
+# Kịch bản audit trên Chromium (Writer) — BBQOne 2.5.0
+
+Các kịch bản Playwright mà Writer dùng để audit bản 2.5.0 trên `dist/` thật (không nằm trong CI: CI chỉ chạy
+`specs/*.test.mjs`). Giữ lại để lần sau khỏi dựng lại; payload chỉ dùng tên miền `*.example`.
+
+## Chuẩn bị (một lần, ngoài repo)
+
+```bash
+mkdir pw && cd pw && npm init -y && npm i playwright && npx playwright install chromium
+```
+
+Mọi lệnh dưới chạy với `NODE_PATH=<đường dẫn>/pw/node_modules`.
+
+| File | Kiểm | Build cần | Chạy |
+|---|---|---|---|
+| `dotA.mjs` | T5 danh sách ghi chú vẽ dần (150 ghi chú), T6 trình soạn Tiptap (gõ, Ctrl+B, danh sách, khối code, tự lưu, dán HTML độc), T7 đường dẫn sâu `?q=` / `?note=` | `npm run build` | `node specs/e2e/dotA.mjs dist` |
+| `y1.mjs` | Y1: màn chào khi chỉ có kho máy, lỗi độ dài chờ 300 ms, dấu "đã chép" | `npm run build` | `node specs/e2e/y1.mjs dist` (`--legacy` để xem hành vi bản cũ) |
+| `y3.mjs` | Y3: khôi phục từ file xong công tắc tự sao lưu còn bật | `npm run build` | `node specs/e2e/y3.mjs dist` |
+| `s3.mjs` | S3 + Y2: bật / đổi / tắt mã hóa file sao lưu, khôi phục, tự sao lưu, file độc (tham số KDF khổng lồ, bom nén, sửa bản mã, nội dung độc bên trong), cấu hình hỏng; **giải mã độc lập bằng API gốc của Node** | `npm run build` | `node specs/e2e/s3.mjs .` (tham số là gốc repo) |
+| `sec15-lib.mjs` | GoTrue giả (Playwright `context.route` trên host của `.env.example`): mật khẩu, 2FA, phiên, thu hồi phiên khi đổi mật khẩu, cắt mạng | — | được các file dưới import |
+| `sec15-e2e.mjs` | SEC15: sai mật khẩu / sai mã không đụng phiên; đổi đúng nhận phiên mới | `npm run build` với `.env.example` | `node specs/e2e/sec15-e2e.mjs dist` (`--legacy`: kỳ vọng hành vi ≤ 2.4.0) |
+| `sec15b-e2e.mjs` | SEC15b / Y2 / Y3: dòng "đã đổi", mất phản hồi `PUT /user`, `GET /user` hỏng khi nhận phiên, 2FA vừa bật ở máy khác | như trên | `node specs/e2e/sec15b-e2e.mjs dist` |
+| `sec16a-e2e.mjs` | SEC16a: ô tick "đã lưu chuỗi bí mật" khi bật 2FA | như trên | `node specs/e2e/sec16a-e2e.mjs dist` |
+| `csp.mjs` | CSP ghim host: project Supabase khác + host lạ bị chặn ở trang và service worker | `VITE_SUPABASE_URL=https://abcdefghijklmnopqrst.supabase.co VITE_SUPABASE_ANON_KEY=x npm run build:store` | `node specs/e2e/csp.mjs dist` |
+
+PoC hồi quy của hồ sơ red team: xem `specs/REDTEAM-PROFILE.md` › Kịch bản PoC.
+
+Lưu ý khi sửa kịch bản: chờ ~200 ms sau khi click trình soạn rồi mới gõ; `RetroConfirm` rời DOM sau hiệu ứng đóng (~300 ms);
+`chrome.downloads` trong hồ sơ tạm ghi vào `downloadsPath` (không đụng thư mục Tải xuống thật); mật khẩu thử phải qua được
+`secureFolderPasswordIssue` (≥ 10 ký tự, không nằm trong danh sách phổ biến — "mật khẩu mới…" bị coi là phổ biến).

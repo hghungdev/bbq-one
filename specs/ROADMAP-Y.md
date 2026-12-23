@@ -109,8 +109,9 @@ ngày; tiptap 3.35.2 đã 16 ngày (3.35.3 mới 5 ngày). Spec sẽ ghi rõ b�
 
 ## 5. Câu hỏi cho Sir
 
-> **Trạng thái (2026-12-23):** câu 2 ✅ chốt gói đề xuất; câu 3 → làm theo **(a)** (Writer khuyên, nằm trong gói đã chốt —
-> xác nhận lại với Sir khi viết spec S3). Còn chờ: câu 1, 4 (chặn SEC16), 5, 6.
+> **Trạng thái (2026-12-23):** câu 2 ✅ chốt gói đề xuất; câu 3 → đã làm: mã hóa **tùy chọn, mặc định tắt**, dòng cảnh báo "file là chữ
+> thường" sẵn có được gắn nút "Đặt mật khẩu để mã hóa…" (không bật hộp nhắc — nhẹ hơn phương án (a), Sir muốn nhắc mạnh hơn thì báo).
+> Còn chờ: câu 1, 4 (SEC16 đầy đủ), 5, 6.
 
 1. **Tình trạng duyệt 2.4.0** — còn chờ / đã duyệt / bị từ chối (hoặc có lỗi cần 2.4.1)?
 2. **Phạm vi 2.5.0** — đồng ý gói đề xuất: đợt A (T5, SEC17, T6, T7 = `vue-router` 4.6.5) + Y1 + SEC15 + S3 + SEC16 (có
@@ -135,6 +136,40 @@ không bị sửa thuật toán).
 
 ## Trạng thái
 
+Quy trình mỗi mục: Writer viết spec + failing test và **chạy thử bằng một bản tham chiếu tạm** (để chắc test thỏa được, tìm test
+cũ ghi cứng) → commit `docs(<ID>)` (RED) → Opus 5.6 implement, một commit mỗi spec → Writer audit trong bản sao LF thứ hai
+(harness, `vue-tsc`, `npm audit`, build, kịch bản Chromium / E2E ở `specs/e2e/`).
+
 | Mục | Commit (docs → code) | Test | Kiểm tra (Writer) |
 |---|---|---|---|
-| Plan | `docs(Y)` đầu nhánh `feat/2.5.0` | — | Thử 5 PR Dependabot trên bản sao LF; đọc mã GoTrue cho SEC15 / SEC16 |
+| Plan | `e885f4e` | — | Thử 5 PR Dependabot trên bản sao LF; đọc mã GoTrue cho SEC15 / SEC16 |
+| T5 `vue-tsc` 3 | `c819314` → `f850998` | ✅ 4/4 (RED 4) | `npm audit` **0** (kể cả công cụ build); diff trùng bản tham chiếu; Chromium: danh sách 150 ghi chú vẽ 60 → 120 → 150, tìm rồi cuộn lại vẫn nạp (`dotA.mjs`). T4.4 + T3.3 đổi có chủ đích |
+| SEC17 ghim SHA | `a3e18ff` → `576dd11` | ✅ 4/4 (RED 3) | Hai SHA đối chiếu GitHub API: `checkout` v7.0.1, `setup-node` v7.2.0 (commit có chữ ký). **CI thật chưa chạy** (chưa push). T3.4 đổi có chủ đích |
+| T6 Tiptap 3.35.2 | `5666f81` → `2301939` | ✅ 5/5 (RED 4) | Chromium: mở ghi chú không tự lưu, gõ / Ctrl+B / danh sách / khối code / hoàn tác / tự lưu, dán HTML độc → 0 thẻ lạ; PoC hồi quy sạch. `prosemirror-view` 1.42.8 → 1.44.4 kéo theo. T1.1 đổi có chủ đích |
+| T7 `vue-router` 4.6.5 | `38495cc` → `c73dc3b` | ✅ 4/4 (RED 2) | Chromium: `#/dashboard`, `?q=`, `?note=`, route lạ. **Không** lên bản 5 (số gói phụ thuộc chính 136 → 227) |
+| Y1 lỗi nhỏ | `46b0ec6` → `8bf8287` | ✅ 9/9 (RED 8) | Chromium `y1.mjs` 10 / 10: hồ sơ chỉ có kho máy không thấy màn chào; gõ "3" rồi "2" không lúc nào hiện lỗi; Clear xóa dấu "Copied" |
+| SEC15 đổi mật khẩu trên client tạm | `6863160` → `5918a65` | ✅ 9/9 (RED 8) | E2E GoTrue giả `sec15-e2e.mjs` 11 / 11 (sau SEC15b): sai mật khẩu / sai mã → phiên chính không đổi, không `PUT /user`, phiên tạm bị thu hồi; đổi đúng → phiên mới, máy chủ còn đúng 1 phiên. Bản 2.4.0 chạy cùng kịch bản: sai mã → bị đẩy ra hộp nhập mã (tái hiện SEC-15). S2.10 đổi có chủ đích |
+| SEC15b ca biên | `6f49905` → `c87e3f3` | ✅ 12 ca (RED 12) | `sec15b-e2e.mjs` 8 / 8: **thấy** dòng "Password updated successfully" (lỗi có từ bản đầu: watcher tắt ngay dòng này); cắt mạng lúc `PUT /user` → vẫn đăng nhập bằng phiên mới, báo "không chắc"; `GET /user` hỏng 2 lần → thử lại được; thông báo theo ngôn ngữ |
+| S3 file sao lưu mã hóa | `6199c83` → `45ea254` | ✅ 15 ca (RED 5) | Đọc toàn bộ `backupCrypto.ts`; harness kiểm chéo bằng API gốc của Node; Chromium `s3.mjs`: file tải về `format: 2` không có chữ thường, **Node gốc giải ra đúng**; khôi phục sai / đúng mật khẩu; tự sao lưu không hỏi; file độc (KDF 4 GiB bị từ chối sau 8 ms, bom nén 60 MB, sửa bản mã, nội dung độc đi qua bộ lọc B1); mật khẩu không nằm trong `chrome.storage`. Mock B1 / B2 vá cho import mới |
+| Y2 sau audit S3 | `065891a` → `5812d25` | ✅ 9/9 (RED 8) | `s3.mjs` 19 / 19: đổi mật khẩu **thay cặp khóa** (SEC-25); cấu hình hỏng → không ghi chữ thường (SEC-26). S3.9 + S3.12 đổi có chủ đích |
+| Y3 khôi phục giữ công tắc | `c9f1d61` → `933208b` | ✅ 5/5 (RED 4) | `y3.mjs`: bản mới giữ `autoOptIn`; **bản 2.4.0 chạy cùng kịch bản thì công tắc tắt** (lỗi có từ 2.3.2) |
+| SEC16a ô tick 2FA | `07085ad` → `a61cb41` | ✅ 4/4 (RED 4) | `sec16a-e2e.mjs` 5 / 5: chưa tick → Verify mờ, Enter không gửi gì; Hủy rồi bật lại → ô trống |
+| R11 + 2.5.0 | `9c0a7b1` → `fb9e2de` + `9b02292` | ✅ 8/8 (RED 8) | Lock đổi đúng 2 dòng; Writer đọc toàn bộ `DEPLOY-2.5.0.md` + đối chiếu mô tả Store với mã; sửa một câu WHAT'S NEW sai sự thật (Opus chỉ ra). R10 / R6.3 / R7.3 đổi có chủ đích |
+
+**Audit cuối:** trên `9b02292` (bản sao LF): **125 / 125 harness**, `vue-tsc` 0, `npm audit` **0** (cả `--omit=dev` lẫn toàn bộ, mức CI `moderate` thoát 0), `npm audit signatures` hợp lệ; `npm run build` → `dist/` 45 file / 3,41 MB, manifest 2.5.0, quyền + host y như 2.4.0; `npm run build:store` (host giả hợp lệ) ghim CSP. Chromium trên `dist/` thật: `dotA` 16 / 16, `y1` 10 / 10, `y3` đạt, `s3` 19 / 19, `sec15-e2e` 11 / 11, `sec15b-e2e` 8 / 8, `sec16a-e2e` 5 / 5, `csp` đạt, PoC hồi quy red team sạch (0 alert, 0 request ra ngoài, 0 vi phạm CSP).
+
+**Rà soát red team:** `specs/SEC-REDTEAM-2026-12-23-2.5.0.md` — SEC-25 (Vừa), SEC-26, SEC-27, SEC-31 đã vá trong bản; SEC-28…30 là
+giới hạn thiết kế đã ghi; PoC CSP + PoC hồi quy sạch trên bản `build:store`.
+
+## Còn mở sau 2.5.0
+
+- **SEC16** mã khôi phục 2FA đầy đủ — chờ Sir xem dashboard Supabase có mục Recovery codes không (câu 4). 2.5.0 mới có SEC16a.
+- **SEC-24** — chờ Sir quan sát hộp "Lưu mật khẩu?" của Chrome ở ô mật khẩu gốc (câu 5).
+- Máy đã khôi phục từ file ở bản 2.3.2 – 2.4.0: công tắc tự sao lưu đã bị tắt, Y3 không tự bật lại (không suy được ý người dùng
+  từ `autoEnabled` cũ) — ghi trong `docs/DEPLOY-2.5.0.md` mục 6.
+- Tự sao lưu hỏng (cấu hình mã hóa `broken`) chỉ thấy khi mở Cài đặt; file sao lưu chữ thường cũ không bị xóa; bản
+  `before-restore` mã hóa bằng mật khẩu **hiện tại của máy** (không phải của file vừa khôi phục).
+- Chưa kiểm trên Supabase thật (Writer không có tài khoản): đổi mật khẩu + 2FA mới chạy với GoTrue giả; CI thật chưa chạy với
+  action ghim SHA — xem mục 3 và 4 của `docs/DEPLOY-2.5.0.md`.
+- Nhóm build-tools (TypeScript 7 / vite 8 / crxjs 3): đợt riêng, phải viết lại lớp transpile của harness.
+- Việc Sir làm trên GitHub: đóng PR #11, #12, #15.
