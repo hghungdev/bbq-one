@@ -6,13 +6,13 @@ Set by `extDescription` in `public/_locales/<language>/messages.json` (the Store
 
 **English:**
 
-Local-first notes, bookmarks, calendar, a site-password generator and AES encryption. Optional cloud sync. Private, works offline.
+Local-first notes, bookmarks, calendar, a password generator and AES encryption. Optional cloud sync. Private, works offline.
 
 **Vietnamese:**
 
-Ghi chú, bookmark, lịch, tạo mật khẩu cho trang web và mã hóa AES ngay trên máy. Đồng bộ tùy chọn. Riêng tư, dùng được khi mất mạng.
+Ghi chú, bookmark, lịch, tạo mật khẩu và mã hóa AES ngay trên máy. Đồng bộ tùy chọn. Riêng tư, dùng được khi mất mạng.
 
-_(130 and 132 characters — both fit the 132 limit.)_
+_(125 and 118 characters — both fit the 132 limit.)_
 
 **Paste-ready plain text** (Chrome “Detailed description” box — same layout as legacy listing, ASCII separators):
 
@@ -25,7 +25,7 @@ _(130 and 132 characters — both fit the 132 limit.)_
 
 **BBQOne** is a privacy-minded productivity extension with **local-first defaults**: notes, bookmark backups, a **calendar**, and **password & encryption tools** — from one clean, compact popup dashboard (side rail for Calendar / Notes / Bookmarks / Passwords & encryption; settings and account in the header).
 
-**Release 2.4.0 (highlights):** Site passwords — one master password plus the site name always gives the same strong password for that site, a different one for every site, and nothing is stored; text encryption with a password (AES-256-GCM, key derived with Argon2id), on the device; keyboard shortcut Alt+Shift+O to open BBQOne from anywhere in Chrome, with a Keyboard shortcuts list in Settings; welcome tips on first use and empty lists that suggest the next step; Vietnamese Store listing. No new permission.
+**Release 2.4.0 (highlights):** Random passwords — one is ready when you open Passwords & encryption, with a choice of length and characters (save it: it cannot be created again); passwords from a master password — the same master password and settings always give the same strong password, with an optional site name for a different one per site; nothing is stored; text encryption with a password (AES-256-GCM, key derived with Argon2id), on the device; keyboard shortcut Alt+Shift+O to open BBQOne from anywhere in Chrome, with a Keyboard shortcuts list in Settings; welcome tips on first use and empty lists that suggest the next step; Vietnamese Store listing. No new permission.
 
 **Release 2.3.2 (highlights):** Address-bar search shows each section of a note as its own suggestion (Enter opens it, Alt+Enter copies just that section), and backup files are no longer downloaded automatically — only when you click "Back up now" (automatic backup is optional, off by default). No new permission.
 
@@ -72,11 +72,12 @@ _(130 and 132 characters — both fit the 132 limit.)_
 
 **PASSWORDS & ENCRYPTION**
 
-- **Site passwords:** one master password + the site name → always the same strong password for that site (20 characters by default), a different one for every site  
+- **Random passwords:** one is ready when you open the section — choose the length (8–64) and the kinds of characters, copy with one click; it cannot be created again, so save it  
+- **From a master password:** the same master password and settings always give the same strong password (20 characters by default); it is the same everywhere unless you add a site name under the advanced options  
 - Nothing is stored, so there is no password list to leak or sync — remember the master password, and enter the same site name and settings next time  
-- A weak master password weakens every site; `m.facebook.com` and `facebook.com` count as different sites  
+- A weak master password weakens every password made from it; `m.facebook.com` and `facebook.com` count as different sites  
 - **Text encryption:** encrypt and decrypt text with a password — AES-256-GCM, key derived with Argon2id  
-- Both tools run on the device and make no network requests; a forgotten password cannot be recovered  
+- All three run on the device and make no network requests; a forgotten master or encryption password cannot be recovered  
 
 **BOOKMARKS**
 

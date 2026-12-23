@@ -1,4 +1,4 @@
-Local-first notes, bookmarks, calendar, a site-password generator and AES encryption. Optional cloud sync. Private, works offline.
+Local-first notes, bookmarks, calendar, a password generator and AES encryption. Optional cloud sync. Private, works offline.
 
 BBQOne is a privacy-minded productivity extension with local-first defaults. Capture notes, back up bookmarks, and plan your day with a built-in calendar — all from one clean, compact dashboard.
 
@@ -13,9 +13,10 @@ Rich text editing with code syntax highlighting, folders, and full-text search. 
 Search from the address bar: type "bbq", press Space, then a keyword. Each section of a note is its own suggestion: Enter opens it; Alt+Enter copies that section. In Settings, choose whether suggestions show Title + snippet or Title only, or turn address-bar search off.
 
 PASSWORDS & ENCRYPTION
-Site passwords: type one master password and a website name, and BBQOne creates a strong password (20 characters by default) to paste into that site's sign-up or sign-in form. The same master password, site and settings always give the same password; every site gets a different one. BBQOne does not store any of this, so there is no password list to leak or sync. That means you need to remember your master password, make it long and hard to guess (a weak one weakens every site), and enter the same site name and settings next time (m.facebook.com and facebook.com count as different sites).
+Random passwords: open the section and a new random password is ready — copy it with one click. Choose the length (8 to 64) and the kinds of characters, leave out look-alikes such as l and 1, or add your own symbols. A random password cannot be created again, so save it: Chrome offers to save it when you sign up on a site.
+From a master password: type one master password and BBQOne creates a strong password (20 characters by default). Type the same master password with the same settings again and you get the same password, so there is no password list to leak or sync. Without a site name it is the same password everywhere, so do not reuse it on several sites — add a site name under the advanced options and every site gets a different one. You need to remember your master password, make it long and hard to guess (a weak one weakens every password made from it), and enter the same site name and settings next time (m.facebook.com and facebook.com count as different sites).
 Text encryption: encrypt and decrypt text with a password, using AES-256-GCM with a key derived from the password by Argon2id.
-Both tools run on your device and use no network. If you forget the password, BBQOne cannot recreate your site passwords or decrypt your text.
+All three run on your device, use no network and store nothing. If you forget a master password or an encryption password, BBQOne cannot recreate your passwords or decrypt your text.
 
 BOOKMARKS
 Snapshot, browse, search, and restore your Chrome bookmark tree. Export as HTML. Delete all browser bookmarks safely: BBQOne saves a backup first and asks you to type DELETE. Backups sync to your account when you sign in.
@@ -43,7 +44,7 @@ No account required. No ads, no analytics, no tracking.
 No content scripts — BBQOne cannot read or modify the pages you visit.
 Without sign-in, your notes, bookmarks, and events stay on your device and BBQOne makes no network requests (fonts are bundled). After sign-in, BBQOne talks only to its Supabase backend for sign-in and sync.
 
-Your master password, the passwords created from it, and the text you encrypt or decrypt are never stored or sent.
+Random passwords, your master password, the passwords created from it, and the text you encrypt or decrypt are never stored or sent.
 
 Encrypted before upload: notes in secure folders. Regular notes, folders, bookmark backups, and calendar events are stored under your account, isolated by Row Level Security.
 
@@ -53,7 +54,8 @@ Google Calendar link: created only if you ask for it. Anyone with the link can r
 WHAT'S NEW IN 2.4.0
 ═══════════════════════════════════════════════════
 
-New: Site passwords from one master password — a strong one per site, nothing stored
+New: Random passwords — one is ready when you open Passwords & encryption; choose the length and characters, copy with one click
+New: Passwords from a master password — type it again to get the same strong password; add a site name for a different one per site; nothing stored
 New: Encrypt and decrypt text with a password (AES-256-GCM, Argon2id)
 New: Alt+Shift+O opens BBQOne from anywhere in Chrome
 New: Welcome tips and clearer empty lists
