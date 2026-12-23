@@ -53,6 +53,12 @@ export interface BackupState {
  */
 type StoredBackupState = Omit<Partial<BackupState>, 'autoEnabled'> & { autoOptIn?: boolean }
 
+/** Dạng RAM → dạng lưu trong kho (B2: công tắc nằm ở `autoOptIn`, không bao giờ ghi `autoEnabled`). */
+function toStoredState(state: BackupState): StoredBackupState {
+  const { autoEnabled, ...rest } = state
+  return { ...rest, autoOptIn: autoEnabled }
+}
+
 export async function readBackupState(): Promise<BackupState> {
   const r = await chrome.storage.local.get(BBQ_BACKUP_STATE_KEY)
   const s = (r[BBQ_BACKUP_STATE_KEY] ?? {}) as StoredBackupState
@@ -66,8 +72,7 @@ export async function readBackupState(): Promise<BackupState> {
 }
 
 export async function writeBackupState(patch: Partial<BackupState>): Promise<void> {
-  const { autoEnabled, ...rest } = { ...(await readBackupState()), ...patch }
-  const next: StoredBackupState = { ...rest, autoOptIn: autoEnabled }
+  const next = toStoredState({ ...(await readBackupState()), ...patch })
   await chrome.storage.local.set({ [BBQ_BACKUP_STATE_KEY]: next })
 }
 
@@ -100,9 +105,13 @@ export async function writeBackupCrypto(config: BackupCryptoConfig | null): Prom
     await chrome.storage.local.remove(BBQ_BACKUP_CRYPTO_KEY)
     return
   }
-  await chrome.storage.local.set({ [BBQ_BACKUP_CRYPTO_KEY]: config })
+  const state = await readBackupState()
   // Dữ liệu không đổi vẫn phải tự sao lưu lại: ghi đè file hôm nay (chữ thường / mật khẩu cũ) bằng bản mã hóa mới.
-  await writeBackupState({ lastBackupDigest: null, lastCheckDay: null })
+  // Y3: MỘT lần ghi — không có cảnh mã hóa đã bật mà giao diện báo thất bại.
+  await chrome.storage.local.set({
+    [BBQ_BACKUP_CRYPTO_KEY]: config,
+    [BBQ_BACKUP_STATE_KEY]: toStoredState({ ...state, lastBackupDigest: null, lastCheckDay: null }),
+  })
 }
 
 const SOURCES = {
@@ -246,10 +255,10 @@ export async function applyRestore(input: BackupData, opts: { now: Date }): Prom
   await chrome.storage.local.set({
     ...restoreWrites(data),
     [BBQ_RESTORE_EPOCH_KEY]: Date.now(),
-    [BBQ_BACKUP_STATE_KEY]: {
+    [BBQ_BACKUP_STATE_KEY]: toStoredState({
       ...state,
       lastCheckDay: null,
       lastRestore: { at: opts.now.toISOString(), counts: backupCounts(data) },
-    },
+    }),
   })
 }

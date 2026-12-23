@@ -119,10 +119,13 @@ export const authService = {
         const { error: mfaErr } = await probe.auth.mfa.challengeAndVerify({ factorId, code })
         if (mfaErr) throw new Error(mfaErr.message || 'Invalid code')
       }
-      const { error: upErr } = await probe.auth.updateUser({
-        password: params.newPassword,
-        current_password: params.currentPassword,
-      })
+      const { error: upErr } = await probe.auth
+        .updateUser({
+          password: params.newPassword,
+          current_password: params.currentPassword,
+        })
+        // Y3: ném lỗi (mạng ở tầng fetch) = mất phản hồi — không có `status` → đi nhánh "không chắc" bên dưới.
+        .catch(() => ({ error: { message: '', status: undefined } }))
       if (upErr) {
         const rejected = typeof upErr.status === 'number' && upErr.status > 0 && upErr.status < 500
         if (rejected) throw new Error(upErr.message || 'Không cập nhật được mật khẩu mới.')
