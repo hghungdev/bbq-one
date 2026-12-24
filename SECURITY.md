@@ -141,7 +141,7 @@ Nếu **có** dữ liệu khi không đăng nhập, kiểm tra lại policy và 
 - **Khóa:** Argon2id 64 MiB · 3 lượt · 1 luồng (`@noble/hashes`, JS thuần, đóng gói sẵn), mật khẩu chuẩn hóa NFC, ra khóa
   32 byte. **Mã hóa:** AES-256-GCM (WebCrypto), AAD `bbqaes:1`. Đổi thuật toán / tham số = tiền tố mới (`bbqaes:2:`), không
   sửa hằng số của phiên bản 1.
-- **Định dạng tương thích — chỉ đọc:** Base64 chuẩn không tiền tố của `salt(16) ‖ iv(12) ‖ ciphertext ‖ tag(16)`, khóa
+- **Định dạng tương thích — chỉ đọc:** Base64 chuẩn (có hoặc không có dấu `=` đệm) không tiền tố của `salt(16) ‖ iv(12) ‖ ciphertext ‖ tag(16)`, khóa
   PBKDF2-SHA256 150.000 vòng, không AAD. BBQOne không bao giờ ghi ra định dạng này.
 - **Không lưu, không log, không mạng:** chữ, mật khẩu và kết quả chỉ nằm trong bộ nhớ của component; rời mục hoặc đóng popup
   là bỏ. Ô nhập đặt `spellcheck="false"` + `autocomplete="off"`.
