@@ -49,9 +49,10 @@ const mJs = script(menu)
 const trigger = (/<button\b[^>]*class="lang-menu__trigger"[\s\S]*?<\/button>/.exec(mTpl) ?? [''])[0]
 const list = (/<div\b[^>]*role="menu"[\s\S]*?<\/div>/.exec(mTpl) ?? [''])[0]
 const optCodes = [...mJs.matchAll(/code:\s*'(vi|en)'/g)].map((m) => m[1]).sort().join(',')
-check('Y5.1 LangMenu: nút aria-haspopup="menu" + :aria-expanded + aria-label có tên ngôn ngữ, hiện cờ + mã đang dùng; menu role="menu" gồm hai mục menuitemradio (vi, en) có :aria-checked, cờ + tên + dấu tích; chọn gọi setLang; Esc / ↑ ↓ / bấm ra ngoài; gỡ listener khi unmount',
+check('Y5.1 LangMenu: nút aria-haspopup="menu" + :aria-expanded + aria-label có tên ngôn ngữ, chỉ hiện mã đang dùng (không cờ — Y5b); menu role="menu" gồm hai mục menuitemradio (vi, en) có :aria-checked, cờ + tên + dấu tích; chọn gọi setLang; Esc / ↑ ↓ / bấm ra ngoài; gỡ listener khi unmount',
   menu !== '' && /aria-haspopup="menu"/.test(trigger) && /:aria-expanded="open"/.test(trigger) && /:aria-label=/.test(trigger) && /settings\.language/.test(trigger) &&
-    /<LangFlagIcon :locale="lang"/.test(trigger) && /lang\.toUpperCase\(\)/.test(trigger) &&
+    // Y5b (Sir, 2026-12-24): nút trên thanh trên chỉ hiện chữ VI / EN — cờ chỉ có trong menu.
+    !/LangFlagIcon/.test(trigger) && /lang\.toUpperCase\(\)/.test(trigger) &&
     list !== '' && /v-if="open"/.test(list) && /role="menuitemradio"/.test(list) && /:aria-checked="lang === opt\.code"/.test(list) && /<LangFlagIcon :locale="opt\.code"/.test(list) &&
     /t\(opt\.labelKey\)/.test(list) && /name="check"/.test(list) && optCodes === 'en,vi' && /settings\.langVI/.test(mJs) && /settings\.langEN/.test(mJs) &&
     /langStore\.setLang\(/.test(mJs) && /e\.key === 'Escape'/.test(mJs) && /ArrowDown/.test(mJs) && /ArrowUp/.test(mJs) && /pointerdown/.test(mJs) &&
@@ -135,6 +136,10 @@ const settingsLine = design.split('\n').find((l) => l.includes('**Settings secti
 check('Y5.6 README 2.5.0 có gạch **Language button** (dẫn spec Y5); DEPLOY-2.5.0 nhắc "nút ngôn ngữ"; DESIGN có LangMenu và dòng Settings sections không còn "Language"',
   /\*\*Language button[^*]*\*\*/.test(sec) && /Y5-header-language-menu/.test(sec) && /nút ngôn ngữ/i.test(deploy) && /LangMenu/.test(design) && settingsLine !== '' && !/\bLanguage\b/.test(settingsLine),
   `README: ${/\*\*Language button/.test(sec)} · DEPLOY: ${/nút ngôn ngữ/i.test(deploy)} · DESIGN LangMenu: ${/LangMenu/.test(design)} · Settings line: ${settingsLine.slice(0, 90)}`)
+
+const listing = read('docs', 'CHROME-STORE-LISTING.md')
+check('Y5.7 CHROME-STORE-LISTING mục Language: không còn "chosen in Settings"; nói theo trình duyệt + nút ngôn ngữ',
+  listing !== '' && !/chosen in Settings/.test(listing) && /language button/i.test(listing) && /browser language/i.test(listing), 'dòng UI của mục Language chưa sửa')
 
 console.log('\n──────────────────────────────────────────────')
 if (failures.length > 0) {

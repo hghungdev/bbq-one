@@ -112,7 +112,6 @@ Không làm kiểu "bấm là đổi ngay": nút ghi "VI" dễ bị hiểu hai n
       :aria-expanded="open"
       @click="toggle"
     >
-      <span class="lang-menu__flag"><LangFlagIcon :locale="lang" /></span>
       <span class="lang-menu__code" aria-hidden="true">{{ lang.toUpperCase() }}</span>
     </button>
     <div v-if="open" class="lang-menu__menu" role="menu" :aria-label="t('settings.language')">
@@ -242,7 +241,7 @@ Import `LangMenu` từ `@/components/layout/LangMenu.vue`. Đúng **một** `<La
 
 Xóa cả khối `<SettingsAccordionSection :title="t('settings.language')" …>` (kèm chú thích `<!-- Language selection -->`), hằng
 `LANG_OPTIONS`, import `LangFlagIcon` và mọi CSS `.settings-lang-*`. Mục đầu tiên của Cài đặt nay là `<OmniboxSettingsSection />`
-(vẫn mở sẵn như hiện tại). Nếu `langStore` không còn dùng trong file thì bỏ luôn (giữ `t`).
+(vẫn gập sẵn như hiện tại — `default-open="false"`). Nếu `langStore` không còn dùng trong file thì bỏ luôn (giữ `t`).
 
 ### D. `src/stores/uiLang.ts` — `<html lang>` theo ngôn ngữ đang dùng
 
@@ -298,3 +297,16 @@ Test GREEN · mọi harness PASS (U9, U22, U24, U26, U27, U34, Y4 vẫn xanh) ·
 trên Chromium (en sáng + vi tối, 800 × 600): nút đứng đúng chỗ, không tràn thanh trên, chip lịch còn chỗ; bấm mở menu, chọn
 Tiếng Việt → cả giao diện đổi ngay, nút thành cờ Việt + VI, `<html lang="vi">`, kho `ui_lang = vi`; Esc / bấm ra ngoài đóng;
 bàn phím ↑ ↓ Enter; mở Cài đặt không còn mục Language; menu không bị màn chào / hộp thoại che sai lớp.
+
+## Y5b — chỉnh sau khi Sir xem ảnh (2026-12-24)
+
+> **Sir:** "Vị trí đã đúng, nhưng trên thanh chính không hiện Flag chỉ hiện text VI hoặc EN, chỉ khi bấm vào mới hiện Flag + text. Select đã làm đúng."
+
+1. `LangMenu.vue`: nút trên thanh trên **chỉ hiện chữ** `VI` / `EN` — bỏ dòng `<span class="lang-menu__flag"><LangFlagIcon :locale="lang" /></span>` trong nút (khối mã ở mục A đã cập nhật). Menu giữ nguyên cờ + tên + dấu tích. `aria-label` của nút giữ nguyên.
+2. `docs/CHROME-STORE-LISTING.md` mục Language: dòng "UI: English + Vietnamese (chosen in Settings, independent of Chrome's language)" đã sai từ Y4 / Y5 → "UI: English + Vietnamese (follows the browser language by default; switch with the language button in the header)".
+3. `README.md` / `docs/DEPLOY-2.5.0.md` / `DESIGN.md`: chỗ nào tả nút là "cờ + VI / EN" sửa thành "chữ VI / EN, bấm mở menu có cờ".
+
+| Ca | Kiểm |
+|---|---|
+| Y5.1 (đổi) | nút **không** chứa `LangFlagIcon`, vẫn hiện `lang.toUpperCase()`; các mục menu vẫn có cờ |
+| Y5.7 | `CHROME-STORE-LISTING.md` không còn "chosen in Settings"; có "language button" |
