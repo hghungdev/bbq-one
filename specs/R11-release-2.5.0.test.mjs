@@ -63,6 +63,8 @@ check('R11.2 README: Version 2.5.0; mục lục + "What changed in 2.5.0" trư�
 
 const NEW_EN = [
   'New: Optional password encryption for backup files — set a backup password in Settings; restoring needs only the file and that password',
+  // Y4 (đổi có chủ đích): thêm dòng ngôn ngữ mặc định ở vị trí thứ hai.
+  'New: BBQOne opens in Vietnamese when your browser language is Vietnamese — you can switch language at any time',
   'Fix: Changing your account password no longer signs you out when the 6-digit code is mistyped or the connection drops, and it now confirms when done',
   'Safer: Turning on two-step verification asks you to confirm that you saved the secret',
   'Fix: The welcome card no longer shows when you already have data; the password length box no longer flashes an error while typing',
@@ -78,12 +80,12 @@ const newest = at < 0 || earlierAt < 0 ? '' : en.slice(at, earlierAt)
 const earlier = earlierAt < 0 ? '' : en.slice(earlierAt, en.indexOf('PRIVACY POLICY', earlierAt))
 const newestLines = newest.split('\n').map((l) => l.trim()).filter((l) => /^(New|Fix|Safer|Security|Changed|Privacy): /.test(l))
 const enBackupLine = en.slice(0, Math.max(at, 0)).split('\n').find((l) => /backup file/i.test(l) && /encrypt/i.test(l) && /password/i.test(l)) ?? ''
-check("R11.3 mô tả Store (en): WHAT'S NEW IN 2.5.0 có ĐÚNG 5 dòng quy định trước \"Earlier (2.1 – 2.4.0):\"; 6 dòng New: của 2.4.0 + dòng cũ còn trong khối Earlier; không còn tiêu đề 2.4.0; dòng đầu = extDescription; phần giới thiệu (trước WHAT'S NEW) có câu file sao lưu mã hóa được bằng mật khẩu; ≤ 16.000 ký tự",
+check("R11.3 mô tả Store (en): WHAT'S NEW IN 2.5.0 có ĐÚNG 6 dòng quy định (5 của R11 + 1 của Y4) trước \"Earlier (2.1 – 2.4.0):\"; 6 dòng New: của 2.4.0 + dòng cũ còn trong khối Earlier; không còn tiêu đề 2.4.0; dòng đầu = extDescription; phần giới thiệu (trước WHAT'S NEW) có câu file sao lưu mã hóa được bằng mật khẩu; ≤ 16.000 ký tự",
   at > 0 && JSON.stringify(newestLines) === JSON.stringify(NEW_EN) && OLD_240.every((l) => earlier.includes(l)) && OLD_240.every((l) => !newest.includes(l)) &&
     /Alt\+Enter copies just that section/.test(earlier) && /two-step verification/i.test(earlier) && /Backup files for use without an account/.test(earlier) &&
     !en.includes("WHAT'S NEW IN 2.4.0") && !en.includes('Earlier (2.1 – 2.3.2):') && en.split('\n')[0].trim() === enLocale &&
     enBackupLine !== '' && en.length <= 16000,
-  `5 dòng mới: ${JSON.stringify(newestLines) === JSON.stringify(NEW_EN)} (${newestLines.length} dòng) · dài ${en.length}`)
+  `6 dòng mới: ${JSON.stringify(newestLines) === JSON.stringify(NEW_EN)} (${newestLines.length} dòng) · dài ${en.length}`)
 
 const vi = read('docs', 'chrome-store-detailed-description.vi.txt')
 const viAt = vi.indexOf(`CÓ GÌ MỚI TRONG ${V}`)
@@ -92,9 +94,9 @@ const viNewest = viAt < 0 || viEarlierAt < 0 ? '' : vi.slice(viAt, viEarlierAt)
 const viEarlier = viEarlierAt < 0 ? '' : vi.slice(viEarlierAt, vi.indexOf('CHÍNH SÁCH RIÊNG TƯ', viEarlierAt))
 const viLines = viNewest.split('\n').map((l) => l.trim()).filter((l) => /^(Mới|Sửa|An toàn hơn|Bảo mật|Thay đổi|Riêng tư): /.test(l))
 const viBackupLine = vi.slice(0, Math.max(viAt, 0)).split('\n').find((l) => /file sao lưu/i.test(l) && /mã hóa/i.test(l) && /mật khẩu/i.test(l)) ?? ''
-check('R11.4 mô tả Store (vi): CÓ GÌ MỚI TRONG 2.5.0 có 5 dòng (Mới / Sửa / An toàn hơn / Sửa / Bảo mật) trước "Trước đó (2.1 – 2.4.0):"; 6 dòng Mới: của 2.4.0 còn trong khối cũ; phần giới thiệu có câu file sao lưu mã hóa được bằng mật khẩu; ≤ 16.000 ký tự',
-  viAt > 0 && viLines.length === 5 && viLines.map((l) => l.split(':')[0]).join('|') === 'Mới|Sửa|An toàn hơn|Sửa|Bảo mật' && /mã hóa/i.test(viLines[0]) && /sao lưu/i.test(viLines[0]) &&
-    /mật khẩu tài khoản/i.test(viLines[1]) && /(2 bước|hai bước)/i.test(viLines[2]) && (viEarlier.match(/^Mới: /gm) ?? []).length >= 6 && /Mật khẩu ngẫu nhiên/.test(viEarlier) &&
+check('R11.4 mô tả Store (vi): CÓ GÌ MỚI TRONG 2.5.0 có 6 dòng (Mới / Mới / Sửa / An toàn hơn / Sửa / Bảo mật — dòng 2 của Y4) trước "Trước đó (2.1 – 2.4.0):"; 6 dòng Mới: của 2.4.0 còn trong khối cũ; phần giới thiệu có câu file sao lưu mã hóa được bằng mật khẩu; ≤ 16.000 ký tự',
+  viAt > 0 && viLines.length === 6 && viLines.map((l) => l.split(':')[0]).join('|') === 'Mới|Mới|Sửa|An toàn hơn|Sửa|Bảo mật' && /mã hóa/i.test(viLines[0]) && /sao lưu/i.test(viLines[0]) &&
+    /tiếng Việt/.test(viLines[1]) && /trình duyệt/.test(viLines[1]) && /mật khẩu tài khoản/i.test(viLines[2]) && /(2 bước|hai bước)/i.test(viLines[3]) && (viEarlier.match(/^Mới: /gm) ?? []).length >= 6 && /Mật khẩu ngẫu nhiên/.test(viEarlier) &&
     /Alt\+Shift\+O/.test(viEarlier) && !vi.includes('CÓ GÌ MỚI TRONG 2.4.0') && viBackupLine !== '' && vi.length <= 16000,
   `dòng mới: ${viLines.map((l) => l.split(':')[0]).join('|') || '(không)'} · dài ${vi.length}`)
 
