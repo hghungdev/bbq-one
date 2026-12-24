@@ -15,6 +15,7 @@ Mọi lệnh dưới chạy với `NODE_PATH=<đường dẫn>/pw/node_modules`.
 |---|---|---|---|
 | `dotA.mjs` | T5 danh sách ghi chú vẽ dần (150 ghi chú), T6 trình soạn Tiptap (gõ, Ctrl+B, danh sách, khối code, tự lưu, dán HTML độc), T7 đường dẫn sâu `?q=` / `?note=` | `npm run build` | `node specs/e2e/dotA.mjs dist` |
 | `y1.mjs` | Y1: màn chào khi chỉ có kho máy, lỗi độ dài chờ 300 ms, dấu "đã chép" | `npm run build` | `node specs/e2e/y1.mjs dist` (`--legacy` để xem hành vi bản cũ) |
+| `y4.mjs` | Y4: ngôn ngữ mặc định theo trình duyệt (`--lang=vi` / `--lang=en-US`), người đang dùng, lựa chọn đã lưu, gợi ý thanh địa chỉ trong service worker | `npm run build` | `node specs/e2e/y4.mjs dist` |
 | `y3.mjs` | Y3: khôi phục từ file xong công tắc tự sao lưu còn bật | `npm run build` | `node specs/e2e/y3.mjs dist` |
 | `s3.mjs` | S3 + Y2: bật / đổi / tắt mã hóa file sao lưu, khôi phục, tự sao lưu, file độc (tham số KDF khổng lồ, bom nén, sửa bản mã, nội dung độc bên trong), cấu hình hỏng; **giải mã độc lập bằng API gốc của Node** | `npm run build` | `node specs/e2e/s3.mjs .` (tham số là gốc repo) |
 | `sec15-lib.mjs` | GoTrue giả (Playwright `context.route` trên host của `.env.example`): mật khẩu, 2FA, phiên, thu hồi phiên khi đổi mật khẩu, cắt mạng | — | được các file dưới import |
