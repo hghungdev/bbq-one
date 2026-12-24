@@ -142,7 +142,7 @@ The shell is a **flex column**: full-width header → body row (56 px icon rail 
 | Control | Component | Notes |
 |---------|-----------|-------|
 | Theme | `ThemeModeToggle` | Single icon; toggles light/dark |
-| Language | `LangMenu` | Between Theme and Settings; flag + code of the language in use (`VI` / `EN`); opens a two-item menu |
+| Language | `LangMenu` | Between Theme and Settings; text code of the language in use (`VI` / `EN`), no flag; opens a two-item menu with flags |
 | Cloud sync | `CloudSyncStatusBadge` | When signed in; click = manual sync |
 | Local pending | `SyncStatusBadge` | When anonymous; prompts sign-in |
 | Settings | `IconButton` | Opens `SettingsModal` |
