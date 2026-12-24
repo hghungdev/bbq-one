@@ -4,6 +4,7 @@ import { en } from '@/i18n/en'
 import { vi } from '@/i18n/vi'
 import type { I18nKey } from '@/i18n/en'
 import { UI_LANG_KEY } from '@/constants/storage'
+import { detectDefaultLang, resolveUiLang } from '@/utils/defaultLang'
 
 export type LangCode = 'en' | 'vi'
 
@@ -13,13 +14,12 @@ const LOCALES: Record<LangCode, Record<string, string>> = {
 }
 
 export const useLangStore = defineStore('uiLang', () => {
-  const lang = ref<LangCode>('en')
+  const lang = ref<LangCode>(detectDefaultLang())
 
   async function loadLang(): Promise<void> {
     try {
       const r = await chrome.storage.local.get(UI_LANG_KEY)
-      const v = r[UI_LANG_KEY]
-      if (v === 'vi' || v === 'en') lang.value = v
+      lang.value = resolveUiLang(r[UI_LANG_KEY])
     } catch {
       // Fallback to default if chrome.storage unavailable (e.g. unit tests)
     }

@@ -13,6 +13,7 @@ Ký hiệu trong file này: **MỚI** = lần này phải thêm / dán lại · 
 | Mục | Nội dung |
 |---|---|
 | File sao lưu mã hóa (tùy chọn, **mặc định tắt**) | Cài đặt › Sao lưu › "Đặt mật khẩu để mã hóa…". ECDH P-256 + HKDF-SHA256 + AES-256-GCM, khóa bí mật bọc bằng Argon2id (64 MiB · 3 lượt). Tự sao lưu không hỏi mật khẩu; khôi phục chỉ cần file + mật khẩu; file chữ thường cũ vẫn khôi phục được. Quên mật khẩu = không mở được file. Đổi mật khẩu thay cả cặp khóa: file cũ vẫn mở bằng mật khẩu cũ |
+| Ngôn ngữ mặc định | Chưa chọn ngôn ngữ trong Cài đặt → theo trình duyệt: Chrome dùng tiếng Việt hoặc có tiếng Việt trong danh sách ngôn ngữ ưu tiên thì mở bằng tiếng Việt, còn lại tiếng Anh. Áp cho cả người đang dùng lẫn người cài mới; đã chọn thì giữ nguyên. Không dò IP, không gọi mạng |
 | Đổi mật khẩu tài khoản | Gõ sai mật khẩu hiện tại hoặc sai mã 6 số vẫn giữ phiên đăng nhập; đổi xong có dòng xác nhận, các máy khác bị đăng xuất |
 | Xác thực 2 bước | Khi bật phải tick xác nhận đã lưu chuỗi bí mật thì nút Xác nhận mới bấm được |
 | Sửa nhỏ | Màn chào không hiện nhầm khi máy đã có dữ liệu; gõ độ dài mật khẩu không thoáng hiện lỗi; dấu "đã chép" biến mất khi nội dung đổi |
@@ -79,6 +80,8 @@ Nạp `dist/` vào Chrome (`chrome://extensions` → Developer mode → Load unp
    định trong vòng 1 giờ).
 5. **Bật 2FA:** chưa tick ô "Tôi đã lưu chuỗi bí mật…" thì nút Xác nhận mờ; tick rồi mới bấm được. Bấm Hủy rồi bật lại → ô tick
    trống lại.
+6. **Ngôn ngữ mặc định:** Chrome đang để tiếng Việt (hoặc có tiếng Việt trong `chrome://settings/languages`) + hồ sơ chưa từng
+   chọn ngôn ngữ → BBQOne hiện tiếng Việt. Đổi sang English trong Cài đặt → đóng, mở lại vẫn English.
 
 ---
 
@@ -105,7 +108,7 @@ git push origin main
 Sau khi push:
 
 1. Mở link chính sách, tìm chữ `encrypt backup files` — thấy là được (GitHub Pages có thể cần vài phút).
-2. Tab **Actions** phải xanh (`npm audit`, build, 125 test). Đây là lần đầu CI trên `main` chạy với action ghim theo commit SHA và
+2. Tab **Actions** phải xanh (`npm audit`, build, toàn bộ test). Đây là lần đầu CI trên `main` chạy với action ghim theo commit SHA và
    chặn lỗ hổng công cụ build từ mức vừa.
 3. Đóng tay ba PR Dependabot **#11** (nhóm công cụ build), **#12** (`@types/node` 26) và **#15** (`vue-router` 5) — các bản lớn đã
    quyết không nâng. PR **#10** (Tiptap) và **#13** (`vue-tsc`) sẽ được Dependabot tự đóng; nếu sau một ngày vẫn mở thì đóng tay.
