@@ -59,16 +59,15 @@ const VI = /[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏõọùú
   // chọn English trong Cài đặt → giữ sau khi mở lại
   await b.page.keyboard.press('Escape')
   await wait(300)
-  await b.page.locator('.shell__header-right button').filter({ has: b.page.locator('svg') }).nth(1).click().catch(() => {})
-  await wait(400)
-  const opts = b.page.locator('.settings-lang-option')
-  if (await opts.count()) await opts.first().click()
+  // Y5: chọn bằng nút ngôn ngữ trên thanh trên (trước Y5: mục Language trong Cài đặt)
+  await b.page.locator('.lang-menu__trigger').click()
+  await b.page.locator('.lang-menu__item[lang="en"]').click()
   await wait(400)
   await b.page.reload()
   await b.page.waitForSelector('.shell__rail-item')
   await wait(1500)
   const j = await b.info()
-  ok('Chrome tiếng Việt, người dùng chọn English trong Cài đặt → kho ghi ui_lang = en, mở lại vẫn English', j.stored === 'en' && /sign in/i.test(j.signIn), JSON.stringify({ stored: j.stored, signIn: j.signIn }))
+  ok('Chrome tiếng Việt, người dùng chọn English bằng nút ngôn ngữ → kho ghi ui_lang = en, mở lại vẫn English', j.stored === 'en' && /sign in/i.test(j.signIn), JSON.stringify({ stored: j.stored, signIn: j.signIn }))
   await b.close()
 }
 // 2. Chrome tiếng Anh
