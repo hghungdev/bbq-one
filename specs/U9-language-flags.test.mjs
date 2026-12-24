@@ -28,24 +28,24 @@ check(
   svgRule.replace(/\s+/g, ' '),
 )
 
-const settings = read('src', 'components', 'layout', 'SettingsModal.vue')
-const start = settings.indexOf("t('settings.language')")
-const block = settings.slice(start, settings.indexOf('</SettingsAccordionSection>', start))
+// Y5 (đổi có chủ đích, 2.5.0): bộ chọn ngôn ngữ rời Cài đặt ra thanh trên — các ca dưới đọc LangMenu.vue. Sir muốn cờ + chữ
+// nên tên ngôn ngữ nay hiện bằng chữ trong menu (U9.4 cũ: chỉ ở aria-label + tooltip).
+const menu = read('src', 'components', 'layout', 'LangMenu.vue')
+const block = menu.slice(menu.indexOf('<template>'), menu.lastIndexOf('</template>'))
 check(
   'U9.2 không bọc cờ trong RetroButton pill; không disable ngôn ngữ đang chọn',
-  block.length > 0 && !block.includes('<RetroButton') && !/:disabled="langStore\.lang/.test(block),
+  block.length > 0 && !block.includes('<RetroButton') && !/:disabled=/.test(block),
   'còn RetroButton / disabled',
 )
 check(
-  'U9.3 radiogroup + radio aria-checked (đọc được trạng thái đang chọn)',
-  block.includes('role="radiogroup"') && (block.match(/role="radio"/g) ?? []).length >= 1 && block.includes(':aria-checked'),
-  'thiếu ngữ nghĩa radio',
+  'U9.3 menu + menuitemradio aria-checked (đọc được trạng thái đang chọn)',
+  block.includes('role="menu"') && (block.match(/role="menuitemradio"/g) ?? []).length >= 1 && block.includes(':aria-checked'),
+  'thiếu ngữ nghĩa menu / menuitemradio',
 )
-// Đổi theo yêu cầu (Sir): bỏ chữ dưới cờ — tên ngôn ngữ chỉ còn ở aria-label + tooltip.
 check(
-  'U9.4 không có chữ dưới cờ; tên ngôn ngữ ở aria-label + title',
-  !block.includes('settings-lang-name') && block.includes(':aria-label="t(opt.labelKey)"') && block.includes(':title="t(opt.labelKey)"'),
-  'còn chữ dưới cờ / thiếu tên cho trình đọc màn hình',
+  'U9.4 mỗi mục có cờ + tên ngôn ngữ bằng chữ (t(opt.labelKey)); nút mở menu có aria-label',
+  block.includes('t(opt.labelKey)') && block.includes('<LangFlagIcon :locale="opt.code"') && /class="lang-menu__trigger"[\s\S]*?:aria-label=/.test(block),
+  'thiếu tên ngôn ngữ / aria-label',
 )
 
 console.log('\n──────────────────────────────────────────────')
