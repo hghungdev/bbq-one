@@ -111,7 +111,8 @@ ngày; tiptap 3.35.2 đã 16 ngày (3.35.3 mới 5 ngày). Spec sẽ ghi rõ b�
 
 > **Trạng thái (2026-12-23):** câu 2 ✅ chốt gói đề xuất; câu 3 → đã làm: mã hóa **tùy chọn, mặc định tắt**, dòng cảnh báo "file là chữ
 > thường" sẵn có được gắn nút "Đặt mật khẩu để mã hóa…" (không bật hộp nhắc — nhẹ hơn phương án (a), Sir muốn nhắc mạnh hơn thì báo).
-> Còn chờ: câu 1, 4 (SEC16 đầy đủ), 5, 6.
+> Câu 1 ✅ 2.4.0 đã xuất bản công khai (ảnh Dashboard Sir gửi 2026-12-24). Câu 6 ✅ Sir chốt 2026-12-24 theo đề xuất của Writer: chỉ
+> bật "Require current password" **sau khi** mọi máy đã lên 2.5.0. Còn chờ Sir quan sát: câu 4 (SEC16 đầy đủ), câu 5 (SEC-24).
 
 1. **Tình trạng duyệt 2.4.0** — còn chờ / đã duyệt / bị từ chối (hoặc có lỗi cần 2.4.1)?
 2. **Phạm vi 2.5.0** — đồng ý gói đề xuất: đợt A (T5, SEC17, T6, T7 = `vue-router` 4.6.5) + Y1 + SEC15 + S3 + SEC16 (có
@@ -144,7 +145,7 @@ cũ ghi cứng) → commit `docs(<ID>)` (RED) → Opus 5.6 implement, một comm
 |---|---|---|---|
 | Plan | `e885f4e` | — | Thử 5 PR Dependabot trên bản sao LF; đọc mã GoTrue cho SEC15 / SEC16 |
 | T5 `vue-tsc` 3 | `c819314` → `f850998` | ✅ 4/4 (RED 4) | `npm audit` **0** (kể cả công cụ build); diff trùng bản tham chiếu; Chromium: danh sách 150 ghi chú vẽ 60 → 120 → 150, tìm rồi cuộn lại vẫn nạp (`dotA.mjs`). T4.4 + T3.3 đổi có chủ đích |
-| SEC17 ghim SHA | `a3e18ff` → `576dd11` | ✅ 4/4 (RED 3) | Hai SHA đối chiếu GitHub API: `checkout` v7.0.1, `setup-node` v7.2.0 (commit có chữ ký). **CI thật chưa chạy** (chưa push). T3.4 đổi có chủ đích |
+| SEC17 ghim SHA | `a3e18ff` → `576dd11` | ✅ 4/4 (RED 3) | Hai SHA đối chiếu GitHub API: `checkout` v7.0.1, `setup-node` v7.2.0 (commit có chữ ký). CI thật đã chạy xanh với hai action ghim SHA sau khi push (`5f1f97e`, 2026-12-24). T3.4 đổi có chủ đích |
 | T6 Tiptap 3.35.2 | `5666f81` → `2301939` | ✅ 5/5 (RED 4) | Chromium: mở ghi chú không tự lưu, gõ / Ctrl+B / danh sách / khối code / hoàn tác / tự lưu, dán HTML độc → 0 thẻ lạ; PoC hồi quy sạch. `prosemirror-view` 1.42.8 → 1.44.4 kéo theo. T1.1 đổi có chủ đích |
 | T7 `vue-router` 4.6.5 | `38495cc` → `c73dc3b` | ✅ 4/4 (RED 2) | Chromium: `#/dashboard`, `?q=`, `?note=`, route lạ. **Không** lên bản 5 (số gói phụ thuộc chính 136 → 227) |
 | Y1 lỗi nhỏ | `46b0ec6` → `8bf8287` | ✅ 9/9 (RED 8) | Chromium `y1.mjs` 10 / 10: hồ sơ chỉ có kho máy không thấy màn chào; gõ "3" rồi "2" không lúc nào hiện lỗi; Clear xóa dấu "Copied" |
@@ -168,15 +169,52 @@ giới hạn thiết kế đã ghi; PoC CSP + PoC hồi quy sạch trên bản `
 
 ## Còn mở sau 2.5.0
 
+> **Cập nhật 2026-12-24:** 2.5.0 đã push — `main` = `origin/main` = `5f1f97e`, CI xanh (job `check` với action ghim SHA, CodeQL, Pages);
+> `dist/` 2.5.0 đã `npm run build:store` bằng `.env` của Sir (CSP ghim đúng một host); trang chính sách riêng tư công khai đã có đoạn
+> mã hóa file sao lưu. **Chưa nén, chưa upload** — chờ Sir kiểm tay theo `docs/DEPLOY-2.5.0.md` mục 3.
+
 - **SEC16** mã khôi phục 2FA đầy đủ — chờ Sir xem dashboard Supabase có mục Recovery codes không (câu 4). 2.5.0 mới có SEC16a.
 - **SEC-24** — chờ Sir quan sát hộp "Lưu mật khẩu?" của Chrome ở ô mật khẩu gốc (câu 5).
 - Máy đã khôi phục từ file ở bản 2.3.2 – 2.4.0: công tắc tự sao lưu đã bị tắt, Y3 không tự bật lại (không suy được ý người dùng
   từ `autoEnabled` cũ) — ghi trong `docs/DEPLOY-2.5.0.md` mục 6.
 - Tự sao lưu hỏng (cấu hình mã hóa `broken`) chỉ thấy khi mở Cài đặt; file sao lưu chữ thường cũ không bị xóa; bản
   `before-restore` mã hóa bằng mật khẩu **hiện tại của máy** (không phải của file vừa khôi phục).
-- Chưa kiểm trên Supabase thật (Writer không có tài khoản): đổi mật khẩu + 2FA mới chạy với GoTrue giả; CI thật chưa chạy với
-  action ghim SHA — xem mục 3 và 4 của `docs/DEPLOY-2.5.0.md`.
+- Chưa kiểm trên Supabase thật (Writer không có tài khoản): đổi mật khẩu + 2FA mới chạy với GoTrue giả — Sir kiểm tay theo mục 3
+  của `docs/DEPLOY-2.5.0.md`.
+- **A6** có trong README "What changed in 2.5.0", **không thêm dòng vào WHAT'S NEW** của mô tả Store — Sir chốt 2026-12-24 theo đề
+  xuất của Writer: spec A6 đã để mô tả Store nguyên (R11.3 / R11.4 chốt đúng 6 dòng), và mô tả không quảng cáo việc đọc được chuỗi của
+  công cụ tham khảo.
 - Nhóm build-tools (TypeScript 7 / vite 8 / crxjs 3): đợt riêng, phải viết lại lớp transpile của harness.
-- Việc Sir làm trên GitHub: đóng PR #11, #12, #15.
-- Ngôn ngữ (Opus nêu khi làm Y4, chưa sửa): `index.html` ghi cứng `<html lang="en">` kể cả khi giao diện tiếng Việt; menu chuột phải "Open Dashboard" luôn tiếng Anh; vài hộp thoại hiện thẳng thông báo lỗi tiếng Anh của máy chủ.
-- **Y5 (đề xuất, chờ Sir chốt):** đưa nút ngôn ngữ ra thanh trên — Dark/Light › VI/EN › Setting.
+- PR Dependabot: #10 – #15 đã tự đóng sau khi push (Sir không phải đóng tay #11, #12, #15). Bốn PR bản nhỏ mới #16 – #19 **chưa
+  gộp** — kết quả thử ở bảng dưới. **Sir chốt 2026-12-24 (theo đề xuất của Writer):** #17 – #19 gộp **sau khi nộp 2.5.0**; #16 làm
+  thành spec riêng ở bản sau.
+- Ngôn ngữ (Opus nêu khi làm Y4, chưa sửa): menu chuột phải "Open Dashboard" luôn tiếng Anh; vài hộp thoại hiện thẳng thông báo lỗi
+  tiếng Anh của máy chủ. (`<html lang>` đã theo ngôn ngữ đang dùng từ Y5.)
+- Checkout Windows của Sir (`D:\VMs\bbq-one`): working tree vẫn còn **425 file CRLF** dù đã có `.gitattributes` `eol=lf` (Y1) — git chỉ
+  viết lại LF cho file mà commit sau Y1 chạm tới. Kiểm 2026-12-24 trên `5f1f97e`: harness ở đó **121 / 128**, 7 file đỏ giả (P3, P4, P5,
+  S2C1.3, S2C1.4, S2C1.5, X3) trong khi bản sao LF cùng commit đạt 128 / 128; `dist/` build ở đó mang CRLF trong 4 file văn bản
+  (`index.html`, `offscreen.html`, hai `_locales/*/messages.json`) — chỉ là khoảng trắng, JSON / HTML vẫn hợp lệ, không file JS / CSS nào dính.
+  Hết hẳn khi checkout lại toàn bộ trên cây sạch — **Sir chốt 2026-12-24 (theo đề xuất của Writer): làm sau khi nộp 2.5.0** (làm
+  thì phải build lại `dist/`; gói 2.4.0 đang trên Store cũng mang CRLF y như vậy trong `messages.json`).
+
+### PR Dependabot #16 – #19 — thử trên bản sao LF (2026-12-24)
+
+Chạy đúng các bước của `.github/workflows/ci.yml` trên từng nhánh PR (cả bốn tách từ `5f1f97e`), thêm `npm audit signatures`. Đối chứng
+`main` cùng lượt: **128 / 128 harness**, `dist/` 45 file / 3.416.792 byte. Cột "CI" là job `check` thật trên GitHub của chính PR đó.
+
+| PR | Nâng (tuổi bản phát hành) | `npm ci` | audit (gói / tất cả / chữ ký) | build (`vue-tsc` + vite) | harness | `dist/` so với `main` | CI | Kết luận |
+|---|---|---|---|---|---|---|---|---|
+| #16 | TypeScript 5.6.3 → **5.9.3** (449 ngày), `vue-tsc` 3.4.2 → 3.4.3 (7 ngày) | ✅ | 0 / 0 / hợp lệ | ❌ **21 lỗi kiểu** | 125 / 128 — R11.1, T4.4, T5.1 ghi cứng bản | — (không build được) | ❌ | **Chưa gộp** — cần spec riêng (xem dưới) |
+| #17 | pinia 4.1.0 → 4.1.1 (7 ngày) | ✅ | 0 / 0 / hợp lệ | ✅ | 128 / 128 | +28 byte; 4 file JS đổi tên theo hash + `index.html`, 40 file còn lại giống từng byte; manifest y nguyên | ✅ | Gộp được **sau khi nộp 2.5.0** |
+| #18 | vue 3.5.44 → 3.5.47 (21 ngày) | ✅ | 0 / 0 / hợp lệ | ✅ | 128 / 128 | +1.969 byte; cùng 5 file như #17; manifest y nguyên | ✅ | Gộp được **sau khi nộp 2.5.0** |
+| #19 | `@types/chrome` 0.3.6 → 0.3.10 (19 ngày) | ✅ | 0 / 0 / hợp lệ | ✅ | 128 / 128 | **giống từng byte** (45 / 45 file) | ✅ | Gộp được — chỉ là kiểu, không vào gói |
+
+- **#16:** 21 lỗi đều là `Uint8Array<ArrayBufferLike>` không gán được cho `BufferSource` (TS2322 / TS2345 / TS2769) ở các lời gọi WebCrypto:
+  `accountCrypto.ts` 5, `backupCrypto.ts` 8, `secureCrypto.ts` 3, `textCrypto.ts` 4, `sitePassword.ts` 1. Nguyên nhân là **TypeScript 5.9** — trả
+  TypeScript về 5.6.3 mà giữ `vue-tsc` 3.4.3 thì `vue-tsc -b` sạch. Chỉ là lỗi kiểu, mã chạy không đổi; nhưng sửa phải chạm `textCrypto.ts` +
+  `sitePassword.ts` (hai file thuật toán đóng băng) nên cần spec riêng: chỉ sửa chú thích kiểu, vector v1 + định dạng `bbqaes:1:` không đổi, và
+  đổi có chủ đích R11.1 / T4.4 / T5.1. Không có lý do bảo mật để nâng (`npm audit` đang 0) → để mở PR, làm ở bản sau.
+- **#17 / #18** vào `dist/` → **chưa chạy kịch bản Chromium** (`specs/e2e/`) cho hai PR này; phải chạy lại trước bản phát hành kế tiếp. pinia
+  4.1.1 và `vue-tsc` 3.4.3 vừa đủ 7 ngày tuổi (ngưỡng SEC-21).
+- Bốn PR chưa thử gộp chung một lúc: sau mỗi lần gộp, Dependabot tự rebase các PR còn lại và CI chạy lại trên tổ hợp mới.
+- Vì sao chờ nộp 2.5.0 rồi mới gộp: `dist/` 2.5.0 đã build từ `5f1f97e`; gộp trước thì `main` không còn đúng là mã của gói đã upload.

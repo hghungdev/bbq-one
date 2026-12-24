@@ -1,6 +1,6 @@
 # Hướng dẫn phát hành BBQOne 2.5.0 lên Chrome Web Store
 
-> Bản liền trước: **2.4.0** (nộp ngày 2026-12-23). Bản phát hành lần này: **2.5.0** — chỉ nộp sau khi 2.4.0 đã được duyệt.
+> Bản liền trước: **2.4.0** (nộp ngày 2026-12-23, đã xuất bản công khai ngày 2026-12-24). Bản phát hành lần này: **2.5.0**.
 > Không có migration Supabase, không deploy lại Edge Function, **không thêm quyền** — Chrome không tạm tắt extension của người
 > đang dùng khi cập nhật.
 
@@ -17,6 +17,7 @@ Ký hiệu trong file này: **MỚI** = lần này phải thêm / dán lại · 
 | Nút ngôn ngữ | Chữ VI / EN trên thanh trên, giữa nút sáng / tối và Cài đặt; bấm mở menu có cờ để chọn Tiếng Việt / English. Mục Language trong Cài đặt đã bỏ; `<html lang>` theo ngôn ngữ đang dùng |
 | Đổi mật khẩu tài khoản | Gõ sai mật khẩu hiện tại hoặc sai mã 6 số vẫn giữ phiên đăng nhập; đổi xong có dòng xác nhận, các máy khác bị đăng xuất |
 | Xác thực 2 bước | Khi bật phải tick xác nhận đã lưu chuỗi bí mật thì nút Xác nhận mới bấm được |
+| Giải mã (Mật khẩu & mã hóa) | Chuỗi của công cụ tham khảo (trang AES của W3Schools) xuất Base64 bỏ dấu `=` đệm nay giải được — bản 2.4.0 từ chối phần lớn các chuỗi này trước khi thử mật khẩu. Định dạng `bbqaes:1:` không đổi |
 | Sửa nhỏ | Màn chào không hiện nhầm khi máy đã có dữ liệu; gõ độ dài mật khẩu không thoáng hiện lỗi; dấu "đã chép" biến mất khi nội dung đổi |
 | Bảo trì | `vue-tsc` 3 → `npm audit` về 0 kể cả công cụ build, CI chặn từ mức vừa; Tiptap 3.35.2; `vue-router` 4.6.5; action CI ghim theo commit SHA; Dependabot bỏ qua các bản lớn đã quyết không nâng |
 
@@ -26,10 +27,11 @@ Mục Sao lưu chỉ hiện khi **chưa đăng nhập** (như bản 2.4.0). Mani
 
 ## 2. Build gói phát hành
 
-Làm trên máy có file `.env` thật (2 biến `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
+Làm trên máy có file `.env` thật (2 biến `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`). Mã 2.5.0 nằm trên `main` (nhánh
+`feat/2.5.0` đã gộp vào `main` và push ngày 2026-12-24 — xem mục 4).
 
 ```powershell
-git checkout feat/2.5.0
+git checkout main
 ```
 
 ```powershell
@@ -84,6 +86,9 @@ Nạp `dist/` vào Chrome (`chrome://extensions` → Developer mode → Load unp
 6. **Ngôn ngữ mặc định:** Chrome đang để tiếng Việt (hoặc có tiếng Việt trong `chrome://settings/languages`) + hồ sơ chưa từng
    chọn ngôn ngữ → BBQOne hiện tiếng Việt. Đổi sang English bằng nút ngôn ngữ trên thanh trên
    (chữ VI / EN, bấm mở menu có cờ) → đóng, mở lại vẫn English.
+7. **Giải mã chuỗi của công cụ tham khảo** (lỗi Sir báo trên 2.4.0): mã hóa một đoạn chữ ở
+   <https://www.w3schools.com/tools/tool_aes_encrypt.php>, dán chuỗi kết quả vào Mật khẩu & mã hóa › **Giải mã** cùng đúng mật
+   khẩu đó → ra chữ gốc, kể cả khi chuỗi không kết thúc bằng dấu `=`. Bản 2.4.0 báo "This is not text encrypted by this tool".
 
 ---
 
@@ -93,27 +98,19 @@ Trang chính sách riêng tư mà Store trỏ tới (<https://hghungdev.github.i
 `docs/privacy-policy.html` trên GitHub. Bản 2.5.0 thêm câu về mã hóa file sao lưu vào đoạn **"Backup files."** → cần có trên
 nhánh `main` **trước** khi bấm Submit, để người duyệt đọc đúng bản mới.
 
-Chỉ gộp khi 2.4.0 đã được duyệt: nếu 2.4.0 cần bản vá 2.4.1 thì phải tách từ `main` hiện tại. Bước này chỉ chạy khi Sir bảo push:
+**Đã xong ngày 2026-12-24** (2.4.0 đã xuất bản, Sir bảo push): `feat/2.5.0` đã gộp `--ff-only` vào `main` và `main` đã push lên
+`origin`. Đã kiểm sau khi push:
 
-```powershell
-git checkout main
-```
-
-```powershell
-git merge --ff-only feat/2.5.0
-```
-
-```powershell
-git push origin main
-```
-
-Sau khi push:
-
-1. Mở link chính sách, tìm chữ `encrypt backup files` — thấy là được (GitHub Pages có thể cần vài phút).
-2. Tab **Actions** phải xanh (`npm audit`, build, toàn bộ test). Đây là lần đầu CI trên `main` chạy với action ghim theo commit SHA và
+1. Link chính sách đã có chữ `encrypt backup files`.
+2. Tab **Actions** xanh hết (`npm audit`, build, toàn bộ test) — lần đầu CI trên `main` chạy với action ghim theo commit SHA và
    chặn lỗ hổng công cụ build từ mức vừa.
-3. Đóng tay ba PR Dependabot **#11** (nhóm công cụ build), **#12** (`@types/node` 26) và **#15** (`vue-router` 5) — các bản lớn đã
-   quyết không nâng. PR **#10** (Tiptap) và **#13** (`vue-tsc`) sẽ được Dependabot tự đóng; nếu sau một ngày vẫn mở thì đóng tay.
+3. Dependabot đã tự đóng cả sáu PR cũ **#10 – #15**, gồm ba bản lớn đã quyết không nâng: **#11** (nhóm công cụ build), **#12**
+   (`@types/node` 26), **#15** (`vue-router` 5) — Sir không phải đóng tay. Nó mở bốn PR bản nhỏ mới **#16 – #19**: **chưa gộp** —
+   Sir chốt gộp #17 – #19 sau khi nộp 2.5.0, để `main` vẫn đúng là mã của gói đã upload; #16 chờ spec riêng (kết quả thử từng PR:
+   `specs/ROADMAP-Y.md` › Còn mở).
+
+Nếu còn sửa gì trước khi nộp: commit trên `main` → `git push origin main` (chỉ khi Sir bảo push) → chờ Actions xanh → làm lại
+mục 2 (build + nén lại) và mục 3.
 
 ---
 
