@@ -77,9 +77,12 @@ function parsePayload(payload: string): { format: TextCryptoFormat; body: string
     if (!/^[A-Za-z0-9_-]+$/.test(body) || body.length % 4 === 1) return null
     return Math.floor((body.length * 3) / 4) >= MIN_PAYLOAD_BYTES ? { format: 'bbq1', body } : null
   }
-  if (compact.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(compact)) return null
-  const padding = compact.endsWith('==') ? 2 : compact.endsWith('=') ? 1 : 0
-  return (compact.length / 4) * 3 - padding >= MIN_PAYLOAD_BYTES ? { format: 'compat', body: compact } : null
+  // A6: công cụ tham khảo xuất Base64 chuẩn BỎ dấu đệm '=' — nhận cả hai dạng (có / không đệm).
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(compact)) return null
+  const body = compact.replace(/=+$/, '')
+  // Dư 1 ký tự không bao giờ là Base64 hợp lệ.
+  if (body.length % 4 === 1) return null
+  return Math.floor((body.length * 3) / 4) >= MIN_PAYLOAD_BYTES ? { format: 'compat', body } : null
 }
 
 export function detectTextCryptoFormat(payload: string): TextCryptoFormat | null {
