@@ -42,6 +42,7 @@
   import IconButton from '@/components/ui/IconButton.vue'
   import WelcomeCard from '@/components/ui/WelcomeCard.vue'
   import AccountMenu from '@/components/layout/AccountMenu.vue'
+  import LangMenu from '@/components/layout/LangMenu.vue'
   import brandLogo from '@/assets/brand/bbqone-logo.png'
   import brandLogo32 from '@/assets/brand/bbqone-logo-32.png'
   import {
@@ -744,6 +745,8 @@
         <div class="shell__header-right">
           <!-- U27: ☀ giao diện đứng trước ⚙ (Sir: Dark/Light › Setting › User). -->
           <ThemeModeToggle />
+          <!-- Y5: ngôn ngữ đứng giữa ☀ và ⚙ (Sir: Dark/Light › VI/EN › Setting). -->
+          <LangMenu />
           <!-- U24: ⚙ ngay trước tài khoản, như Gmail. -->
           <IconButton :label="t('app.aria.settings')" @click="showSettings = true">
             <AppIcon name="settings" :size="17" />

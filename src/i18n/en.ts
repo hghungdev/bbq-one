@@ -246,7 +246,6 @@ export const en = {
   'shortcuts.rail': 'Move between sections on the left bar',
   'shortcuts.omnibox': 'Search notes from the address bar',
   'shortcuts.omniboxCopy': 'Copy the selected suggestion in the address bar',
-  'settings.languageDesc': 'UI display language.',
   'settings.langEN': 'English (EN)',
   'settings.langVI': 'Tiếng Việt (VI)',
   'settings.accountPassword': 'Account — password',

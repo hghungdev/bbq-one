@@ -142,6 +142,7 @@ The shell is a **flex column**: full-width header → body row (56 px icon rail 
 | Control | Component | Notes |
 |---------|-----------|-------|
 | Theme | `ThemeModeToggle` | Single icon; toggles light/dark |
+| Language | `LangMenu` | Between Theme and Settings; flag + code of the language in use (`VI` / `EN`); opens a two-item menu |
 | Cloud sync | `CloudSyncStatusBadge` | When signed in; click = manual sync |
 | Local pending | `SyncStatusBadge` | When anonymous; prompts sign-in |
 | Settings | `IconButton` | Opens `SettingsModal` |
@@ -369,7 +370,7 @@ Shared pattern:
 - Body: accordion sections (`SettingsAccordionSection`)
 - Footer: `BBQOne v{version}` (mono) + Close button
 
-**Settings sections (current):** Language, Address-bar search (`bbq`), Keyboard shortcuts, Backup (signed-out only), Account — password (signed-in only), Two-step verification (signed-in only), Google Calendar (signed-in only).
+**Settings sections (current):** Address-bar search (`bbq`), Keyboard shortcuts, Backup (signed-out only), Account — password (signed-in only), Two-step verification (signed-in only), Google Calendar (signed-in only).
 
 ### Sync badges
 
