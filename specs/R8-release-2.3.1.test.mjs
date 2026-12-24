@@ -44,7 +44,8 @@ check('R8.2 README: Version 2.3.1 + "What changed in 2.3.1" (mục lục, trư�
     readme.indexOf('## What changed in 2.3.1') > 0 && sec.length > 0 && /secure folder/i.test(sec) && /connection/i.test(sec) && /020_secure_folder_rekey/.test(sec),
   'README')
 const txt = read('docs', 'chrome-store-detailed-description.txt')
-const news = txt.slice(txt.indexOf("WHAT'S NEW"), txt.indexOf("WHAT'S NEW") + 2400)
+// Y4 (đổi có chủ đích, 2.5.0): thêm dòng ngôn ngữ mặc định đẩy dòng cũ ra ngoài 2.400 ký tự đầu → kiểm trên cả khối WHAT'S NEW (như R6.3 / R7.3).
+const news = txt.slice(txt.indexOf("WHAT'S NEW"), txt.indexOf('PRIVACY POLICY', txt.indexOf("WHAT'S NEW")))
 check("R8.3 Store: WHAT'S NEW IN 2.3.1 (dòng sửa thư mục bảo mật), giữ 2FA + sao lưu ra file; Release 2.3.1 (highlights); permissions **v2.3.1**; DESIGN 2.3.1",
   txt.includes(`WHAT'S NEW IN ${V}`) && /secure folder/i.test(news) && /two-step verification/i.test(news) && /Backup files for use without an account/.test(news) &&
     /Release 2\.3\.1 \(highlights\)/.test(read('docs', 'CHROME-STORE-LISTING.md')) && read('docs', 'CHROME-STORE-PERMISSIONS.md').includes(`**v${V}**`) &&

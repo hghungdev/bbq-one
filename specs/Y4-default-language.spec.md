@@ -103,6 +103,7 @@ export function resolveUiLang(stored: unknown): UiLang {
 | Test | Trước | Nay |
 |---|---|---|
 | `R11.3` | đúng 5 dòng trong `WHAT'S NEW IN 2.5.0` | đúng **6** dòng (thêm dòng ngôn ngữ ở vị trí thứ hai) |
+| `R8.3` | đọc 2.400 ký tự đầu của khối WHAT'S NEW | đọc cả khối (Opus 5.6 phát hiện khi implement: dòng mới đẩy dòng cũ ra ngoài cửa sổ 7 ký tự) |
 | `R11.4` | 5 dòng `Mới / Sửa / An toàn hơn / Sửa / Bảo mật` | 6 dòng `Mới / Mới / Sửa / An toàn hơn / Sửa / Bảo mật` |
 
 ## KHÔNG được đổi
