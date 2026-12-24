@@ -50,6 +50,7 @@ import {
   isScheduleClipboardClearMessage,
   scheduleClipboardClear,
 } from '@/services/clipboardClear.service'
+import { resolveUiLang } from '@/utils/defaultLang'
 import { OFFSCREEN_CLIPBOARD_LOCK, withWebLock } from '@/utils/webLock'
 import {
   ACCOUNT_AUTOLOCK_ALARM,
@@ -299,7 +300,7 @@ function loadOmniboxData(): Promise<OmniboxData> {
       notes: pick<Note>(r[NOTES_CACHE_KEY], r[LOCAL_STORAGE_KEYS.notes]),
       bodies: pick<NoteBody>(r[NOTE_BODIES_CACHE_KEY], r[LOCAL_STORAGE_KEYS.noteBodies]),
       folders: pick<Folder>(r[FOLDERS_CACHE_KEY], r[LOCAL_STORAGE_KEYS.folders]),
-      lang: r[UI_LANG_KEY] === 'vi' ? 'vi' : 'en',
+      lang: resolveUiLang(r[UI_LANG_KEY]),
       mode: parseOmniboxMode(r[BBQ_OMNIBOX_MODE_KEY]),
     }
   })()
