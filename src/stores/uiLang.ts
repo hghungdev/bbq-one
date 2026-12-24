@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { en } from '@/i18n/en'
 import { vi } from '@/i18n/vi'
 import type { I18nKey } from '@/i18n/en'
@@ -15,6 +15,12 @@ const LOCALES: Record<LangCode, Record<string, string>> = {
 
 export const useLangStore = defineStore('uiLang', () => {
   const lang = ref<LangCode>(detectDefaultLang())
+
+  /** Y5: `<html lang>` theo ngôn ngữ đang dùng (trình đọc màn hình, lời mời dịch trang của Chrome). Nơi không có DOM thì bỏ qua. */
+  function applyHtmlLang(l: LangCode): void {
+    if (typeof document !== 'undefined' && document.documentElement) document.documentElement.lang = l
+  }
+  watch(lang, applyHtmlLang, { immediate: true, flush: 'sync' })
 
   async function loadLang(): Promise<void> {
     try {

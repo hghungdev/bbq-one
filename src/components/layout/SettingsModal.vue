@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
-import LangFlagIcon from '@/components/ui/LangFlagIcon.vue'
 import RetroButton from '@/components/ui/RetroButton.vue'
 import RetroConfirm from '@/components/ui/RetroConfirm.vue'
 import RetroInput from '@/components/ui/RetroInput.vue'
@@ -32,15 +31,9 @@ const backupLayerOpen = ref(false)
 
 const auth = useAuthStore()
 const accountCrypto = useAccountCryptoStore()
-const langStore = useLangStore()
-const { t } = langStore
+const { t } = useLangStore()
 
 const extensionVersion = getExtensionVersion()
-
-const LANG_OPTIONS = [
-  { code: 'en', labelKey: 'settings.langEN' },
-  { code: 'vi', labelKey: 'settings.langVI' },
-] as const
 
 const acctPwCurrent = ref('')
 const acctPwNew = ref('')
@@ -204,28 +197,6 @@ onUnmounted(() => {
       </div>
 
       <div class="settings-scroll">
-        <!-- Language selection -->
-        <SettingsAccordionSection :title="t('settings.language')" :default-open="true">
-          <p class="settings-hint">{{ t('settings.languageDesc') }}</p>
-          <!-- U9: cờ chữ nhật, không bọc trong nút pill; tên ngôn ngữ ở aria-label + tooltip. -->
-          <div class="settings-row settings-lang-row" role="radiogroup" :aria-label="t('settings.language')">
-            <button
-              v-for="opt in LANG_OPTIONS"
-              :key="opt.code"
-              type="button"
-              role="radio"
-              class="settings-lang-option"
-              :class="{ 'settings-lang-option--active': langStore.lang === opt.code }"
-              :aria-checked="langStore.lang === opt.code"
-              :aria-label="t(opt.labelKey)"
-              :title="t(opt.labelKey)"
-              @click="langStore.setLang(opt.code)"
-            >
-              <span class="settings-lang-flag"><LangFlagIcon :locale="opt.code" /></span>
-            </button>
-          </div>
-        </SettingsAccordionSection>
-
         <!-- S12: gợi ý thanh địa chỉ — Tên + đoạn trích / Chỉ tên / Tắt. -->
         <OmniboxSettingsSection />
 
@@ -707,53 +678,6 @@ onUnmounted(() => {
 
 .settings-btn--danger:hover:not(:disabled) {
   background: var(--surface-danger-muted) !important;
-}
-
-.settings-lang-row {
-  gap: 14px;
-}
-
-.settings-lang-option {
-  display: inline-flex;
-  margin: 0;
-  padding: 2px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  font: inherit;
-  cursor: pointer;
-}
-
-.settings-lang-flag {
-  display: inline-flex;
-  padding: 3px;
-  border: 2px solid transparent;
-  border-radius: 5px;
-  transition:
-    border-color 0.12s linear,
-    transform 0.12s ease;
-}
-
-.settings-lang-option:hover .settings-lang-flag {
-  border-color: var(--border);
-  transform: translateY(-1px);
-}
-
-.settings-lang-option--active .settings-lang-flag,
-.settings-lang-option--active:hover .settings-lang-flag {
-  border-color: var(--accent);
-}
-
-.settings-lang-option:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .settings-lang-flag {
-    transition: none;
-  }
 }
 
 </style>

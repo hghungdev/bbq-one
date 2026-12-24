@@ -248,7 +248,6 @@ export const vi: Record<I18nKey, string> = {
   'shortcuts.rail': 'Chuyển mục trên thanh dọc bên trái',
   'shortcuts.omnibox': 'Tìm ghi chú từ thanh địa chỉ',
   'shortcuts.omniboxCopy': 'Chép gợi ý đang chọn trên thanh địa chỉ',
-  'settings.languageDesc': 'Ngôn ngữ hiển thị giao diện ứng dụng.',
   'settings.langEN': 'English (EN)',
   'settings.langVI': 'Tiếng Việt (VI)',
   'settings.accountPassword': 'Tài khoản — mật khẩu',
