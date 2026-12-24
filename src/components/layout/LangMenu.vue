@@ -1,7 +1,7 @@
 <script setup lang="ts">
   /**
-   * Y5: nút ngôn ngữ trên thanh trên (☀ › VI/EN › ⚙ › tài khoản). Nút hiện cờ + mã ngôn ngữ ĐANG dùng; bấm mở menu hai
-   * dòng (dấu tích ở dòng đang chọn) — không đổi ngay khi bấm nút, để "VI" không bị hiểu thành "bấm để sang VI".
+   * Y5: nút ngôn ngữ trên thanh trên (☀ › VI/EN › ⚙ › tài khoản). Nút chỉ hiện mã ngôn ngữ ĐANG dùng (Y5b); bấm mở menu hai
+   * dòng có cờ (dấu tích ở dòng đang chọn) — không đổi ngay khi bấm nút, để "VI" không bị hiểu thành "bấm để sang VI".
    */
   import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
   import { storeToRefs } from 'pinia'
@@ -95,7 +95,6 @@
       :aria-expanded="open"
       @click="toggle"
     >
-      <span class="lang-menu__flag"><LangFlagIcon :locale="lang" /></span>
       <span class="lang-menu__code" aria-hidden="true">{{ lang.toUpperCase() }}</span>
     </button>
     <div v-if="open" class="lang-menu__menu" role="menu" :aria-label="t('settings.language')">
@@ -128,7 +127,6 @@
   .lang-menu__trigger {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
     height: 32px;
     padding: 0 8px;
     border: 1px solid transparent;
@@ -155,7 +153,7 @@
     outline-offset: 2px;
   }
 
-  /* Cờ nhỏ hơn bản trong Cài đặt cũ (40 px) để vừa nút 32 px. */
+  /* Cờ nhỏ hơn bản trong Cài đặt cũ (40 px) để vừa dòng menu 34 px. */
   .lang-menu__flag :deep(.lang-flag-svg) {
     width: 20px;
     height: calc(20px * 30 / 57);

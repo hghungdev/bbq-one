@@ -194,4 +194,4 @@ Productivity
 ## Language
 
 **Listing:** English + Vietnamese (`_locales/en` + `_locales/vi`). In the Developer Dashboard, choose **Vietnamese** and paste [`chrome-store-detailed-description.vi.txt`](./chrome-store-detailed-description.vi.txt).  
-**UI:** English + Vietnamese (chosen in Settings, independent of Chrome's language)  
+**UI:** English + Vietnamese (follows the browser language by default; switch with the language button in the header)  
