@@ -1,0 +1,31 @@
+// U43 — chạy: node specs/U43-sync-lock-signout.test.mjs
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const read = (...p) => fs.readFileSync(path.join(ROOT, 'src', ...p), 'utf8')
+let bad = 0
+const check = (n, ok, d = '') => { if (!ok) bad++; console.log(`  [${ok ? 'PASS' : 'FAIL'}] ${n}${ok ? '' : ` — ${d}`}`) }
+const run = (code, args = {}) => { const m = {}; new Function('exports', ...Object.keys(args), ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(m, ...Object.values(args)); return m }
+const cut = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error(`thiếu ${a}`); return s.slice(i, j) }
+try {
+  const sync = read('services', 'sync.service.ts')
+  const { settleStored, isRowDirty } = run(cut(sync, 'export function isRowDirty', '/**') + cut(sync, 'export function settleStored', 'export function mergeFreshWithDirtyLocal'))
+  const r = (id, u, s) => ({ id, updated_at: `2026-01-0${u}T00:00:00Z`, synced_at: s ? `2026-01-0${s}T00:00:00Z` : null })
+  const pushed = new Map(['thua', 'suaTiep', 'loi'].map((id) => [id, r(id, 5).updated_at]))
+  const out = settleStored([r('thua', 5, 1), r('suaTiep', 6, 1), r('loi', 5, 1), r('moi', 5)], pushed, [r('thua', 5, 5), r('suaTiep', 5, 5), r('loi', 5, 1)])
+  check('U43.1 bản thua xung đột hết "chưa đồng bộ"; sửa tiếp trong lúc đẩy, đẩy lỗi, hàng mới tạo thì vẫn giữ', out.map(isRowDirty).join() === 'false,true,true,true', out.map(isRowDirty).join())
+  check('U43.2 áp cho cả ghi chú, nội dung, lịch', (sync.match(/settleStored\((diskNotes|diskBodies|diskCal), pushed, /g) ?? []).length === 3)
+  const calls = []
+  const { fetchWithLogoutLimit: f } = run(cut(read('services', 'supabase.ts'), 'const LOGOUT_MS', 'export const supabase'), { fetch: (u, i) => { calls.push(i?.signal instanceof AbortSignal); return 'ok' } })
+  f('https://x.test/auth/v1/logout?scope=global', { method: 'POST' }); f('https://x.test/rest/v1/notes', { method: 'GET' }); f('https://x.test/auth/v1/token', {})
+  check('U43.3 chỉ yêu cầu đăng xuất có giới hạn thời gian', calls.join() === 'true,false,false', calls.join())
+} catch (e) { check('U43 chạy code thật', false, e.message) }
+const app = read('pages', 'App.vue'), notes = read('stores', 'notes.ts')
+check('U43.4 tự khóa 3 giây, chỉ đăng xuất 15 giây', /opts\.signOut \? 15_000 : 3_000/.test(app) && (app.match(/signOut: true/g) ?? []).length === 1)
+check('U43.5 đăng xuất: cờ ghi xong rồi mới nạp lại kho trên máy, cả ba kho', /await persistLoggedInForContextMenu\(false\)/.test(read('stores', 'auth.ts')) && (app.match(/loadAll\(signedOut\)/g) ?? []).length === 3 && ['folders', 'notes', 'calendarEvents'].every((s) => /if \(!isOnline\(\) && !signedOut\) return/.test(read('stores', `${s}.ts`))))
+check('U43.6 xóa trong lúc tải không hiện lại; khóa thư mục giữa lúc lưu giữ bản mã hóa', /mergeFreshWithDirtyLocal\(keptNotes/.test(notes) && /mergeFreshWithDirtyLocal\(keptBodies/.test(notes) && /folderKeyGone \|\|/.test(notes))
+check('U43.7 hộp chuyển thư mục đóng được khi máy chủ treo', !/function closeMoveModal\(\): void \{\s*if \(busy/.test(read('components', 'layout', 'NoteList.vue')))
+console.log(bad ? `❌ ${bad} lỗi` : '✅ PASS — mọi case đạt. U43 đúng spec.')
+process.exit(bad ? 1 : 0)

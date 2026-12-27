@@ -137,7 +137,7 @@ try {
   check('U40.22 mã hóa kèm + trộn', false, e.message)
 }
 const sf = read('src', 'stores', 'secureFolder.ts')
-check('U40.24 mở khóa: giải mã từng trường (hàng có nhãn rỗng không mã hóa của bản cũ vẫn đọc được); mật khẩu đổi ở máy khác → đóng ghi chú; tự khóa chờ tối đa 3 giây', /sealedContent \? await decryptField\(b\.content, key\)/.test(sf) && (sf.match(/selectNote\(null\)/g) ?? []).length === 2 && /await notes\.flushEditor\(opts\.clearSession === false \? 15_000 : 3_000\)/.test(read('src', 'pages', 'App.vue')), 'chưa đủ')
+check('U40.24 mở khóa: giải mã từng trường (hàng có nhãn rỗng không mã hóa của bản cũ vẫn đọc được); mật khẩu đổi ở máy khác → đóng ghi chú; tự khóa chờ tối đa 3 giây', /sealedContent \? await decryptField\(b\.content, key\)/.test(sf) && (sf.match(/selectNote\(null\)/g) ?? []).length === 2 && /await notes\.flushEditor\(opts\.signOut \? 15_000 : 3_000\)/.test(read('src', 'pages', 'App.vue')), 'chưa đủ')
 
 check('U40.25 thư mục tạo trong lúc đang tải không biến mất', /const known = new Set\(folders\.value\.map[\s\S]{0,600}!known\.has\(f\.id\) && !fresh\.some/.test(read('src', 'stores', 'folders.ts')), 'chưa giữ')
 

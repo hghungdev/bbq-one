@@ -25,6 +25,8 @@ function makeRest(uid) {
       if (api.updateDelay) await wait(api.updateDelay)
       const row = db[t.includes('body') ? 'note_bodies' : 'notes'].find((r) => r.id === body.p_id)
       if (!row) return send({ code: 'P0002', message: 'row missing' }, 400)
+      if (api.strict && body.p_expected_updated_at && +new Date(body.p_expected_updated_at) !== +new Date(row.updated_at)) // như 014_optimistic_update_guard.sql
+        return send({ code: 'P0001', message: 'conflict' }, 400)
       for (const k of ['title', 'folder_id', 'tags', 'label', 'content']) if (`p_${k}` in body) row[k] = body[`p_${k}`]
       row.updated_at = row.synced_at = stamp()
       api.log.push(`update ${t.includes('body') ? 'body' : 'note'} ${JSON.stringify(row.title ?? row.content).slice(0, 40)}`)
@@ -60,7 +62,7 @@ async function open({ lang = 'vi', theme = 'light', local = {}, session = null, 
     const auth = makeServer({ mfa: false })
     rest = makeRest('11111111-1111-4111-8111-111111111111')
     online(rest)
-    await ctx.route(`${HOST}/**`, (r) => (r.request().method() !== 'OPTIONS' && new URL(r.request().url()).pathname.startsWith('/rest/v1/') ? rest.handle(r) : auth.handle(r)))
+    await ctx.route(`${HOST}/**`, async (r) => rest.down ? r.abort('internetdisconnected').catch(() => {}) : (rest.hangLogout && r.request().url().includes('/logout') && r.request().method() !== 'OPTIONS') ? wait(60000).then(() => r.abort().catch(() => {})) : (r.request().method() !== 'OPTIONS' && new URL(r.request().url()).pathname.startsWith('/rest/v1/') ? rest.handle(r) : auth.handle(r)))
   }
   const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'))
   await sw.evaluate((s) => chrome.storage.local.set(s), { bbqone_welcome_seen: true, ui_lang: lang, bbqone_ui_theme: theme, ...local })
@@ -85,7 +87,7 @@ async function open({ lang = 'vi', theme = 'light', local = {}, session = null, 
   await page.locator('.shell__rail-item').nth(1).click()
   await wait(400)
   const store = async (k) => Object.values((await sw.evaluate((x) => chrome.storage.local.get(x), k))[k] ?? {})
-  return { page, sw, rest, errors, store, newPage, close: async () => { await ctx.close(); fs.rmSync(dir, { recursive: true, force: true }) } }
+  return { ctx, page, sw, rest, errors, store, newPage, close: async () => { await ctx.close(); fs.rmSync(dir, { recursive: true, force: true }) } }
 }
 const shot = async (page, n) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${n}.png`) }) }
 const add = (p) => p.locator('.note-list__head .ds-icon-action--accent').click()
@@ -446,7 +448,44 @@ async function staleSection(s) {
   }
 }
 
-const jobs = [stalePull, lostLocal, lostOnline, restoreDraft, () => tidy('vi', 'light'), () => tidy('en', 'dark'), () => basic('vi', 'light'), () => basic('vi', 'dark'), () => basic('en', 'light'), slow, switching, secure]
+// U43: xung đột sau khi mất mạng, đăng xuất khi mất mạng / máy chủ treo, xóa trong lúc đang tải
+const seed2 = (r) => { r.db.folders.push({ ...FOLDER(F1, 'Công việc'), user_id: 'x' }); for (const x of [note(1, 'Alpha', '<p>alpha</p>'), note(2, 'Bravo', '<p>bravo</p>')]) for (const [t, v] of [['notes', x.n], ['note_bodies', x.b]]) { const { __synced, ...q } = v; r.db[t].push({ ...q, synced_at: iso, user_id: 'x' }) } }
+const signOut = async (p) => { await p.locator('button:has(> .account__avatar), button.account__avatar').first().click(); await wait(200); await p.locator('.account__item[role=menuitem]').last().click() }
+async function conflict() {
+  const s = await open({ online: seed2 })
+  try {
+    const { ctx, page: p, rest, store } = s; rest.strict = true
+    const typeAt = async (t) => { await prose(p).click(); await wait(200); await p.keyboard.press('Control+End'); await p.keyboard.type(t) }
+    await p.locator('.note-item__main').filter({ hasText: 'Alpha' }).first().click(); await wait(400)
+    rest.down = true; await ctx.setOffline(true); await wait(300)
+    const srv = rest.db.note_bodies.find((b) => b.note_id === id(1)); srv.content = '<p>máy kia</p>'; srv.updated_at = srv.synced_at = '2026-12-27T00:00:00.000Z'
+    await typeAt(' offline'); await wait(3000)
+    rest.down = false; await ctx.setOffline(false); await p.evaluate(() => window.dispatchEvent(new Event('online'))); await wait(7000)
+    const mine = (await store('note_bodies_cache')).find((b) => b.note_id === id(1))
+    const kept = JSON.stringify(await s.sw.evaluate(() => chrome.storage.local.get('bbqone_conflict_backups')))
+    ok('U43 Xung đột: lượt đồng bộ đầu là xong (bản máy kia thắng), bản của mình được cất lại', /máy kia/.test(mine?.content ?? '') && new Date(mine.updated_at) <= new Date(mine.synced_at) && /offline/.test(kept), JSON.stringify([mine?.content, mine?.updated_at, mine?.synced_at, /offline/.test(kept)]))
+    const shown = await prose(p).innerText()
+    await typeAt(' tiếp'); await wait(3500)
+    ok('U43 Xung đột: màn hình hiện bản máy kia, gõ tiếp không xóa chữ máy kia', /máy kia/.test(shown) && /máy kia tiếp/.test(srv.content), JSON.stringify([shown, srv.content]))
+  } finally { await s.close() }
+}
+async function signOuts() {
+  for (const kind of ['mất mạng', 'máy chủ treo']) {
+    const s = await open({ online: seed2 })
+    try {
+      const { ctx, page: p, rest, store } = s
+      await p.locator('.note-item__main').first().waitFor({ timeout: 8000 })
+      if (kind === 'mất mạng') { rest.down = true; await ctx.setOffline(true); await wait(300) } else rest.hangLogout = true
+      await signOut(p); await wait(9000)
+      const now = await p.locator('body').innerText(), disk = JSON.stringify([await store('notes_cache'), await store('note_bodies_cache')])
+      const p2 = await s.newPage(); await p2.locator('.shell__rail-item').nth(1).click(); await wait(700)
+      const again = await p2.locator('body').innerText()
+      ok(`U43 Đăng xuất khi ${kind}: ghi chú biến mất ngay, trên đĩa cũng không còn, mở lại vẫn vậy`, !/Alpha|Bravo/.test(now + again) && !/alpha|bravo/i.test(disk), JSON.stringify([/Alpha/.test(now), /Alpha/.test(again), /alpha/i.test(disk)]))
+    } finally { await s.close() }
+  }
+}
+const jobs = [conflict, signOuts, stalePull, lostLocal, lostOnline, restoreDraft, () => tidy('vi', 'light'), () => tidy('en', 'dark'), () => basic('vi', 'light'), () => basic('vi', 'dark'), () => basic('en', 'light'), slow, switching, secure]
+if (process.env.ONLY) jobs.splice(0, jobs.length, ...jobs.filter((j) => process.env.ONLY.split(',').includes(j.name)))
 const run = async () => { while (jobs.length) { const j = jobs.shift(); try { await j() } catch (e) { ok(`kịch bản dừng giữa chừng: ${e.message.split('\n')[0]}`, false) } } }
 await Promise.all([run(), run(), run()])
 console.log(`\n${results.filter(Boolean).length} / ${results.length} đạt`)
