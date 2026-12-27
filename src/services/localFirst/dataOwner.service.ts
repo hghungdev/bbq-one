@@ -1,7 +1,6 @@
 import {
   BBQ_DATA_OWNER_USER_ID_KEY,
   BBQ_FOREIGN_STASH_KEY,
-  BBQ_OWN_WRITES_KEY,
   BBQ_PENDING_DELETE_COMMITS_KEY,
   BOOKMARKS_CACHE_KEY,
   FOLDERS_CACHE_KEY,
@@ -12,6 +11,7 @@ import { CALENDAR_EVENTS_CACHE_KEY } from '@/constants/calendar'
 import { claimConflictBackups, stashConflictBackup, type ConflictBackupKind } from '@/utils/syncConflict'
 import { readCachedRows, withCachedEdits } from './cachedEdits'
 import { localStore } from './localStore.service'
+import { OWN_WRITES_KEYS } from '@/services/ownWrites.service'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import type {
   LocalBookmark,
@@ -44,7 +44,7 @@ const ACCOUNT_SCOPED_KEYS = [
   CALENDAR_EVENTS_CACHE_KEY,
   BOOKMARKS_CACHE_KEY,
   BBQ_PENDING_DELETE_COMMITS_KEY,
-  BBQ_OWN_WRITES_KEY,
+  ...OWN_WRITES_KEYS,
 ]
 
 /**

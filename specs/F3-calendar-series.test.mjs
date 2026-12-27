@@ -167,7 +167,7 @@ try {
       './localFirst/dataOwner.service': {},
       '@/utils/syncConflict': { isSyncConflictError: () => false, stashConflictBackup: async () => {} },
     }),
-    '@/stores/undoToast': { useUndoToastStore: () => ({ schedule: async (a) => { scheduled.push(a) } }) },
+    '@/stores/auth': { useAuthStore: () => ({ user: null, isAuthenticated: false }) }, '@/stores/undoToast': { useUndoToastStore: () => ({ schedule: async (a) => { scheduled.push(a) } }) },
     '@/stores/uiLang': { useLangStore: () => ({ t: (k, p) => (p ? `${k}${JSON.stringify(p)}` : k) }) },
     '@/utils/cacheWrite': loadTs('src/utils/cacheWrite.ts'),
     '@/utils/rowsEqual': loadTs('src/utils/rowsEqual.ts'),

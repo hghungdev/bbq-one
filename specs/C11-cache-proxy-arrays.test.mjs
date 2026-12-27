@@ -165,7 +165,7 @@ try {
     '@/utils/withTimeout': { withTimeout: (p) => p },
     '@/services/networkReachability.service': { isOnline: () => net.online },
     '@/utils/networkErrors': { isNetworkError: () => false },
-    '@/services/autoSync.service': { scheduleAutoSync: () => {} }, '@/utils/text': { textCovers: () => true },
+    '@/stores/auth': { useAuthStore: () => ({ user: null, isAuthenticated: false }) }, '@/services/autoSync.service': { scheduleAutoSync: () => {} }, '@/utils/text': { textCovers: () => true },
     '@/utils/cacheWrite': cacheMod,
   }).useFoldersStore
 } catch (e) {
@@ -224,7 +224,7 @@ try {
     '@/utils/syncConflict': { isSyncConflictError: () => false, nextLocalUpdatedAt: () => '' },
     '@/services/autoSync.service': { scheduleAutoSync: () => {} }, '@/utils/text': { textCovers: () => true },
     '@/services/sync.service': syncHelpers,
-    '@/stores/undoToast': { useUndoToastStore: () => ({}) },
+    '@/stores/auth': { useAuthStore: () => ({ user: null, isAuthenticated: false }) }, '@/stores/undoToast': { useUndoToastStore: () => ({}) },
     '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },
     '@/utils/cacheWrite': cacheMod,
     '@/utils/rowsEqual': loadTs('src/utils/rowsEqual.ts'), // P5: import mới (code thật, thuần)
@@ -272,7 +272,7 @@ const folSrc = fs.readFileSync(path.join(ROOT, 'src', 'stores', 'folders.ts'), '
 check(
   'C11.8 mọi chỗ đọc cache trong 2 store dùng readCachedArray (không còn Array.isArray thô)',
   (calSrc.match(/readCachedArray</g) ?? []).length >= 2 /* QC2: nhánh lỗi mạng dùng lại hydrateFromCache */ &&
-    (folSrc.match(/readCachedArray</g) ?? []).length >= 2 &&
+    (folSrc.match(/readCachedArray</g) ?? []).length >= 1 /* QC3: như trên */ &&
     !/Array\.isArray\((raw|stored\[)/.test(calSrc) &&
     !/Array\.isArray\(raw\)/.test(folSrc),
   'còn chỗ đọc cũ',

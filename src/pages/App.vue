@@ -69,6 +69,8 @@
     clearAccountSession,
   } from '@/utils/accountSession'
   import { restoreNoteDrafts, type NotesLoaded } from '@/composables/restoreNoteDrafts'
+  import { settleDataOwner } from '@/composables/settleDataOwner'
+  import { authService } from '@/services/auth.service'
   import { readNoteDrafts, setDraftAccount } from '@/services/noteDraft.service'
   import RetroConfirm from '@/components/ui/RetroConfirm.vue'
 
@@ -151,6 +153,7 @@
 
   /** Ghi chú về tới nơi là áp nháp ngay (R2: ghi chú vừa tạo không hiện trống trong lúc chờ lịch / thư mục). */
   async function loadStores(): Promise<void> {
+    await ownerSettled()
     const loadNotes = async (): Promise<boolean> => {
       // M4: vừa đổi tài khoản thì lượt đầu bị bỏ giữa chừng (không lỗi, nhưng cũng chưa có gì) → tải lại.
       const ok = (await notes.loadAll()) || (isOnline() && !notes.loadError && (await notes.loadAll()))
@@ -168,15 +171,29 @@
     await maybeRestoreNoteDraft()
   }
 
-  /** Nháp ghi kèm tài khoản. Mở lúc mất mạng thì chưa có user thật → lấy chủ dữ liệu ghi trên máy. */
+  const signedInId = async (): Promise<string | null> => auth.user?.id ?? (await authService.storedUserId())
+
+  /** T1: kho trên máy còn của người trước thì dọn xong đã, rồi mới đọc kho / áp nháp / tải / gửi. Hỏng thì các store tự chặn hàng của người khác. */
+  async function ownerSettled(): Promise<void> {
+    if (!isAuthenticated.value) return
+    try {
+      const id = await signedInId()
+      if (id) await settleDataOwner(id)
+    } catch (e) {
+      console.error('[BBQOne] Data owner check failed:', e)
+    }
+  }
+
+  /** Nháp ghi kèm tài khoản. Mở lúc mất mạng mà không đọc được phiên → lấy chủ dữ liệu ghi trên máy. */
   async function noteDraftAccount(): Promise<void> {
     if (!isAuthenticated.value) return setDraftAccount('')
-    const known = auth.user?.id
+    const known = await signedInId()
     setDraftAccount(known ?? String((await chrome.storage.local.get(BBQ_DATA_OWNER_USER_ID_KEY))[BBQ_DATA_OWNER_USER_ID_KEY] ?? ''))
   }
   watch(() => auth.user?.id, () => void noteDraftAccount())
 
   async function refreshStoresFromNetwork(): Promise<void> {
+    await ownerSettled()
     if (!isOnline()) return restoreDraftsOffline()
     // Mount lúc offline thì chưa biết account có mã hóa không (hoặc chỉ biết qua bản session), hoặc
     // trạng thái đã cũ (bật mã hóa ở máy khác) — hỏi lại server trước khi push.
@@ -361,6 +378,7 @@
     // đang sống ở dashboard-tab khác — không được force (N4).
     await flushOrphanedPendingDeleteCommits('respect-expiry')
     await noteDraftAccount()
+    await ownerSettled()
     // Hiện UI ngay từ cache; refresh network chạy nền (tránh treo popup khi Supabase chậm).
     await Promise.all([
       folders.hydrateFromCache(),
@@ -680,6 +698,7 @@
   let draftRestoring: Promise<void> = Promise.resolve()
   function maybeRestoreNoteDraft(send = true): Promise<void> {
     draftRestoring = draftRestoring.then(async () => {
+      await ownerSettled()
       if ((await restoreNoteDrafts(notesLoaded)) && send) void runBackgroundAutoSync('draft')
     }).catch((e: unknown) => console.error('[BBQOne] Note draft restore failed:', e))
     return draftRestoring
@@ -689,7 +708,8 @@
     const list = await openConflictBackupsForView(await listConflictBackups(isAuthenticated.value ? auth.user?.id : ''))
     // Bản của thư mục còn khóa: chưa xem được, chưa khôi phục được → đợi mở khóa thư mục.
     conflictBackups.value = list.filter((e) => !hasEnvelopeField(e.row) || !folders.isSecureFolder(conflictFolderId(e)))
-    if (conflictBackups.value.length > 0 && show) showConflictBackups.value = true
+    if (conflictBackups.value.length === 0) showConflictBackups.value = false
+    else if (show) showConflictBackups.value = true
   }
 
   function conflictNote(entry: ConflictBackupEntry): { id: string; title: string; folder_id: string | null } | undefined {

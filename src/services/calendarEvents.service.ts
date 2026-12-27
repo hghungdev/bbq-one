@@ -2,6 +2,7 @@ import { CALENDAR_MAX_EVENTS_PER_DAY } from '@/constants/calendar'
 import { supabase } from './supabase'
 import { isAuthenticated } from '@/services/localFirst/authMode'
 import { localCalendarEventsService } from '@/services/localFirst/localCalendarEvents.service'
+import { whileDeleting } from '@/services/localFirst/localStore.service'
 import type {
   CalendarEvent,
   CalendarEventCreateInput,
@@ -113,10 +114,11 @@ export const calendarEventsService = {
 
   async delete(id: string): Promise<void> {
     if (await isAuthenticated()) {
-      const { error } = await supabase.from('calendar_events').delete().eq('id', id)
-      if (error) throw error
-      await localCalendarEventsService.delete(id)
-      return
+      return whileDeleting(id, async () => {
+        const { error } = await supabase.from('calendar_events').delete().eq('id', id)
+        if (error) throw error
+        await localCalendarEventsService.delete(id)
+      })
     }
     await localCalendarEventsService.delete(id)
   },

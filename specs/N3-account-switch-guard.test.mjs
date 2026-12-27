@@ -258,10 +258,10 @@ console.log('\nW1 — src/App.vue: runSyncFlow gate ownership TRƯỚC push')
 const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'App.vue'), 'utf8')
 const fnStart = appSrc.indexOf('async function runSyncFlow')
 const fnBody = fnStart === -1 ? '' : appSrc.slice(fnStart, appSrc.indexOf('\n}', fnStart))
-const idxEnsure = fnBody.indexOf('ensureLocalDataOwnership(')
+const idxEnsure = fnBody.indexOf('settleDataOwner(') // QC3 T1: gọi ensureLocalDataOwnership bên trong
 const idxOverflow = fnBody.indexOf('detectCalendarDayOverflow')
 check(
-  'W1.1 runSyncFlow gọi ensureLocalDataOwnership TRƯỚC detectCalendarDayOverflow',
+  'W1.1 runSyncFlow xác định chủ kho (settleDataOwner) TRƯỚC detectCalendarDayOverflow',
   idxEnsure !== -1 && idxOverflow !== -1 && idxEnsure < idxOverflow,
   `idxEnsure=${idxEnsure}, idxOverflow=${idxOverflow} — không có guard, push chạy thẳng`,
 )

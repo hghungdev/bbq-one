@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import type { Note } from '@/types'
 import { getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMode'
 import { localNotesService } from '@/services/localFirst/localNotes.service'
+import { whileDeleting } from '@/services/localFirst/localStore.service'
 import {
   acceptServerRow,
   keepOther,
@@ -89,10 +90,11 @@ export const notesService = {
 
   async delete(id: string): Promise<void> {
     if (await isAuthenticated()) {
-      const { error } = await supabase.from('notes').delete().eq('id', id)
-      if (error) throw error
-      await localNotesService.delete(id)
-      return
+      return whileDeleting(id, async () => {
+        const { error } = await supabase.from('notes').delete().eq('id', id)
+        if (error) throw error
+        await localNotesService.delete(id)
+      })
     }
     await localNotesService.delete(id)
   },

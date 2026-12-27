@@ -1,0 +1,24 @@
+# QC3 — Đổi người dùng trên cùng máy không lộ chữ; bản sửa của máy khác không bị đè im lặng
+
+Nguồn: QC vòng 3 trên `8dfc169` (T1–T7). Test: `specs/QC3-owner-and-other-device.test.mjs`, `specs/e2e/qc3.mjs`.
+
+## Hành vi
+
+| Mã | Trước | Nay |
+|---|---|---|
+| T1 | A còn chữ chưa gửi, đăng xuất, B đăng nhập: có lúc B đọc được chữ của A trong hộp "Xung đột đồng bộ" | Kho trên máy được dọn xong, cất phần chưa gửi dưới tên A, rồi B mới đọc / gõ / gửi. B không thấy gì của A |
+| T2 | Máy khác đặt lại đúng thứ máy này từng gửi (bỏ dấu "xong" rồi máy kia đánh dấu lại) → bị coi là của mình, bị đè | Chỉ là của mình khi lượt gửi đó chưa có trả lời, hoặc giờ trên máy chủ đúng là giờ đã nhận |
+| T3 | Đồng hồ máy bị chỉnh lùi: tên vừa đổi lúc mất mạng bị bỏ im lặng | Giữ; không chắc thì cất lại |
+| T4 | Xóa ghi chú khi lượt gửi đầu tiên còn chạy: nó sống lại | Xóa thật |
+| T5 | Mở ghi chú mới đúng lúc nó vừa hiện: khung soạn trống, gõ tiếp là mất chữ trước | Hiện đủ chữ đã gõ |
+| T6 | Đăng nhập lần đầu 2.000 ghi chú: app mất thêm ~160 giây | Không tăng theo số ghi chú đã gửi |
+| T7 | Hộp xung đột mở ra mà rỗng | Hết mục thì đóng |
+
+## Cách làm
+
+- **Một cửa vào cho việc đổi chủ** (`composables/settleDataOwner.ts`): dọn kho và quên hàng trong RAM diễn ra khi đang giữ hai khóa ghi kho. Trang chính chờ cửa này
+  trước khi đọc kho, áp nháp, tải, gửi.
+- **Chốt ở từng store** (`rowsOwner` trong `dataOwner.service.ts`): hàng đọc kèm tên chủ trong cùng một lượt. Kho của người khác thì không đọc vào; hàng trong RAM của
+  người khác thì không ghi xuống. Quên một chỗ gọi cửa ở trên thì chốt này vẫn chặn.
+- **Bản cất ghi tên người bắt đầu lượt gửi**, không phải người đang đăng nhập lúc nó thua. Đổi người giữa chừng thì lượt gửi dừng.
+- **Sổ lượt gửi** ghi thêm giờ máy chủ trả về (`got`). Chia 64 ngăn theo id hàng, mỗi lượt chỉ đọc–ghi một ngăn.

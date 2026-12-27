@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import { findOwnWrite, rememberWrite, type OwnWrite } from './ownWrites.service'
+import { confirmWrite, forgetWrite, isOwn, printOf, NOTE_COLUMNS, readWrites, rememberWrite, sentByWindow } from './ownWrites.service'
 import {
   acceptServerRow,
   coversRow,
@@ -13,7 +13,7 @@ import {
 
 /** RPC so giờ (migration 014) và các cột mà mỗi RPC ghi. */
 const GUARDED = {
-  notes: { rpc: 'bbq_update_note_if_current', columns: ['title', 'folder_id', 'tags'] },
+  notes: { rpc: 'bbq_update_note_if_current', columns: NOTE_COLUMNS },
   note_bodies: { rpc: 'bbq_update_note_body_if_current', columns: ['label', 'content'] },
   calendar_events: { rpc: 'bbq_update_calendar_event_if_current', columns: ['title', 'description', 'event_date', 'is_done', 'position', 'color'] },
 } as const
@@ -23,16 +23,19 @@ type Row = { updated_at: string; synced_at?: string | null }
 const valuesOf = (table: GuardedTable, row: object): unknown[] => GUARDED[table].columns.map((c) => (row as Record<string, unknown>)[c])
 const same = (a: unknown[], b: unknown[]): boolean => JSON.stringify(a.map((v) => v ?? null)) === JSON.stringify(b.map((v) => v ?? null))
 
-/** Lượt gửi trước của máy này đã để lại đúng hàng này trên máy chủ? */
-export function wroteBefore(table: GuardedTable, id: string, row: object): Promise<OwnWrite | null> {
-  return findOwnWrite(id, valuesOf(table, row))
+/** Bản đang có của hàng này là do cửa sổ `owner` gửi? Tên ghi chú, hàng chưa đồng bộ: giờ không nói lên điều gì (lưu nội dung cũng đổi giờ của tên) → chỉ so chữ. */
+export async function wroteBefore(table: GuardedTable, id: string, row: Row, owner: string | undefined): Promise<boolean> {
+  const print = await printOf(valuesOf(table, row))
+  const timed = table !== 'notes' && row.synced_at === row.updated_at
+  return sentByWindow((await readWrites(id)).find((w) => (timed ? isOwn(w, print, row.updated_at) : !w.base && w.print === print)), owner)
 }
 
 /**
  * Cập nhật có so giờ. Máy chủ báo giờ khác thì tải hàng đó về rồi mới kết luận (R1):
  * - đã có đúng thứ định ghi → xong, không phải xung đột;
  * - người dùng đang sửa trực tiếp (`retryOnConflictWithServerState`) → ý người dùng thắng, `beforeOverwrite` cất bản kia nếu cần;
- * - đồng bộ nền (`background`): bản trên máy chủ do chính máy này gửi, cũ hơn → ghi tiếp; mới hơn → nhận bản đó; của nơi khác → xung đột.
+ * - đồng bộ nền (`background`): bản trên máy chủ do chính máy này gửi, cũ hơn → ghi tiếp; mới hơn → nhận bản đó; ở đây thật ra không đổi gì → nhận bản đó;
+ *   của nơi khác → xung đột.
  * `expected` null = hàng tạo trên máy này, chưa từng nhận mốc của máy chủ (R6): xem máy chủ đang có gì trước, không ghi mù.
  */
 export async function guardedUpdate<T extends Row>(o: {
@@ -42,7 +45,7 @@ export async function guardedUpdate<T extends Row>(o: {
   row: T
   updates: Partial<T>
   options: OptimisticUpdateOptions
-  /** Đồng bộ nền: giờ khác vì lý do vô hại, dù sổ không có. */
+  /** Đồng bộ nền: giờ khác vì lý do vô hại, dù sổ không có. T8: chỉ hỏi khi nội dung trên máy chủ là thứ nơi này đã biết (hoặc không có gì để so). */
   harmless?: (fresh: T) => Promise<boolean>
 }): Promise<T> {
   const { table, id, row, updates, options } = o
@@ -55,13 +58,17 @@ export async function guardedUpdate<T extends Row>(o: {
   const at = options.background ? row.updated_at : nextLocalUpdatedAt(row)
   const write = async (base: T, expected: string) => {
     const next = target(base)
-    await rememberWrite(id, valuesOf(table, next), at)
-    return supabase.rpc(rpc, {
+    const print = await rememberWrite(id, valuesOf(table, next), at)
+    const reply = await supabase.rpc(rpc, {
       p_id: id,
       p_expected_updated_at: expected,
       ...Object.fromEntries(columns.map((c) => [`p_${c}`, next[c]])),
       p_synced_at: updates.synced_at ?? base.synced_at ?? new Date().toISOString(),
     })
+    // T2: nghe được trả lời thì ghi lại. Mất trả lời thì để nguyên: máy chủ có thể đã nhận.
+    if (!reply.error) await confirmWrite(id, print, (reply.data as T).updated_at)
+    else if (reply.error.code) await forgetWrite(id, print)
+    return reply
   }
 
   let attempt = o.expected === null ? null : await write(row, o.expected)
@@ -74,9 +81,19 @@ export async function guardedUpdate<T extends Row>(o: {
       const there = valuesOf(table, fresh)
       if (same(there, valuesOf(table, target(options.background ? row : fresh)))) return acceptServerRow(fresh)
       if (options.background) {
-        const own = await findOwnWrite(id, there)
-        if (own && new Date(own.at) > new Date(at)) return acceptServerRow(fresh)
-        const harmless = own || (!attempt && coversRow(row, fresh)) || (await o.harmless?.(fresh))
+        const book = await readWrites(id)
+        const [theirs, mine] = [await printOf(there), await printOf(valuesOf(table, target(row)))]
+        const own = book.find((w) => isOwn(w, theirs, fresh.updated_at))
+        if (!own && book.some((w) => w.base && w.print === mine)) return acceptServerRow(fresh)
+        if (own && new Date(own.at) > new Date(at)) {
+          // T3: "gửi sau" chỉ tin được khi đồng hồ máy không bị chỉnh lùi từ lúc đó; không chắc mà bản kia thiếu chữ của mình thì cất lại.
+          const clockWentBack = Math.max(own.sent, new Date(own.at).getTime()) > Date.now() + 1000
+          if (clockWentBack && !coversRow(fresh, row)) throw new SyncConflictError()
+          return acceptServerRow(fresh)
+        }
+        const current = book.filter((w) => !w.old)
+        const known = !current.some((w) => w.got !== undefined) || current.some((w) => w.print === theirs)
+        const harmless = own || (!attempt && coversRow(row, fresh)) || (known && (await o.harmless?.(fresh)))
         if (!harmless) throw new SyncConflictError()
         attempt = await write(row, fresh.updated_at)
       } else {
@@ -92,12 +109,15 @@ export async function guardedUpdate<T extends Row>(o: {
 }
 
 /** Ghi sổ thứ sắp tạo / sắp đẩy bằng đường không so giờ → sau này gặp lại nó trên máy chủ thì biết là của mình. */
-export function rememberRow(table: GuardedTable, row: { id: string; updated_at?: string }): Promise<void> {
+export function rememberRow(table: GuardedTable, row: { id: string; updated_at?: string }): Promise<string> {
   return rememberWrite(row.id, valuesOf(table, row), row.updated_at ?? new Date().toISOString())
 }
 
 /** Tạo hàng mới trên máy chủ (id do máy này đặt). */
 export async function createRow<T extends Row>(table: GuardedTable, row: { id?: string } & Record<string, unknown>): Promise<T> {
-  if (row.id) await rememberRow(table, row as { id: string })
-  return acceptServerRow(await insertOnce<T>(supabase, table, row))
+  const print = row.id && (await rememberRow(table, row as { id: string }))
+  const made = await insertOnce<T>(supabase, table, row)
+  // Trùng id thì hàng trả về là bản đang có trên máy chủ, có thể đã được viết tiếp → chỉ xác nhận khi đúng là thứ vừa gửi.
+  if (row.id && print && same(valuesOf(table, made), valuesOf(table, row))) await confirmWrite(row.id, print, made.updated_at)
+  return acceptServerRow(made)
 }

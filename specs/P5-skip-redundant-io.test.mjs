@@ -246,7 +246,7 @@ try {
     '@/utils/syncConflict': { isSyncConflictError: () => false, nextLocalUpdatedAt: () => T2 },
     '@/services/autoSync.service': { scheduleAutoSync: () => {} }, '@/utils/text': { textCovers: () => true },
     '@/services/sync.service': syncHelpers,
-    '@/stores/undoToast': { useUndoToastStore: () => ({}) },
+    '@/stores/auth': { useAuthStore: () => ({ user: null, isAuthenticated: false }) }, '@/stores/undoToast': { useUndoToastStore: () => ({}) },
     '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },
     '@/utils/cacheWrite': cacheWrite,
     '@/utils/rowsEqual': rowsEqualMock,

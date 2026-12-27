@@ -16,53 +16,107 @@ export interface OwnWrite {
   by: string
   /** Lúc gửi (ms). */
   sent: number
+  /** T2: giờ máy chủ trả về cho lượt này. Chưa có = chưa nghe trả lời, máy chủ có thể đã nhận hoặc chưa. */
+  got?: string
+  /** T2: đã có lượt sau được máy chủ nhận → bản này không còn là bản mới nhất trên máy chủ. */
+  old?: true
+  /** T8: không phải lượt gửi — là bản của máy chủ mà người dùng bắt đầu sửa từ đó. */
+  base?: true
 }
+export const NOTE_COLUMNS = ['title', 'folder_id', 'tags'] as const
 const PER_ROW = 6
-/** Luôn giữ chừng này lượt mới nhất; trong ngày thì giữ nhiều hơn — lần đăng nhập đầu có thể đẩy một lúc cả nghìn ghi chú. */
-const KEEP = 200
-const KEEP_TODAY = 3000
+/** T6: sổ chia 64 ngăn theo id hàng, mỗi lượt chỉ đọc–ghi một ngăn. Mỗi ngăn luôn giữ chừng này lượt mới nhất, trong ngày thì nhiều hơn (lần đăng nhập đầu). */
+const SHARDS = 64
+const KEEP = 24
+const KEEP_TODAY = 400
 const DAY_MS = 86_400_000
 
-const tagOf = (owner: string): string => owner.slice(0, 8)
+const shardKey = (n: number): string => `${BBQ_OWN_WRITES_KEY}:${n}`
+export const OWN_WRITES_KEYS: readonly string[] = Array.from({ length: SHARDS }, (_, n) => shardKey(n))
+function keyOf(id: string): string {
+  let h = 0
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0
+  return shardKey((h >>> 0) % SHARDS)
+}
 
-async function printOf(values: readonly unknown[]): Promise<string> {
+const tagOf = (owner: string): string => owner.slice(0, 8)
+export const sameInstant = (a: string | undefined, b: string): boolean => a !== undefined && new Date(a).getTime() === new Date(b).getTime()
+
+export async function printOf(values: readonly unknown[]): Promise<string> {
   const bytes = new TextEncoder().encode(JSON.stringify(values.map((v) => v ?? null)))
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
   return Array.from(hash.subarray(0, 16), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-async function readBook(): Promise<OwnWrite[]> {
-  const raw = (await chrome.storage.local.get(BBQ_OWN_WRITES_KEY))[BBQ_OWN_WRITES_KEY]
+async function readShard(id: string): Promise<OwnWrite[]> {
+  const key = keyOf(id)
+  const raw = (await chrome.storage.local.get(key))[key]
   return Array.isArray(raw) ? (raw as OwnWrite[]) : []
 }
 
-/** Gọi TRƯỚC khi gửi. Ghi sổ hỏng thì vẫn gửi — cùng lắm sau này hỏi người dùng thêm một lần. */
-export async function rememberWrite(id: string, values: readonly unknown[], at: string): Promise<void> {
+/** Ghi sổ hỏng thì mọi việc vẫn đi tiếp — cùng lắm sau này hỏi người dùng thêm một lần. */
+async function edit(id: string, change: (rows: OwnWrite[]) => OwnWrite[]): Promise<void> {
   try {
-    const print = await printOf(values)
-    await withWebLock(OWN_WRITES_LOCK, async () => {
-      const book = await readBook()
-      const again = book.find((w) => w.id === id && w.print === print)
-      const entry: OwnWrite = { id, print, at: again && new Date(again.at) > new Date(at) ? again.at : at, by: tagOf(DRAFT_OWNER), sent: Date.now() }
-      let ofRow = 0
-      const next = [entry, ...book.filter((w) => w !== again)].filter((w) => w.id !== id || ++ofRow <= PER_ROW)
-      await chrome.storage.local.set({ [BBQ_OWN_WRITES_KEY]: next.filter((w, i) => i < KEEP || (i < KEEP_TODAY && entry.sent - w.sent < DAY_MS)) })
+    await withWebLock(`${OWN_WRITES_LOCK}:${keyOf(id)}`, async () => {
+      const all = await readShard(id)
+      const next = [...change(all.filter((w) => w.id === id)).slice(0, PER_ROW), ...all.filter((w) => w.id !== id)]
+      const now = Date.now()
+      await chrome.storage.local.set({ [keyOf(id)]: next.filter((w, i) => i < KEEP || (i < KEEP_TODAY && now - w.sent < DAY_MS)) })
     })
   } catch (e) {
     console.warn('[BBQOne] Own-write book not updated:', e)
   }
 }
 
-/** Đúng những giá trị này là do máy này gửi? */
-export async function findOwnWrite(id: string, values: readonly unknown[]): Promise<OwnWrite | null> {
+/** Gọi TRƯỚC khi gửi. Trả dấu vân tay để báo kết quả lượt gửi (`confirmWrite` / `forgetWrite`). */
+export async function rememberWrite(id: string, values: readonly unknown[], at: string): Promise<string> {
+  const print = await printOf(values).catch(() => '')
+  await edit(id, (rows) => {
+    const again = rows.find((w) => w.print === print && !w.base)
+    return [{ id, print, at: again && new Date(again.at) > new Date(at) ? again.at : at, by: tagOf(DRAFT_OWNER), sent: Date.now() }, ...rows.filter((w) => w !== again)]
+  })
+  return print
+}
+
+/** Máy chủ đã nhận, trả về giờ `got` → mọi lượt gửi trước đó của hàng này không còn là bản mới nhất nữa. */
+export function confirmWrite(id: string, print: string, got: string): Promise<void> {
+  return edit(id, (rows) => {
+    const mine = rows.find((w) => w.print === print && !w.base)
+    if (!mine) return rows
+    return rows
+      .filter((w) => !w.base || w.sent > mine.sent)
+      .map((w) => (w === mine ? { ...w, got } : w.sent <= mine.sent ? { ...w, old: true as const } : w))
+  })
+}
+
+/** Máy chủ từ chối hẳn → lượt này chưa từng tới nơi. */
+export const forgetWrite = (id: string, print: string): Promise<void> => edit(id, (rows) => rows.filter((w) => w.print !== print || w.base))
+
+/**
+ * T8: ghi chú đang đúng bản máy chủ sắp thành "bản sửa chưa gửi" → ghi dấu của bản đó, để sau này biết máy khác có đổi tên / thư mục của nó không.
+ * Lượt gửi mà máy chủ nhận từ bản này trở đi vẫn giữ (tài khoản mã hóa: bản mã trên máy chủ là của lượt gửi đó, bản mã trên đĩa có thể đã mã hóa lại).
+ */
+export async function rememberNoteBase(row: { id: string; updated_at: string } & Record<(typeof NOTE_COLUMNS)[number], unknown>): Promise<void> {
+  const print = await printOf(NOTE_COLUMNS.map((c) => row[c])).catch(() => '')
+  if (!print) return
+  await edit(row.id, (rows) => [
+    { id: row.id, print, at: row.updated_at, by: tagOf(DRAFT_OWNER), sent: Date.now(), got: row.updated_at, base: true },
+    ...rows.filter((w) => !w.base && (w.got === undefined || new Date(w.got) >= new Date(row.updated_at))),
+  ])
+}
+
+export async function readWrites(id: string): Promise<OwnWrite[]> {
   try {
-    const mine = (await readBook()).filter((w) => w.id === id)
-    if (mine.length === 0) return null
-    const print = await printOf(values)
-    return mine.find((w) => w.print === print) ?? null
+    return (await readShard(id)).filter((w) => w.id === id)
   } catch {
-    return null
+    return []
   }
 }
 
-export const sentByWindow = (write: OwnWrite | null, owner: string | undefined): boolean => !!write && !!owner && write.by === tagOf(owner)
+/**
+ * Bản này trên máy chủ, mang giờ `at`, là do máy này gửi? T2: chưa nghe trả lời thì chỉ so được nội dung; đã nghe trả lời thì giờ phải đúng là giờ đó — cùng nội
+ * dung mà giờ khác là nơi khác vừa đặt lại.
+ */
+export const isOwn = (w: OwnWrite, print: string, at: string): boolean => !w.base && w.print === print && (w.got === undefined ? !w.old : sameInstant(w.got, at))
+
+export const sentByWindow = (write: OwnWrite | undefined, owner: string | undefined): boolean => !!write && !!owner && write.by === tagOf(owner)

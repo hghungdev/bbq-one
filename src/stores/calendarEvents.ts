@@ -1,6 +1,9 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { CALENDAR_EVENTS_CACHE_KEY, CALENDAR_MAX_EVENTS_PER_DAY } from '@/constants/calendar'
+import { BBQ_DATA_OWNER_USER_ID_KEY } from '@/constants/storage'
+import { trackRowsOwner } from '@/services/localFirst/rowsOwner'
+import { useAuthStore } from '@/stores/auth'
 import { calendarEventsService } from '@/services/calendarEvents.service'
 import { localCalendarEventsService } from '@/services/localFirst/localCalendarEvents.service'
 import { normalizeLocalDateKey } from '@/utils/calendarDate'
@@ -98,12 +101,16 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
   /** C16: id sự kiện context này cố ý xóa — persistCache không kéo về từ đĩa; khôi phục thì gỡ ra. */
   const removedIds = new Set<string>()
 
+  const rowsOwner = trackRowsOwner()
+
   function persistCache(): Promise<void> {
     return withWebLock(CALENDAR_CACHE_LOCK, writeCache)
   }
 
   async function writeCache(): Promise<void> {
-    const stored = await chrome.storage.local.get(CALENDAR_EVENTS_CACHE_KEY)
+    const stored = await chrome.storage.local.get([CALENDAR_EVENTS_CACHE_KEY, BBQ_DATA_OWNER_USER_ID_KEY])
+    // T1: như notes.writeCache.
+    if (rowsOwner.foreign(stored[BBQ_DATA_OWNER_USER_ID_KEY], useAuthStore().user?.id)) return
     const disk = readCachedArray<CalendarEvent>(stored[CALENDAR_EVENTS_CACHE_KEY]) ?? []
     events.value = mergeSnapshotWithStored(events.value, disk, isCalendarEventDirty, removedIds)
     await safeCacheWrite({ [CALENDAR_EVENTS_CACHE_KEY]: events.value }, (e) => {
@@ -116,8 +123,17 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
    * dạng mảng, C11).
    */
   async function hydrateFromCache(): Promise<CalendarEvent[] | null> {
+    const started = signOuts
     const before = stampsOf(events.value)
-    const cached = await withWebLock(CALENDAR_CACHE_LOCK, () => chrome.storage.local.get(CALENDAR_EVENTS_CACHE_KEY))
+    const cached = await withWebLock(CALENDAR_CACHE_LOCK, () => chrome.storage.local.get([CALENDAR_EVENTS_CACHE_KEY, BBQ_DATA_OWNER_USER_ID_KEY]))
+    // T1: như notes.readCache.
+    if (started !== signOuts) return null
+    const owner: unknown = cached[BBQ_DATA_OWNER_USER_ID_KEY]
+    if (rowsOwner.foreign(owner, useAuthStore().user?.id)) {
+      forgetRows()
+      return null
+    }
+    rowsOwner.took(owner)
     const stored: unknown = cached[CALENDAR_EVENTS_CACHE_KEY]
     const raw = readCachedArray<CalendarEvent>(stored)
     if (raw && raw.length > 0) {
@@ -134,9 +150,11 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
   let signOuts = 0
 
   /** QC1: như notes.forgetRows. */
-  function forgetRows(): void {
+  function forgetRows(keepFor?: string): void {
+    if (keepFor !== undefined && !rowsOwner.foreign(keepFor)) return
     signOuts++
     events.value = []
+    rowsOwner.forget()
   }
 
   async function loadAll(signedOut = false): Promise<void> {
@@ -182,6 +200,7 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
       siblings.length === 0 ? 0 : Math.max(...siblings.map((e) => e.position)) + 1
     let created: CalendarEvent
     let createdOffline = false
+    const started = signOuts
     const id = crypto.randomUUID() // gửi hỏng rồi tạo trên máy vẫn là một sự kiện (N8)
     try {
       created = await calendarEventsService.create({
@@ -191,7 +210,7 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
         position: nextPos,
       })
     } catch (e) {
-      if (isOnline() && !isNetworkError(e)) throw e
+      if ((isOnline() && !isNetworkError(e)) || started !== signOuts) throw e
       // Offline fallback: tạo trong LocalFirst → autoSync push qua pushLocalToCloud.
       const local = await localCalendarEventsService.create({
         ...input,
@@ -203,6 +222,7 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
       createdOffline = true
     }
     const row = { ...created, event_date: normalizeLocalDateKey(created.event_date) }
+    if (started !== signOuts) return row // T1: đã đăng xuất / đổi người trong lúc chờ
     events.value = [...events.value, row]
     await persistCache()
     if (createdOffline) scheduleAutoSync('calendar-create-offline')

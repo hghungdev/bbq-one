@@ -1,6 +1,5 @@
 import { clearNoteDraft, readNoteDrafts, shouldApplyDraft, type NoteDraft } from '@/services/noteDraft.service'
 import { wroteBefore } from '@/services/guardedUpdate'
-import { sentByWindow } from '@/services/ownWrites.service'
 import { useAccountCryptoStore } from '@/stores/accountCrypto'
 import { useAuthStore } from '@/stores/auth'
 import { useFoldersStore } from '@/stores/folders'
@@ -111,7 +110,7 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
 
 /** Nháp luôn mới hơn mọi thứ cửa sổ của nó đã gửi (ghi nháp trước, gửi sau; gửi xong thì xóa). */
 async function sentBefore(table: 'notes' | 'note_bodies', row: Note | NoteBody, d: NoteDraft): Promise<boolean> {
-  return sentByWindow(await wroteBefore(table, row.id, row), d.owner)
+  return wroteBefore(table, row.id, row, d.owner)
 }
 
 /** Bản trong kho mới hơn nháp → giữ bản đó, cất chữ của nháp vào "Xung đột đồng bộ". */

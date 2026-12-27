@@ -42,7 +42,7 @@ await section('R1 — đóng popup / mất trả lời đúng lúc đang lưu', 
   srv.lose = rpc; await w.notes.updateBody('bA', { content: '<p>két một</p>' }); srv.lose = null
   w = await reopen(); await w.sync.syncFromCache()
   check('R1.3 thư mục bảo mật (đồng bộ nền không có khóa, không so chữ được): cũng không báo nhầm', (await kept(w)).length === 0 && (await C.decryptField(onServer('bA'), FK)) === '<p>két một</p>', await kept(w))
-  check('R1.4 sổ lượt ghi không chứa chữ nào', !/két|gốc|Tên/.test(JSON.stringify(local.m.get('bbqone_own_writes') ?? null)) && (local.m.get('bbqone_own_writes') ?? []).length > 0)
+  check('R1.4 sổ lượt ghi không chứa chữ nào', ((book) => book.length > 0 && !/két|gốc|Tên/.test(JSON.stringify(book)))([...local.m].filter(([k]) => k.startsWith('bbqone_own_writes:')).flatMap(([, v]) => v)))
 
   w = await reset(); srv.fail = (op) => rpc(op) && NET
   await w.notes.updateBody('bA', { content: '<p>gốc A máy này</p>' }); srv.fail = null; other('bA', '<p>gốc A máy kia</p>')

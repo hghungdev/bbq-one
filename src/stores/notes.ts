@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { NOTE_BODIES_CACHE_KEY, NOTES_CACHE_KEY } from '@/constants/storage'
+import { BBQ_DATA_OWNER_USER_ID_KEY, NOTE_BODIES_CACHE_KEY, NOTES_CACHE_KEY } from '@/constants/storage'
+import { rememberNoteBase } from '@/services/ownWrites.service'
+import { trackRowsOwner } from '@/services/localFirst/rowsOwner'
 import { noteBodiesService } from '@/services/noteBodies.service'
 import { notesService } from '@/services/notes.service'
 import {
@@ -214,6 +216,8 @@ export const useNotesStore = defineStore('notes', () => {
     return run
   }
 
+  const rowsOwner = trackRowsOwner()
+
   /** Bản của từng hàng mà cửa sổ này đọc / ghi ở kho lần gần nhất: giờ sửa + chữ. */
   const lastOnDisk = new Map<string, { at: string; text: string }>()
   function rememberDisk(noteRows: readonly Note[], bodyRows: readonly NoteBody[]): void {
@@ -253,13 +257,21 @@ export const useNotesStore = defineStore('notes', () => {
 
   async function writeCache(): Promise<void> {
     // N5: đọc-merge-ghi — không đè mất edit mà context khác (popup/tab/SW) vừa persist.
-    const stored = await chrome.storage.local.get([NOTES_CACHE_KEY, NOTE_BODIES_CACHE_KEY])
+    const stored = await chrome.storage.local.get([NOTES_CACHE_KEY, NOTE_BODIES_CACHE_KEY, BBQ_DATA_OWNER_USER_ID_KEY])
+    // T1: kho đã sang tên người khác → hàng trong RAM (của người trước) không được xuống đó.
+    if (rowsOwner.foreign(stored[BBQ_DATA_OWNER_USER_ID_KEY], useAuthStore().user?.id)) return
     const diskNotes = Array.isArray(stored[NOTES_CACHE_KEY])
       ? (stored[NOTES_CACHE_KEY] as Note[])
       : []
     const diskBodies = Array.isArray(stored[NOTE_BODIES_CACHE_KEY])
       ? (stored[NOTE_BODIES_CACHE_KEY] as NoteBody[])
       : []
+    // T8: bản sạch trên đĩa sắp thành "bản sửa chưa gửi" → nhớ dấu của nó (đúng dạng máy chủ giữ, kể cả khi là bản mã).
+    const cleanOnDisk = new Map(diskNotes.filter((n) => !isRowDirty(n)).map((n) => [n.id, n]))
+    for (const n of notes.value) {
+      const from = isRowDirty(n) ? cleanOnDisk.get(n.id) : undefined
+      if (from) await rememberNoteBase(from)
+    }
     await keepReplacedOnDisk('note', notes.value, diskNotes)
     await keepReplacedOnDisk('note_body', bodies.value, diskBodies)
     notes.value = mergeSnapshotWithStored(notes.value, diskNotes, isRowDirty, removedIds)
@@ -324,13 +336,23 @@ export const useNotesStore = defineStore('notes', () => {
    * đĩa. Ngoài ra hàng nào người dùng vừa sửa / thêm / xóa trong lúc đang đọc thì giữ theo RAM.
    */
   async function readCache(replaceAll: boolean): Promise<{ notes: Note[]; bodies: NoteBody[] } | null> {
+    const started = signOuts
     const before = { notes: stampsOf(notes.value), bodies: stampsOf(bodies.value) }
     const take = <T extends { id: string; updated_at: string }>(disk: T[], ram: T[], stamps: Map<string, string>): T[] =>
       replaceAll ? disk : mergeFreshWithDirtyLocal(disk.filter((r) => !removedIds.has(r.id)), ram, (r) => changedSince(stamps, r))
     const cached = await chrome.storage.local.get([
       NOTES_CACHE_KEY,
       NOTE_BODIES_CACHE_KEY,
+      BBQ_DATA_OWNER_USER_ID_KEY,
     ])
+    // T1: vừa đổi tài khoản trong lúc đang đọc, hoặc kho còn là của người khác → không nhận hàng nào.
+    if (started !== signOuts) return null
+    const owner: unknown = cached[BBQ_DATA_OWNER_USER_ID_KEY]
+    if (rowsOwner.foreign(owner, useAuthStore().user?.id)) {
+      forgetRows()
+      return null
+    }
+    rowsOwner.took(owner)
     const rawNotes = cached[NOTES_CACHE_KEY] as Note[] | undefined
     const rawBodies = cached[NOTE_BODIES_CACHE_KEY] as NoteBody[] | undefined
     // P5: đĩa y hệt RAM (vd hydrate lần 2 khi mở popup) → giữ mảng RAM, danh sách không tính lại.
@@ -349,14 +371,16 @@ export const useNotesStore = defineStore('notes', () => {
   /** U43: tăng mỗi lần đăng xuất — lượt tải bắt đầu trước đó mà về muộn thì bỏ. */
   let signOuts = 0
 
-  /** QC1: tài khoản khác vừa đăng nhập → quên mọi hàng của người trước, không để chúng bị ghi lại vào kho của người mới. */
-  function forgetRows(): void {
+  /** QC1: tài khoản khác vừa đăng nhập → quên mọi hàng của người trước, không để chúng bị ghi lại vào kho của người mới. `keepFor`: đã là hàng của người này thì thôi. */
+  function forgetRows(keepFor?: string): void {
+    if (keepFor !== undefined && !rowsOwner.foreign(keepFor)) return
     signOuts++
     selectNote(null)
     clearSearch()
     notes.value = []
     bodies.value = []
     lastOnDisk.clear()
+    rowsOwner.forget()
   }
 
   /** Trả true = danh sách đang có là đủ và mới. False = mất mạng, máy chủ lỗi, hoặc lượt này bị bỏ vì vừa đăng xuất / đổi tài khoản. */
@@ -567,6 +591,7 @@ export const useNotesStore = defineStore('notes', () => {
       bodyContent = await encryptFieldV2('', acct.key, acct.kid)
     }
     const holdLocal = !folder?.is_secure && holdWritesLocal()
+    const started = signOuts
     let note: Note
     let bodyRow: NoteBody
     let createdOffline = false
@@ -587,6 +612,7 @@ export const useNotesStore = defineStore('notes', () => {
         position: 0,
       })
     } catch (e) {
+      if (started !== signOuts) throw e // T1: đã đăng xuất / đổi người trong lúc chờ → không để rơi vào kho của người sau
       if (!sendLater(e) && !(await parentNotPushed(e, folderId))) {
         // U40: ghi chú đã tạo mà phần nội dung bị từ chối → gỡ đi, không thì còn lại một ghi chú không có nội dung.
         if (halfMadeId) await notesService.delete(halfMadeId).catch(() => {})
@@ -610,6 +636,7 @@ export const useNotesStore = defineStore('notes', () => {
       bodyRow = { ...localBody, user_id: '' } as NoteBody
       createdOffline = true
     }
+    if (started !== signOuts) return note
     let storedNote = note
     let storedBody = bodyRow
     // U40: thư mục bị khóa trong lúc chờ → giữ bản mã hóa, không đưa bản rõ vào RAM.
@@ -941,6 +968,7 @@ export const useNotesStore = defineStore('notes', () => {
     }
     // Ghi chú chưa lên máy chủ thì phần nội dung mới cũng phải chờ nó (khóa ngoại note_id).
     const holdLocal = (!folder?.is_secure && holdWritesLocal()) || awaitingFirstPush(note)
+    const started = signOuts
     let row: NoteBody
     let createdOffline = false
     try {
@@ -952,7 +980,7 @@ export const useNotesStore = defineStore('notes', () => {
         position,
       })
     } catch (e) {
-      if (!sendLater(e)) throw e
+      if (!sendLater(e) || started !== signOuts) throw e
       const localBody = await localNoteBodiesService.create(noteId, {
         id,
         label,
@@ -962,6 +990,7 @@ export const useNotesStore = defineStore('notes', () => {
       row = { ...localBody, user_id: '' } as NoteBody
       createdOffline = true
     }
+    if (started !== signOuts) return row
     let stored = row
     if (folder?.is_secure && key) {
       stored = {

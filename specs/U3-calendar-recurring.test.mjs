@@ -160,7 +160,7 @@ try {
       mergeFreshWithDirtyLocal: (fresh) => fresh,
       mergeSnapshotWithStored: (snap) => snap,
     },
-    '@/stores/undoToast': { useUndoToastStore: () => ({ schedule: async () => {} }) },
+    '@/stores/auth': { useAuthStore: () => ({ user: null, isAuthenticated: false }) }, '@/stores/undoToast': { useUndoToastStore: () => ({ schedule: async () => {} }) },
     '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },
     '@/utils/cacheWrite': {
       safeCacheWrite: async (obj) => {

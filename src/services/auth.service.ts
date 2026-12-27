@@ -1,6 +1,7 @@
 import { AUTH_SESSION_DEADLINE_KEY, SESSION_LOGIN_TIMEOUT_MS } from '@/constants/auth'
 import { createDetachedAuthClient, supabase } from './supabase'
 import { draftsOfOtherAccounts } from '@/services/noteDraft.service'
+import { chromeSessionStorageAdapter } from '@/utils/storage'
 
 /** SEC15: mật khẩu đã đổi nhưng không nhận được phiên mới (mạng rớt đúng lúc) — phiên cũ đã bị thu hồi. */
 export const PASSWORD_CHANGED_RELOGIN = 'Đã đổi mật khẩu. Hãy đăng nhập lại bằng mật khẩu mới.'
@@ -83,6 +84,18 @@ export const authService = {
   async getSession() {
     const { data } = await supabase.auth.getSession()
     return data.session
+  },
+
+  /** T1: ai đang đăng nhập, đọc thẳng phiên lưu trên máy — không chờ làm mới phiên (mở popup lúc mất mạng / máy chủ chậm). */
+  async storedUserId(): Promise<string | null> {
+    const key = (supabase.auth as unknown as { storageKey?: string }).storageKey
+    if (!key) return null
+    try {
+      const id: unknown = JSON.parse((await chromeSessionStorageAdapter.getItem(key)) ?? 'null')?.user?.id
+      return typeof id === 'string' ? id : null
+    } catch {
+      return null
+    }
   },
 
   /**

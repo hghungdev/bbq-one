@@ -228,8 +228,8 @@ check('W2.1 src/App.vue: storage.onChanged listener cho owner key',
   rootAppSrc.includes('chrome.storage.onChanged.addListener') &&
     rootAppSrc.includes('BBQ_DATA_OWNER_USER_ID_KEY'),
   'context cũ (dashboard-tab của A) không biết account đã đổi — Pinia A sẽ persist/push lại')
-check('W2.2 src/App.vue: location.reload cho stale context + flag selfOwnerChange',
-  rootAppSrc.includes('location.reload') && rootAppSrc.includes('selfOwnerChange'),
+check('W2.2 src/App.vue: location.reload cho stale context + nhận ra lượt đổi của chính mình (QC3: settledHere)',
+  rootAppSrc.includes('location.reload') && rootAppSrc.includes('if (settledHere(newValue)) return'),
   'thiếu reload hoặc thiếu flag chống tự-reload context vừa login')
 
 const pagesAppSrc = fs.readFileSync(path.join(ROOT, 'src', 'pages', 'App.vue'), 'utf8')

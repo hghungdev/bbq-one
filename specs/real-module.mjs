@@ -22,6 +22,9 @@ const REAL = {
   './localFirst/cachedEdits': 'services/localFirst/cachedEdits',
   './localStore.service': 'services/localFirst/localStore.service',
   './localFirst/localStore.service': 'services/localFirst/localStore.service',
+  '@/services/localFirst/localStore.service': 'services/localFirst/localStore.service',
+  '@/services/localFirst/rowsOwner': 'services/localFirst/rowsOwner',
+  '@/utils/storage': 'utils/storage',
   '@/types/localFirst': 'types/localFirst',
 }
 const loaded = new WeakMap()

@@ -14,10 +14,8 @@ import {
   type SyncStrategy,
   type ConflictReport,
 } from '@/services/localFirst/syncEngine.service'
-import {
-  ensureLocalDataOwnership,
-  type OwnershipCheckResult,
-} from '@/services/localFirst/dataOwner.service'
+import type { OwnershipCheckResult } from '@/services/localFirst/dataOwner.service'
+import { settleDataOwner, settledHere } from '@/composables/settleDataOwner'
 import CalendarOverflowResolverDialog from '@/components/sync/CalendarOverflowResolverDialog.vue'
 import PostLoginSyncToast from '@/components/sync/PostLoginSyncToast.vue'
 import SyncConflictDialog from '@/components/sync/SyncConflictDialog.vue'
@@ -36,7 +34,6 @@ const syncResult = ref<SyncResult | null>(null)
 const toastVisible = ref(false)
 
 let unsubAuth: (() => void) | null = null
-let selfOwnerChange = false
 
 function onOwnerKeyChanged(
   changes: Record<string, chrome.storage.StorageChange>,
@@ -46,7 +43,7 @@ function onOwnerKeyChanged(
   const { oldValue, newValue } = changes[BBQ_DATA_OWNER_USER_ID_KEY]
   // first-login (undefined→X) và set-lại-cùng-giá-trị: không reload.
   if (oldValue === undefined || newValue === undefined || oldValue === newValue) return
-  if (selfOwnerChange) return // context này là nơi vừa login — runSyncFlow tự xử lý
+  if (settledHere(newValue)) return // chính cửa sổ này vừa dọn kho cho người mới, RAM đã sạch (T1)
   // N3.1: account đổi ở context khác — toàn bộ Pinia state ở đây là của account cũ.
   // Reload là cách duy nhất chắc chắn không persist/push lại data cũ.
   window.location.reload()
@@ -99,53 +96,40 @@ async function finishPushLocalSync(): Promise<void> {
   conflictDialogVisible.value = true
 }
 
-async function runSyncFlow(): Promise<void> {
-  selfOwnerChange = true
+/** `userId`: từ phiên vừa đăng nhập. T1: không hỏi lại máy chủ — chờ mạng ở đây là khoảng hở để hàng của người trước lọt vào màn hình người mới. */
+async function runSyncFlow(userId: string): Promise<void> {
+  // N3: xác định chủ local data TRƯỚC mọi push. Fail-safe: không xác định được → KHÔNG push.
+  let ownership: OwnershipCheckResult
   try {
-    // N3: xác định chủ local data TRƯỚC mọi push. Fail-safe: không xác định được → KHÔNG push.
-    let ownership: OwnershipCheckResult
-    try {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-      const previous = (await chrome.storage.local.get(BBQ_DATA_OWNER_USER_ID_KEY))[BBQ_DATA_OWNER_USER_ID_KEY]
-      if (typeof previous === 'string' && previous !== user.id) {
-        // QC1: RAM ở đây còn hàng chưa gửi của người trước → bỏ TRƯỚC khi dọn kho, không thì chúng bị ghi lại và đẩy lên dưới tên người mới.
-        useNotesStore().forgetRows()
-        useFoldersStore().forgetRows()
-        useCalendarEventsStore().forgetRows()
-      }
-      ownership = await ensureLocalDataOwnership(user.id)
-    } catch (e) {
-      console.error('[BBQOne] Ownership check failed — skip auto-push:', e)
+    ownership = await settleDataOwner(userId)
+  } catch (e) {
+    console.error('[BBQOne] Ownership check failed — skip auto-push:', e)
+    return
+  }
+  if (ownership.status === 'foreign-stashed' && !ownership.restoredOwnStash) {
+    // Data local thuộc account khác — đã stash + purge. Chỉ pull data account mới.
+    await reloadAfterSync()
+    return
+  }
+  try {
+    const overflow = await detectCalendarDayOverflow()
+    if (overflow.days.length > 0) {
+      calendarOverflowReport.value = overflow
+      calendarOverflowVisible.value = true
       return
     }
-    if (ownership.status === 'foreign-stashed' && !ownership.restoredOwnStash) {
-      // Data local thuộc account khác — đã stash + purge. Chỉ pull data account mới.
+    await finishPushLocalSync()
+  } catch (e) {
+    console.error('[BBQOne] Sync pre-flight failed:', e)
+    try {
+      const result = await withWebLock(SYNC_LOCK, () => pushLocalToCloud('use-local'))
+      syncResult.value = result
       await reloadAfterSync()
-      return
+      toastVisible.value = true
+      setTimeout(() => (toastVisible.value = false), 5000)
+    } catch (err) {
+      console.error('[BBQOne] Sync fallback failed:', err)
     }
-    try {
-      const overflow = await detectCalendarDayOverflow()
-      if (overflow.days.length > 0) {
-        calendarOverflowReport.value = overflow
-        calendarOverflowVisible.value = true
-        return
-      }
-      await finishPushLocalSync()
-    } catch (e) {
-      console.error('[BBQOne] Sync pre-flight failed:', e)
-      try {
-        const result = await withWebLock(SYNC_LOCK, () => pushLocalToCloud('use-local'))
-        syncResult.value = result
-        await reloadAfterSync()
-        toastVisible.value = true
-        setTimeout(() => (toastVisible.value = false), 5000)
-      } catch (err) {
-        console.error('[BBQOne] Sync fallback failed:', err)
-      }
-    }
-  } finally {
-    selfOwnerChange = false
   }
 }
 
@@ -172,7 +156,7 @@ onMounted(() => {
   chrome.storage.onChanged.addListener(onOwnerKeyChanged)
   const { data } = supabase.auth.onAuthStateChange((event, session) => {
     if (event === 'SIGNED_IN' && session) {
-      void runSyncFlow()
+      void runSyncFlow(session.user.id)
     }
   })
   unsubAuth = () => data.subscription.unsubscribe()

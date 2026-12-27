@@ -10,7 +10,7 @@ import { encryptField, encryptFieldV2, isEncryptedEnvelope } from '@/utils/secur
 import { calendarEventsService } from './calendarEvents.service'
 import { noteBodiesService } from './noteBodies.service'
 import { notesService } from './notes.service'
-import { isAuthenticated, getCurrentUserId } from './localFirst/authMode'
+import { isAuthenticated, isStillUser, getCurrentUserId } from './localFirst/authMode'
 import { isPushAllowedFor } from './localFirst/dataOwner.service'
 import { isRowMissingOnServerError, isSyncConflictError, stashConflictBackup } from '@/utils/syncConflict'
 import { readCachedRows } from './localFirst/cachedEdits'
@@ -142,6 +142,8 @@ export const syncService = {
     getKey: (folderId: string) => CryptoKey | null,
     /** S2C1: null/undefined = account off; key=null = bật-nhưng-locked (skip plaintext). */
     account?: { key: CryptoKey | null; kid: string } | null,
+    /** T1: người có những hàng này — bản cất ghi tên người đó; phiên đổi sang người khác thì dừng. */
+    userId?: string,
   ): Promise<number> {
     const byId = new Map(folders.map((f) => [f.id, f]))
     const dirtyBodyNoteIds = new Set(
@@ -151,6 +153,7 @@ export const syncService = {
     let count = 0
     const ts = new Date().toISOString()
     for (const n of candidates) {
+      if (userId && !(await isStillUser(userId))) break
       const folder = n.folder_id ? byId.get(n.folder_id) : undefined
       const key = n.folder_id ? getKey(n.folder_id) : null
       const bodies = bodiesForNoteSorted(noteBodies, n.id)
@@ -199,7 +202,7 @@ export const syncService = {
         } catch (e) {
           if (isSyncConflictError(e)) {
             // S2C1.2: backup xuống chrome.storage.local — lưu bản đã mã hóa, không lưu row RAM.
-            await stashConflictBackup('note', { ...n, title })
+            await stashConflictBackup('note', { ...n, title }, 'mine', userId)
             n.synced_at = n.updated_at
             count++
           } else {
@@ -240,7 +243,7 @@ export const syncService = {
           count++
         } catch (e) {
           if (isSyncConflictError(e)) {
-            await stashConflictBackup('note_body', { ...b, label, content })
+            await stashConflictBackup('note_body', { ...b, label, content }, 'mine', userId)
             b.synced_at = b.updated_at
             count++
             continue
@@ -254,11 +257,12 @@ export const syncService = {
   },
 
   /** Push dirty calendar events (created_offline/updated_offline) lên cloud. */
-  async syncDirtyCalendarEventsFromList(events: CalendarEvent[]): Promise<number> {
+  async syncDirtyCalendarEventsFromList(events: CalendarEvent[], userId?: string): Promise<number> {
     const dirty = events.filter(isCalendarEventDirty)
     let count = 0
     const ts = new Date().toISOString()
     for (const ev of dirty) {
+      if (userId && !(await isStillUser(userId))) break
       try {
         const saved = await calendarEventsService.update(
           ev.id,
@@ -278,7 +282,7 @@ export const syncService = {
         count++
       } catch (e) {
         if (isSyncConflictError(e)) {
-          await stashConflictBackup('calendar', ev)
+          await stashConflictBackup('calendar', ev, 'mine', userId)
           ev.synced_at = ev.updated_at
           count++
         }
@@ -337,10 +341,11 @@ export const syncService = {
         folders,
         () => null,
         account,
+        userId,
       )
     }
     if (calendarEvents.length > 0) {
-      count += await this.syncDirtyCalendarEventsFromList(calendarEvents)
+      count += await this.syncDirtyCalendarEventsFromList(calendarEvents, userId)
     }
 
     if (count === 0) return 0

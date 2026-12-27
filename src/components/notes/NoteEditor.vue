@@ -386,9 +386,15 @@ function createFrom(d: Draft): Promise<void> {
 
 async function createNow(d: Draft, title: string): Promise<void> {
   creatingIds.add(d.noteId)
+  const rest: Promise<void>[] = []
   try {
-    const note = await notesStore.createNote(d.folderId, title, (created, body) => {
-      if (d.left) return false
+    await notesStore.createNote(d.folderId, title, (created, body) => {
+      if (d.left) {
+        // Đã chuyển sang chỗ khác: cất nốt chữ vừa gõ vào đúng ghi chú mới. T5: ngay lúc nó hiện trong danh sách — bấm mở liền là thấy đủ chữ.
+        if (d.title !== '' && d.title !== title) rest.push(saveTitle(created.id, d.title))
+        if (d.html !== '') rest.push(saveBody(body.id, d.html))
+        return false
+      }
       d.adopted = true
       titleNoteId = created.id
       adoptedBodyId = body.id
@@ -397,11 +403,6 @@ async function createNow(d: Draft, title: string): Promise<void> {
       return true
     }, { note: d.noteId, body: d.bodyId })
     if (!d.left) return
-    // Đã chuyển sang chỗ khác: cất nốt chữ vừa gõ vào đúng ghi chú mới.
-    const bodyId = notesStore.bodiesForNote(note.id)[0]?.id
-    const rest: Promise<void>[] = []
-    if (d.title !== '' && d.title !== title) rest.push(saveTitle(note.id, d.title))
-    if (d.html !== '' && bodyId) rest.push(saveBody(bodyId, d.html))
     dropNewDraft(d) // sau khi nháp của tên / nội dung đã xếp hàng ghi
     await Promise.all(rest)
   } catch (e) {

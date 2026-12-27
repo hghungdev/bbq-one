@@ -129,7 +129,7 @@ const syncMod = loadTsModule(path.join(ROOT, 'src', 'services', 'sync.service.ts
       },
     },
   },
-  './localFirst/authMode': { isAuthenticated: async () => true, getCurrentUserId: async () => 'u1' },
+  './localFirst/authMode': { isAuthenticated: async () => true, getCurrentUserId: async () => 'u1', isStillUser: async () => true },
   './localFirst/dataOwner.service': { isPushAllowedFor: async () => true },
 })
 
@@ -196,6 +196,7 @@ console.log('\nT2 — services/localFirst/syncEngine.service.ts pushLocalToCloud
 
 const localMem = new Map()
 const localStoreMock = {
+  isDeletedHere: () => false,
   localStore: {
     getArray: async (k) => structuredClone(localMem.get(k) ?? []),
     setArray: async (k, v) => {
@@ -221,7 +222,7 @@ const engine = loadTsModule(path.join(ROOT, 'src', 'services', 'localFirst', 'sy
       }),
     },
   },
-  './authMode': { getCurrentUserId: async () => 'u1' },
+  './authMode': { getCurrentUserId: async () => 'u1', isStillUser: async () => true },
   './dataOwner.service': { isPushAllowedFor: async () => true },
   './localStore.service': localStoreMock,
   '@/types/localFirst': typesLocalFirst,

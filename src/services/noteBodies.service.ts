@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import type { NoteBody } from '@/types'
 import { getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMode'
 import { localNoteBodiesService } from '@/services/localFirst/localNotes.service'
+import { whileDeleting } from '@/services/localFirst/localStore.service'
 import {
   acceptServerRow,
   keepOther,
@@ -89,11 +90,12 @@ export const noteBodiesService = {
 
   async delete(id: string): Promise<void> {
     if (await isAuthenticated()) {
-      const { error } = await supabase.from('note_bodies').delete().eq('id', id)
-      if (error) throw error
-      // Body tạo lúc offline / giữ ở máy còn trong store local-first — không xóa thì push đẩy lại.
-      await localNoteBodiesService.delete(id)
-      return
+      return whileDeleting(id, async () => {
+        const { error } = await supabase.from('note_bodies').delete().eq('id', id)
+        if (error) throw error
+        // Body tạo lúc offline / giữ ở máy còn trong store local-first — không xóa thì push đẩy lại.
+        await localNoteBodiesService.delete(id)
+      })
     }
     await localNoteBodiesService.delete(id)
   },

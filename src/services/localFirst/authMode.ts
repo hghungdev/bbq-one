@@ -36,6 +36,11 @@ export async function isAuthenticated(): Promise<boolean> {
   return !!data.session && !(await mfaService.isPending())
 }
 
+/** T1: phiên lúc này còn đúng là của người này? (đổi tài khoản giữa lượt đồng bộ → dừng, không gửi hàng của người trước bằng phiên của người sau) */
+export async function isStillUser(userId: string): Promise<boolean> {
+  return (await getCurrentUserId().catch(() => null)) === userId
+}
+
 /** Get current user id, throwing if not logged in. Chỉ dùng cho ghi xuống cloud — gọi
  *  hàm này khi đã online; offline path không nên động vào getCurrentUserId. */
 export async function getCurrentUserId(): Promise<string> {

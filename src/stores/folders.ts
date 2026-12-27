@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import { FOLDERS_CACHE_KEY } from '@/constants/storage'
+import { BBQ_DATA_OWNER_USER_ID_KEY, FOLDERS_CACHE_KEY } from '@/constants/storage'
+import { trackRowsOwner } from '@/services/localFirst/rowsOwner'
+import { useAuthStore } from '@/stores/auth'
 import { foldersService } from '@/services/folders.service'
 import { localFoldersService } from '@/services/localFirst/localNotes.service'
 import { useNotesStore } from '@/stores/notes'
@@ -30,14 +32,23 @@ export const useFoldersStore = defineStore('folders', () => {
     () => folders.value.find((f) => f.id === activeFolderId.value) ?? null,
   )
 
+  const rowsOwner = trackRowsOwner()
+
   async function persistCache(): Promise<void> {
+    // T1: kho đã sang tên người khác → không ghi thư mục của người trước xuống đó.
+    if (rowsOwner.foreign((await chrome.storage.local.get(BBQ_DATA_OWNER_USER_ID_KEY))[BBQ_DATA_OWNER_USER_ID_KEY], useAuthStore().user?.id)) return
     await safeCacheWrite({ [FOLDERS_CACHE_KEY]: folders.value }, (e) => {
       loadError.value = e instanceof Error ? e.message : 'Cache write failed'
     })
   }
 
   async function hydrateFromCache(): Promise<void> {
-    const cached = await chrome.storage.local.get(FOLDERS_CACHE_KEY)
+    const started = signOuts
+    const cached = await chrome.storage.local.get([FOLDERS_CACHE_KEY, BBQ_DATA_OWNER_USER_ID_KEY])
+    if (started !== signOuts) return
+    const owner: unknown = cached[BBQ_DATA_OWNER_USER_ID_KEY]
+    if (rowsOwner.foreign(owner, useAuthStore().user?.id)) return forgetRows()
+    rowsOwner.took(owner)
     const raw = readCachedArray<Folder>(cached[FOLDERS_CACHE_KEY])
     if (raw && raw.length > 0) {
       folders.value = raw
@@ -48,10 +59,12 @@ export const useFoldersStore = defineStore('folders', () => {
   let signOuts = 0
 
   /** QC1: như notes.forgetRows. */
-  function forgetRows(): void {
+  function forgetRows(keepFor?: string): void {
+    if (keepFor !== undefined && !rowsOwner.foreign(keepFor)) return
     signOuts++
     folders.value = []
     activeFolderId.value = null
+    rowsOwner.forget()
   }
 
   async function loadAll(signedOut = false): Promise<void> {
@@ -74,11 +87,7 @@ export const useFoldersStore = defineStore('folders', () => {
       await persistCache()
     } catch (e) {
       loadError.value = e instanceof Error ? e.message : 'Load folders failed'
-      const cached = await chrome.storage.local.get(FOLDERS_CACHE_KEY)
-      const raw = readCachedArray<Folder>(cached[FOLDERS_CACHE_KEY])
-      if (raw && raw.length > 0) {
-        folders.value = raw
-      }
+      await hydrateFromCache()
     }
   }
 
@@ -115,15 +124,17 @@ export const useFoldersStore = defineStore('folders', () => {
         : Math.max(...folders.value.map((f) => f.position)) + 1
     let folder: Folder
     let createdOffline = false
+    const started = signOuts
     const id = crypto.randomUUID() // gửi hỏng rồi tạo trên máy vẫn là một thư mục (N8)
     try {
       folder = await foldersService.create(trimmed, position, id)
     } catch (e) {
-      if (isOnline() && !isNetworkError(e)) throw e
+      if ((isOnline() && !isNetworkError(e)) || started !== signOuts) throw e
       const local = await localFoldersService.create(trimmed, position, id)
       folder = { ...local, user_id: '' } as Folder
       createdOffline = true
     }
+    if (started !== signOuts) return folder // T1: đã đăng xuất / đổi người trong lúc chờ
     folders.value = sortFoldersByUpdatedDesc([...folders.value, folder])
     activeFolderId.value = folder.id
     useNotesStore().selectNote(null)

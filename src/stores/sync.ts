@@ -60,7 +60,8 @@ export const useSyncStore = defineStore('sync', () => {
     markSyncing()
     try {
       // N3.1: data local thuộc account khác → không push, báo lỗi rõ thay vì "synced" giả.
-      if (!(await isPushAllowedFor(await getCurrentUserId().catch(() => null)))) {
+      const userId = await getCurrentUserId().catch(() => null)
+      if (!userId || !(await isPushAllowedFor(userId))) {
         markError('Local data belongs to another account — reopen the app to finish account switch.')
         return
       }
@@ -90,9 +91,10 @@ export const useSyncStore = defineStore('sync', () => {
             : account.isEnabled()
               ? { key: account.getContentKey(), kid: account.getDekId() }
               : null,
+          userId,
         )
         // N7b: calendar cũng phải sync tay được — trước đây chỉ notes.
-        await syncService.syncDirtyCalendarEventsFromList(calendarEvents.events)
+        await syncService.syncDirtyCalendarEventsFromList(calendarEvents.events, userId)
       })
       // R1: ghi dấu "đã đồng bộ" xuống kho trước khi nạp lại, không thì các hàng vừa đẩy lại thành chưa đồng bộ.
       await Promise.all([notes.persistCache(), calendarEvents.persistCache()])

@@ -166,7 +166,7 @@ try {
       mergeFreshWithDirtyLocal: (f) => f,
       mergeSnapshotWithStored: (s) => s,
     },
-    '@/stores/undoToast': { useUndoToastStore: () => ({}) },
+    '@/stores/auth': { useAuthStore: () => ({ user: null, isAuthenticated: false }) }, '@/stores/undoToast': { useUndoToastStore: () => ({}) },
     '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },
     '@/utils/cacheWrite': { safeCacheWrite: async () => {} },
     '@/utils/rowsEqual': loadTsModule(path.join(ROOT, 'src', 'utils', 'rowsEqual.ts')), // P5: import mới

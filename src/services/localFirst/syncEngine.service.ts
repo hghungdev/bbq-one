@@ -1,8 +1,8 @@
 import { supabase } from '@/services/supabase'
-import { getCurrentUserId } from './authMode'
+import { getCurrentUserId, isStillUser } from './authMode'
 import { isPushAllowedFor } from './dataOwner.service'
 import { readCachedRows, withCachedEdits } from './cachedEdits'
-import { localStore } from './localStore.service'
+import { isDeletedHere, localStore } from './localStore.service'
 import { rememberRow, type GuardedTable } from '@/services/guardedUpdate'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import type {
@@ -17,6 +17,9 @@ import { detectSyncConflicts } from './conflictDetector'
 import type { ConflictReport } from './conflictDetector'
 import { encryptFieldV2, isEncryptedEnvelope } from '@/utils/secureCrypto'
 import { resolveAccountForPush, type AccountPushContext } from '@/utils/accountSession'
+
+/** T4: đọc lại kho chờ gửi tối đa mỗi chừng này — đủ thưa để cả nghìn hàng không chậm đi. */
+const PRESENCE_MS = 300
 
 export type SyncStrategy = 'use-local' | 'use-cloud' | 'cancel'
 
@@ -124,6 +127,24 @@ export async function pushLocalToCloud(
       .from(table)
       .upsert({ ...row, user_id: userId }, { onConflict: 'id', ignoreDuplicates: !chosen && cached.has(row.id) })
     if (error) throw error
+    // T4: bị xóa đúng lúc đang gửi — máy chủ có thể nhận lệnh xóa trước → xóa lại.
+    if (isDeletedHere(row.id)) await supabase.from(table).delete().eq('id', row.id)
+  }
+  /**
+   * T4: danh sách đọc từ đầu lượt, mà lượt gửi đầu tiên có thể kéo dài. Hàng đã bị xóa (ở đây hoặc ở cửa sổ khác) trong lúc đó thì không gửi nữa.
+   * T1: phiên đổi sang người khác giữa chừng → cũng dừng.
+   */
+  const goneFrom = (key: string): ((row: { id: string; note_id?: string }) => Promise<boolean>) => {
+    let ids = new Set<string>()
+    let readAt = 0
+    return async (row) => {
+      if (isDeletedHere(row.id) || (row.note_id !== undefined && isDeletedHere(row.note_id)) || !(await isStillUser(userId))) return true
+      if (Date.now() - readAt > PRESENCE_MS) {
+        ids = new Set((await localStore.getArray<{ id: string }>(key)).map((r) => r.id))
+        readAt = Date.now()
+      }
+      return !ids.has(row.id)
+    }
   }
   const alreadyThere = (id: string): boolean => !chosen && !!cached.get(id)?.synced_at
 
@@ -136,11 +157,13 @@ export async function pushLocalToCloud(
 
   // 1. Folders trước (notes reference folders)
   const folders = await localStore.getArray<LocalFolder>(LOCAL_STORAGE_KEYS.folders)
+  const folderGone = goneFrom(LOCAL_STORAGE_KEYS.folders)
   for (const folder of folders) {
     if (folder.__synced) {
       syncedFolderIds.add(folder.id)
       continue
     }
+    if (await folderGone(folder)) continue
     try {
       const { __synced: _s, ...rest } = folder
       const { error } = await supabase
@@ -164,11 +187,13 @@ export async function pushLocalToCloud(
   const folderOfLocalNote = new Map(notes.map((n) => [n.id, n.folder_id]))
   /** Note bị giữ lại (account khóa) — body của nó cũng phải chờ (FK note_id). */
   const heldNoteIds = new Set<string>()
+  const noteGone = goneFrom(LOCAL_STORAGE_KEYS.notes)
   for (const note of notes) {
     if (note.__synced || alreadyThere(note.id)) {
       syncedNoteIds.add(note.id)
       continue
     }
+    if (await noteGone(note)) continue
     try {
       const { __synced: _s, ...rest } = withCachedEdits(note, cached.get(note.id))
       const sealed = await sealLocalRowForAccount(
@@ -196,11 +221,13 @@ export async function pushLocalToCloud(
 
   // 3. Note bodies
   const bodies = await localStore.getArray<LocalNoteBody>(LOCAL_STORAGE_KEYS.noteBodies)
+  const bodyGone = goneFrom(LOCAL_STORAGE_KEYS.noteBodies)
   for (const body of bodies) {
     if (body.__synced || alreadyThere(body.id)) {
       syncedBodyIds.add(body.id)
       continue
     }
+    if (await bodyGone(body)) continue
     if (heldNoteIds.has(body.note_id)) {
       result.heldForEncryption = (result.heldForEncryption ?? 0) + 1
       continue
@@ -231,11 +258,13 @@ export async function pushLocalToCloud(
 
   // 4. Bookmarks (push as unencrypted — user có thể set PIN sau)
   const bookmarks = await localStore.getArray<LocalBookmark>(LOCAL_STORAGE_KEYS.bookmarks)
+  const bookmarkGone = goneFrom(LOCAL_STORAGE_KEYS.bookmarks)
   for (const bm of bookmarks) {
     if (bm.__synced) {
       syncedBookmarkIds.add(bm.id)
       continue
     }
+    if (await bookmarkGone(bm)) continue
     try {
       const { __synced: _s, ...rest } = bm
       const { error } = await supabase
@@ -260,11 +289,13 @@ export async function pushLocalToCloud(
   const calendarEvents = await localStore.getArray<LocalCalendarEvent>(
     LOCAL_STORAGE_KEYS.calendarEvents,
   )
+  const eventGone = goneFrom(LOCAL_STORAGE_KEYS.calendarEvents)
   for (const ev of calendarEvents) {
     if (ev.__synced || alreadyThere(ev.id)) {
       syncedCalendarIds.add(ev.id)
       continue
     }
+    if (await eventGone(ev)) continue
     try {
       const { __synced: _s, ...rest } = withCachedEdits(ev, cached.get(ev.id))
       await send('calendar_events', rest)

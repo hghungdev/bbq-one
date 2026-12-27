@@ -211,7 +211,7 @@ try {
     '@/utils/syncConflict': { isSyncConflictError: () => false, nextLocalUpdatedAt: () => T1 },
     '@/services/autoSync.service': { scheduleAutoSync: () => {} }, '@/utils/text': { textCovers: () => true },
     '@/services/sync.service': syncHelpers,
-    '@/stores/undoToast': undoToast,
+    '@/stores/auth': { useAuthStore: () => ({ user: null, isAuthenticated: false }) }, '@/stores/undoToast': undoToast,
     '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },
     '@/utils/cacheWrite': cacheWrite,
     '@/utils/rowsEqual': loadTs('src/utils/rowsEqual.ts'),
