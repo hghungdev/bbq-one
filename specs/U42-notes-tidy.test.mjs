@@ -72,9 +72,9 @@ check('U42.3 bỏ khối "CODE BLOCKS" lặp (component, trích JSON, chữ cứ
 check('U42.4 không có khối code có ngôn ngữ thì không nạp Shiki; đổi sáng / tối thì tô lại; chữ đã đổi trong lúc chờ thì bỏ', /if \(lang\) blocks\.push/.test(plug) && /blocks\.length === 0/.test(plug) && /attributeFilter: \['data-theme'\]/.test(plug) && /view\.isDestroyed \|\| view\.state\.doc !== doc\) return/.test(plug) && /disconnect\(\)/.test(plug), 'chưa đủ')
 
 console.log('\nU42 — bớt bước')
-const auto = (/watch\(\s*\(\) => \[props\.active, folders\.activeFolderId[\s\S]*?\n\)/.exec(list) ?? [''])[0]
+const auto = (/\[\(\) => props\.active, \(\) => folders\.activeFolderId, firstReadable, searching\][\s\S]*?\n\)/.exec(list) ?? [''])[0]
 check('U42.5 vào thư mục → mở sẵn ghi chú đầu; chỉ khi đang ở tab Ghi chú, không giành ghi chú đang mở / dòng tên đang nhập / lúc đang tìm / ghi chú còn khóa',
-  /!active \|\| !folderId \|\| !hasNotes \|\| isSearching \|\| notes\.activeNoteId \|\| notes\.newNote\) return/.test(auto) && /isEncryptedEnvelope\(first\.title\)/.test(auto) && /:active="activeTab === 'notes'"/.test(app), auto ? 'thiếu điều kiện' : 'chưa có watch')
+  /!active \|\| !folderId \|\| !readable \|\| isSearching \|\| notes\.activeNoteId \|\| notes\.newNote\) return/.test(auto) && /firstReadable = computed\([\s\S]{0,160}!isEncryptedEnvelope\(first\.title\)/.test(list) && /:active="activeTab === 'notes'"/.test(app), auto ? 'thiếu điều kiện' : 'chưa có watch')
 const sTpl = template(side)
 const body = (name) => (new RegExp(`function ${name}\\([^)]*\\)[^{]*\\{([\\s\\S]*?)\\n\\}`).exec(side) ?? ['', ''])[1]
 check('U42.6 thư mục mới: nhập tên ngay trong danh sách (không hộp thoại), Enter tạo, Esc thôi, bỏ trống → báo; tạo xong mở sẵn dòng tên ghi chú',

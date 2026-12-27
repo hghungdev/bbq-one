@@ -13,7 +13,7 @@ const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 /** PostgREST giả: bảng trong RAM, insert chậm `delay` ms. */
 function makeRest(uid) {
   const db = { folders: [], notes: [], note_bodies: [] }
-  const api = { db, delay: 0, fail: 0, log: [] }
+  const api = { db, delay: 0, updateDelay: 0, fail: 0, failTable: null, log: [] }
   let seq = 0
   const stamp = () => new Date(Date.UTC(2026, 11, 27, 2, 0, 0) + ++seq * 1000).toISOString()
   api.handle = async (route) => {
@@ -22,6 +22,7 @@ function makeRest(uid) {
     const send = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': '*' }, body: JSON.stringify(body) }).catch(() => {})
     const body = req.postData() ? JSON.parse(req.postData()) : null
     if (t.startsWith('rpc/bbq_update_note')) {
+      if (api.updateDelay) await wait(api.updateDelay)
       const row = db[t.includes('body') ? 'note_bodies' : 'notes'].find((r) => r.id === body.p_id)
       if (!row) return send({ code: 'P0002', message: 'row missing' }, 400)
       for (const k of ['title', 'folder_id', 'tags', 'label', 'content']) if (`p_${k}` in body) row[k] = body[`p_${k}`]
@@ -32,7 +33,7 @@ function makeRest(uid) {
     if (!(t in db)) return send(m === 'GET' ? [] : null)
     if (m === 'POST') {
       if (api.delay) await wait(api.delay)
-      if (api.fail > 0) { api.fail--; return send({ code: '23514', message: 'máy chủ từ chối' }, 400) }
+      if (api.fail > 0 && (!api.failTable || api.failTable === t)) { api.fail--; return send({ code: '23514', message: 'máy chủ từ chối' }, 400) }
       const rows = [body].flat().map((b) => ({ id: b.id ?? crypto.randomUUID(), user_id: uid, position: 0, label: '', content: '', tags: [], created_at: stamp(), ...b, updated_at: stamp(), synced_at: stamp() }))
       for (const r of rows) { const i = db[t].findIndex((x) => x.id === r.id); if (i >= 0) db[t][i] = r; else db[t].push(r) }
       api.log.push(`insert ${t} ${rows.map((r) => r.title ?? '').join()}`)
@@ -48,7 +49,7 @@ function makeRest(uid) {
 }
 
 const FOLDER = (fid, name) => ({ id: fid, name, position: 0, created_at: iso, updated_at: iso, synced_at: iso, is_secure: false, secure_salt: null, pbkdf2_iterations: 600000, secure_verifier_enc: null })
-async function open({ lang = 'vi', theme = 'light', local = {}, online = null } = {}) {
+async function open({ lang = 'vi', theme = 'light', local = {}, session = null, online = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bbq-u40-'))
   const ctx = await chromium.launchPersistentContext(dir, { channel: 'chromium', headless: true, viewport: { width: 800, height: 600 }, args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`] })
   const errors = []
@@ -61,6 +62,7 @@ async function open({ lang = 'vi', theme = 'light', local = {}, online = null } 
   }
   const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'))
   await sw.evaluate((s) => chrome.storage.local.set(s), { bbqone_welcome_seen: true, ui_lang: lang, bbqone_ui_theme: theme, ...local })
+  if (session) await sw.evaluate((s) => chrome.storage.session.set(s), session)
   const newPage = async () => {
     const page = await ctx.newPage()
     page.on('pageerror', (e) => errors.push(e.message))
@@ -187,12 +189,18 @@ async function secure() {
     await add(p); await wait(250); await p.keyboard.type('Tên bí mật'); await p.keyboard.press('Enter'); await p.keyboard.type('nội dung kín'); await wait(3200)
     const disk = () => s.sw.evaluate(async () => JSON.stringify([await chrome.storage.local.get(null), await chrome.storage.session.get(null)]))
     ok('Thư mục bảo mật: tên được lưu (lỗi cũ: mất tên); kho máy + phiên không có chữ thường', (await list(p)).join() === 'Tên bí mật' && !/Tên bí mật|nội dung kín/.test(await disk()), (await list(p)).join())
-    await add(p); await wait(200); await p.keyboard.type('Dở'); await wait(60)
+    // khóa khi đang mở ghi chú có chữ, vừa gõ thêm chưa kịp lưu
+    await p.locator('.note-item__main').first().click(); await wait(300); await prose(p).click(); await wait(250); await p.keyboard.press('Control+End'); await p.keyboard.type(' chưa kịp lưu')
     await p.locator('.folder-item').first().click({ button: 'right' }); await wait(200)
     await p.getByRole('menuitem').filter({ hasText: /Khóa/ }).first().click(); await wait(1500)
     const seen = await p.evaluate(() => [...document.querySelectorAll('.shell__grid input, .note-editor')].map((e) => e.value ?? e.innerText).join(' '))
-    ok('Khóa thư mục: khung soạn không còn tên / nội dung của thư mục đó', !/Dở|bí mật|kín/.test(seen) && !/"Dở"/.test(await disk()), seen.replace(/\s+/g, ' ').slice(0, 120))
+    ok('Khóa thư mục: khung soạn không còn tên / nội dung của thư mục đó', !/bí mật|kín|chưa kịp/.test(seen) && !/chưa kịp/.test(await disk()), seen.replace(/\s+/g, ' ').slice(0, 120))
     await shot(p, '6-da-khoa')
+    await p.keyboard.press('Escape'); await wait(200)
+    await p.locator('.folder-item').first().click({ button: 'right' }); await wait(200)
+    await p.getByRole('menuitem').filter({ hasText: /Mở khóa/ }).first().click(); await wait(300)
+    await p.locator('#secure-pw').fill('Cong-viec-rieng-72!'); await p.locator('#secure-pw').press('Enter'); await p.locator('.secure-modal').waitFor({ state: 'detached', timeout: 15000 }); await wait(900)
+    ok('Khóa ngay sau khi gõ: chữ chưa kịp lưu vẫn còn khi mở khóa lại', /nội dung kín chưa kịp lưu/.test(await prose(p).innerText()), await prose(p).innerText())
     ok('[bảo mật] không lỗi console', s.errors.length === 0, s.errors.slice(0, 2).join(' | '))
   } finally { await s.close() }
 }
@@ -297,7 +305,98 @@ async function tidy(lang, theme) {
   } finally { await s.close() }
 }
 
-const jobs = [() => tidy('vi', 'light'), () => tidy('en', 'dark'), () => basic('vi', 'light'), () => basic('vi', 'dark'), () => basic('en', 'light'), slow, switching, secure]
+/** Các lỗi mất chữ do lượt soi độc lập tìm ra (2026-12-27) — mỗi ca tái hiện đúng một lỗi. */
+async function lostLocal() {
+  const s = await open({ local: seedNotes(note(1, 'A', '<p>a</p>'), note(2, 'B', '<p>b</p>')) })
+  try {
+    const { page: p } = s
+    const row = (t) => p.locator('.note-item__main').filter({ hasText: t }).first()
+    const body = async (n) => (await s.store('bbqone_local_note_bodies')).find((b) => b.note_id === id(n))?.content
+    const typeAt = async (t) => { await prose(p).click(); await wait(250); await p.keyboard.press('Control+End'); await p.keyboard.type(t) }
+    await row('A').click(); await wait(300); await typeAt(' gõ dở')
+    await p.locator('.folder-item').filter({ hasText: 'Gia đình' }).first().click(); await wait(900)
+    ok('Mất chữ 1: đang gõ mà bấm sang thư mục trống → chữ được lưu', (await body(1)) === '<p>a gõ dở</p>', await body(1))
+    await p.locator('.folder-item').filter({ hasText: 'Công việc' }).first().click(); await wait(400)
+    await row('A').click(); await wait(300); await row('B').click(); await wait(300)
+    await prose(p).click(); await wait(250); for (let i = 0; i < 4; i++) await p.keyboard.press('Control+z')
+    await wait(2600)
+    ok('Ctrl+Z sau khi đổi ghi chú: không kéo chữ của ghi chú trước vào', (await prose(p).innerText()).trim() === 'b' && (await body(2)) === '<p>b</p>', await prose(p).innerText())
+    // xóa ghi chú đang mở → không tự mở ghi chú khác (cùng cơ chế với tự khóa tài khoản)
+    await row('B').hover(); await p.locator('.note-item--active').locator('button').last().click(); await wait(250)
+    await p.locator('.list-settings__menu .ds-icon-action--danger').click()
+    await wait(300); await p.locator('.bbqone-overlay button').filter({ hasText: /^Xóa/ }).last().click().catch(() => {}); await wait(700)
+    ok('Đóng ghi chú đang mở (xóa) → không tự bật ghi chú khác lên', (await p.locator('.note-editor__title').count()) === 0, `${await p.locator('.note-editor__title').count()} khung soạn`)
+    // F2
+    await p.locator('.folder-item').filter({ hasText: 'Gia đình' }).first().click(); await wait(300); await p.keyboard.press('F2'); await wait(250)
+    const f2a = await p.locator('.folder-item input').count(); await p.keyboard.press('Escape'); await wait(200)
+    await p.locator('.folder-item').filter({ hasText: 'Công việc' }).first().click(); await wait(300); await p.keyboard.press('F2'); await wait(250)
+    const f2b = [await p.locator('.folder-item input').count(), await p.locator('.note-item input').count()]
+    ok('F2 ngay sau khi bấm thư mục → đổi tên thư mục (kể cả thư mục trống)', f2a === 1 && f2b.join() === '1,0', JSON.stringify([f2a, f2b]))
+    ok('[mất chữ máy] không lỗi console', s.errors.length === 0, s.errors.slice(0, 2).join(' | '))
+  } finally { await s.close() }
+}
+
+/** Mở app khi còn nháp chưa lưu của ghi chú đầu danh sách (popup bị tắt giữa chừng). */
+async function restoreDraft() {
+  const seed = seedNotes(note(1, 'A', '<p>cũ</p>'))
+  // app đọc bộ nhớ đệm trước (luôn có khi đã từng mở) — thiếu nó thì nháp bị bỏ ở mọi phiên bản
+  const cache = { folders_cache: seed.bbqone_local_folders, notes_cache: seed.bbqone_local_notes, note_bodies_cache: seed.bbqone_local_note_bodies }
+  const s = await open({ local: { ...seed, ...cache }, session: { bbqone_note_editor_draft: { bodyId: id(501), noteId: id(1), content: '<p>cũ + nháp</p>', at: '2026-12-27T00:00:00.000Z', baselineUpdatedAt: iso } } })
+  try {
+    const { page: p } = s
+    await wait(800)
+    const shown = (await prose(p).innerText()).trim()
+    await prose(p).click(); await wait(250); await p.keyboard.press('Control+End'); await p.keyboard.type('!'); await wait(2600)
+    const saved = (await s.store('bbqone_local_note_bodies'))[0].content
+    ok('Nháp được khôi phục lúc mở app hiện ngay trong khung soạn đã tự mở; gõ tiếp không ghi đè bằng bản cũ', shown === 'cũ + nháp' && saved === '<p>cũ + nháp!</p>', JSON.stringify({ shown, saved }))
+  } finally { await s.close() }
+}
+
+async function lostOnline() {
+  const seed = (r) => { r.db.folders.push({ ...FOLDER(F1, 'Công việc'), user_id: 'x' }); for (const x of [note(1, 'A', '<p>a</p>'), note(2, 'B', '<p>b</p>'), note(3, 'C', '<p>c</p>')]) for (const [t, v] of [['notes', x.n], ['note_bodies', x.b]]) { const { __synced, ...q } = v; r.db[t].push({ ...q, synced_at: iso, user_id: 'x' }) } }
+  const s = await open({ online: seed })
+  try {
+    const { page: p, rest } = s
+    const row = (t) => p.locator('.note-item__main').filter({ hasText: t }).first()
+    const bodyOf = (t) => { const n = rest.db.notes.filter((x) => x.title === t); return n.length === 1 ? rest.db.note_bodies.filter((b) => b.note_id === n[0].id).map((b) => b.content).join('|') : `${n.length} ghi chú "${t}"` }
+    const typeAt = async (t) => { await prose(p).click(); await wait(200); await p.keyboard.press('Control+End'); await p.keyboard.type(t) }
+    await row('A').waitFor({ timeout: 8000 })
+    // 2: lưu tên xóa dấu "chưa lưu" của nội dung
+    rest.updateDelay = 800
+    await row('A').click(); await wait(300)
+    await title(p).fill('A2'); await p.keyboard.press('Enter'); await p.keyboard.type('XX'); await wait(1000)
+    await row('B').click(); await wait(2500)
+    ok('Mất chữ 2a: sửa tên rồi gõ nội dung khi tên đang lưu, bấm sang ghi chú khác → chữ được lưu', /XX/.test(bodyOf('A2')), bodyOf('A2'))
+    await title(p).fill('B2'); await p.keyboard.press('Enter'); await p.keyboard.type('YY'); await wait(1000)
+    await p.keyboard.press('Control+s'); await wait(3500)
+    ok('Mất chữ 2b: cùng cảnh đó rồi Ctrl+S → chữ được lưu', /YY/.test(bodyOf('B2')), bodyOf('B2'))
+    // 3: chữ vào nhầm ghi chú khi lượt lưu trước chưa xong
+    rest.updateDelay = 1200
+    await row('A2').click(); await wait(400); await typeAt(' AAA'); await row('B2').click(); await wait(60)
+    await add(p); await wait(150); await p.keyboard.type('Mới'); await p.keyboard.press('Enter'); await p.keyboard.type('thân mới'); await wait(5500)
+    ok('Chữ nhầm chỗ 3a: sửa A → bấm B → ＋ ngay: A, B và ghi chú mới đều đúng chữ của mình', /AAA/.test(bodyOf('A2')) && !/AAA|thân/.test(bodyOf('B2')) && bodyOf('Mới') === '<p>thân mới</p>', JSON.stringify([bodyOf('A2'), bodyOf('B2'), bodyOf('Mới')]))
+    await row('A2').click(); await wait(400); await typeAt(' 111'); await row('B2').click(); await typeAt(' 222'); await row('C').click(); await typeAt(' 333'); await row('A2').click(); await wait(250)
+    const back = await prose(p).innerText()
+    await typeAt(' 444'); await wait(6500)
+    ok('Chữ nhầm chỗ 3b: sửa liền A → B → C → quay lại A khi chưa lượt nào lưu xong: không lẫn, quay lại thấy chữ mới', /111/.test(back) && /111 444/.test(bodyOf('A2')) && /222/.test(bodyOf('B2')) && !/111|333/.test(bodyOf('B2')) && /333/.test(bodyOf('C')) && !/222/.test(bodyOf('C')), JSON.stringify([back, bodyOf('A2'), bodyOf('B2'), bodyOf('C')]))
+    // tạo bị từ chối sau khi đã rời đi
+    rest.updateDelay = 0; rest.delay = 500; rest.fail = 1
+    await add(p); await wait(200); await p.keyboard.type('Giữ lại'); await p.keyboard.press('Enter'); await p.keyboard.type('đừng mất tôi'); await row('C').click(); await wait(1800)
+    await add(p); await wait(400)
+    const again = [await title(p).inputValue(), (await prose(p).innerText()).trim()]
+    await title(p).click(); await p.keyboard.press('Enter'); await wait(4000)
+    ok('Máy chủ từ chối sau khi đã rời đi: bấm ＋ lại thấy đủ tên + nội dung, thử lại thì lưu', again.join('|') === 'Giữ lại|đừng mất tôi' && bodyOf('Giữ lại') === '<p>đừng mất tôi</p>', JSON.stringify([again, bodyOf('Giữ lại')]))
+    // ghi chú tạo được mà phần nội dung bị từ chối
+    rest.delay = 50; rest.fail = 3; rest.failTable = 'note_bodies'
+    await add(p); await wait(200); await p.keyboard.type('Trùng'); await p.keyboard.press('Enter'); await wait(700)
+    for (let i = 0; i < 2; i++) { await title(p).click(); await p.keyboard.press('Enter'); await wait(700) }
+    const dup = rest.db.notes.filter((n) => n.title === 'Trùng').length
+    rest.fail = 0; await title(p).click(); await p.keyboard.press('Enter'); await wait(1200)
+    ok('Phần nội dung bị từ chối nhiều lần: không đẻ ghi chú trùng', dup === 0 && rest.db.notes.filter((n) => n.title === 'Trùng').length === 1, `${dup} → ${rest.db.notes.filter((n) => n.title === 'Trùng').length}`)
+  } finally { await s.close() }
+}
+
+const jobs = [lostLocal, lostOnline, restoreDraft, () => tidy('vi', 'light'), () => tidy('en', 'dark'), () => basic('vi', 'light'), () => basic('vi', 'dark'), () => basic('en', 'light'), slow, switching, secure]
 const run = async () => { while (jobs.length) { const j = jobs.shift(); try { await j() } catch (e) { ok(`kịch bản dừng giữa chừng: ${e.message.split('\n')[0]}`, false) } } }
 await Promise.all([run(), run(), run()])
 console.log(`\n${results.filter(Boolean).length} / ${results.length} đạt`)

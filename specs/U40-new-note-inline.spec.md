@@ -21,15 +21,22 @@
 5. Ghi chú cũ **chưa có tên** vẫn mở và sửa nội dung bình thường, không bị ép.
 6. Ctrl+N chỉ chạy ở tab Ghi chú và khi không có hộp thoại (trước đây ở tab Lịch / Bookmark tạo ghi chú rỗng mà không báo).
 
-## Không được mất chữ — ba chỗ dễ sai
+## Không được mất chữ
 
-| Tình huống | Cách xử lý |
+Bản đầu (`1020f60`) suy ra "chữ trong khung thuộc ghi chú nào" từ `activeBodyId` và "đã lưu chưa" từ `notesStore.isDirty` dùng chung. Lượt soi độc lập tái hiện 4 lỗi nặng: mất chữ khi
+bấm sang thư mục trống; lưu tên làm quên lưu nội dung; chữ của A ghi vào B khi mạng chậm; khóa xong ghi chú tự mở lại. Sửa tận gốc:
+
+| Nguyên tắc | Ở đâu |
 |---|---|
-| Đang gõ dở ghi chú A mà bấm ＋ | `startNewNote` gán `newNote` **trước** khi bỏ chọn; NoteEditor nghe bằng watch `flush: 'sync'` → cất HTML của A, dọn khung, lưu A ở nền. Nhớ `stashedBodyId` để watch `activeBodyId` không lưu khung trống đè lên A |
-| Đã đăng nhập, máy chủ tạo chậm mà người dùng gõ nội dung | `createNote` nhận `select(note, body)`; NoteEditor nhớ `adoptedBodyId` → watch `activeBodyId` giữ chữ đang có thay vì nạp body rỗng |
-| Đang tạo mà bấm sang ghi chú B | `select` trả `false` → không giật về; tạo xong thì cất tên + nội dung đã gõ vào đúng ghi chú mới (`saveLeft`), trả lại dấu "chưa lưu" của B |
+| Khung soạn nhớ **đích danh** phần nó đang giữ (`heldId`, `heldDirty`); lưu chỉ theo hai biến này | `saveHeld`, `loadIntoEditor` |
+| Mỗi ghi chú một hàng đợi: một lượt ghi tại một thời điểm, lượt sau lấy bản mới nhất, lỗi thì giữ để thử lại, đọc lại được bản chưa lưu | `src/utils/saveQueue.ts` (nội dung + tên) |
+| Đổi ghi chú là nạp ngay, không chờ mạng; quên lịch sử Ctrl+Z | `loadIntoEditor`, `showContent` |
+| Một watch duy nhất cho mọi thay đổi lựa chọn, đúng thứ tự | rời dòng tên → tên → nội dung → dòng tên mới |
+| Ghi chú vừa tạo từ dòng tên giữ chữ đã gõ; đã chuyển đi thì cất vào đúng ghi chú đó, không giật về | `createNote(select)`, `adoptedBodyId`, `leaveDraft` |
+| Khóa thư mục: lưu nốt khi còn khóa (tối đa 3 giây) → đóng ghi chú → bỏ khóa; quên bản rõ còn treo | `secureFolder.lockFolder`, `notes.flushEditor` |
+| Nội dung đổi từ nơi khác (khôi phục nháp, đồng bộ) mà ở đây chưa gõ → nạp lại | watch `activeBody.content` |
 
-Máy chủ từ chối → giữ nguyên tên + nội dung, báo lỗi dưới dòng tên; Enter ở dòng tên thử lại. Thư mục bị khóa / xóa giữa chừng → bỏ, không giữ bản rõ.
+Máy chủ từ chối: đang ở dòng tên → giữ nguyên, Enter thử lại; đã rời đi → bấm ＋ trong thư mục đó hiện lại tên + nội dung. Ghi chú tạo được mà phần nội dung bị từ chối → gỡ ghi chú đó (không đẻ trùng).
 
 **Giới hạn đã biết:** đã đăng nhập + mạng chậm hơn thời gian gõ tên + đóng popup trong đúng lúc đó → nội dung gõ trong khoảng chờ có thể mất (chưa có body để ghi nháp C8.1).
 Tạo sớm từ chữ đầu làm khoảng này gần như bằng không.
@@ -38,13 +45,15 @@ Tạo sớm từ chữ đầu làm khoảng này gần như bằng không.
 
 `createNote` trong thư mục bảo mật mã hóa **chuỗi rỗng** thay cho tên → tên gõ lúc tạo bị mất (có từ bản đầu).
 
+Khóa thư mục khi đang mở ghi chú: nội dung **vẫn nằm trên màn hình** (có từ 2.5.0) → nay đóng lại, chữ chưa kịp lưu được lưu trước khi khóa.
+
 ## Bỏ
 
 `QuickCreateModal.vue` (nơi dùng còn lại là thư mục mới → U42), khóa `notes.modal.*`, `editor.bodyLabel`, tiêu đề mục "PHẦN NỘI DUNG · n".
 
 ## Test cũ đổi có chủ đích
 
-A1.17 (Ctrl+N), U11 A2 / A3 / A5, X2.6a / b (tên hàm), U19 + U31 (bỏ QuickCreateModal khỏi danh sách).
+A1.17 (Ctrl+N), U11 A2 / A3 / A5, X2.6a / b (tên hàm), U19 + U31 (bỏ QuickCreateModal khỏi danh sách), N10 W-N10.1 (lưu qua hàng đợi), T1.3 (`setContent` gom một chỗ).
 
 ## KHÔNG được đổi
 

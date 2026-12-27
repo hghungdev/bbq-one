@@ -47,7 +47,7 @@ const gone = (k) => !en.includes(`'${k}':`) && !vi.includes(`'${k}':`)
 
 console.log('U40 — stores/notes.ts (CODE THẬT)')
 const KEY = { kid: 'k' }
-function makeStore({ online = true, secure = false, serviceDelay = null, signedIn = false } = {}) {
+function makeStore({ bodyFails = false, online = true, secure = false, serviceDelay = null, signedIn = false } = {}) {
   const calls = []
   let n = 0
   const row = (o) => ({ id: `r${++n}`, user_id: 'u', created_at: 't', updated_at: 't', synced_at: 't', ...o })
@@ -58,8 +58,8 @@ function makeStore({ online = true, secure = false, serviceDelay = null, signedI
   const store = load('src/stores/notes.ts', {
     pinia, vue,
     '@/constants/storage': load('src/constants/storage.ts'),
-    '@/services/noteBodies.service': { noteBodiesService: { create: async (note_id, o) => { calls.push(['body', o.content]); return row({ note_id, ...o }) }, update: async (id, p) => { calls.push(['updateBody', id, p.content]); return p } } },
-    '@/services/notes.service': { notesService: { create: async (o) => { calls.push(['note', o.title]); if (serviceDelay) await serviceDelay; return row(o) }, update: async (id, p) => ({ ...p }) } },
+    '@/services/noteBodies.service': { noteBodiesService: { create: async (note_id, o) => { calls.push(['body', o.content]); if (bodyFails) throw new Error('từ chối'); return row({ note_id, ...o }) }, update: async (id, p) => { calls.push(['updateBody', id, p.content]); return p } } },
+    '@/services/notes.service': { notesService: { create: async (o) => { calls.push(['note', o.title]); if (serviceDelay) await serviceDelay; return row(o) }, update: async (id, p) => ({ ...p }), delete: async (id) => { calls.push(['delete', id]) } } },
     '@/services/localFirst/localNotes.service': { localNotesService: {}, localNoteBodiesService: {} },
     '@/stores/folders': { useFoldersStore: () => ({ folders: [{ id: 'F', is_secure: secure }], alignActiveFolderToNoteFolder: () => {}, isSecureFolder: () => secure }) },
     '@/stores/secureFolder': { useSecureFolderStore: () => ({ getKey: () => (secure ? KEY : null), decryptLoadedSecureRows: async () => {} }) },
@@ -106,12 +106,58 @@ try {
   slow.store.setDirty(true)
   go()
   await p
-  check('U40.4 createNote(select → false): ghi chú vẫn được tạo nhưng không giật người dùng về, không xóa dấu "chưa lưu" của ghi chú đang mở', slow.store.notes.length === 1 && slow.store.activeNoteId === null && slow.store.isDirty === true, JSON.stringify([slow.store.activeNoteId, slow.store.isDirty]))
+  check('U40.4 createNote(select → false): ghi chú vẫn được tạo nhưng không giật người dùng về, không xóa dấu "chưa lưu" của ghi chú đang mở', slow.store.notes.length === 1 && slow.store.activeNoteId === null && slow.store.isDirty === true && typeof slow.store.flushEditor === 'function', JSON.stringify([slow.store.activeNoteId, slow.store.isDirty]))
+  const half = makeStore({ bodyFails: true })
+  const err = await half.store.createNote('F', 'Trùng').then(() => '', (e) => e.message)
+  check('U40.21 ghi chú tạo được mà phần nội dung bị từ chối → gỡ ghi chú đó, báo lỗi (thử lại không đẻ thêm)', err === 'từ chối' && half.calls.some((c) => c[0] === 'delete') && half.store.notes.length === 0, JSON.stringify([err, half.calls]))
   const sec = makeStore({ secure: true })
   const sn = await sec.store.createNote('F', 'Tên bí mật')
   check('U40.5 thư mục bảo mật: tên gõ lúc tạo được mã hóa và lưu (trước đây lưu chuỗi rỗng → mất tên)', sn.title === 'Tên bí mật' && sec.calls[0][1] === 'enc(Tên bí mật)', JSON.stringify([sn.title, sec.calls[0]]))
 } catch (e) {
   check('U40.1 store chạy thật', false, e.message)
+}
+
+console.log('\nU40 — utils/saveQueue.ts (CODE THẬT)')
+try {
+  const Q = load('src/utils/saveQueue.ts').createSaveQueue
+  const tick = () => new Promise((r) => setTimeout(r, 0))
+  const make = (onError = () => true) => {
+    const log = []
+    const gates = []
+    let live = 0
+    let peak = 0
+    const q = Q({ write: (id, v) => new Promise((res, rej) => { live++; peak = Math.max(peak, live); log.push(`${id}:${v}`); gates.push({ ok: () => { live--; res() }, bad: (e) => { live--; rej(e) } }) }), onSaved: () => {}, onError })
+    return { q, log, gates, peak: () => peak }
+  }
+  const a = make()
+  void a.q.save('A', '1'); void a.q.save('A', '2'); void a.q.save('A', '3')
+  const during = [a.log.join(), a.q.unsaved('A')]
+  a.gates[0].ok(); await tick()
+  const second = a.log.join()
+  a.gates[1].ok(); await tick()
+  check('U40.16 cùng một ghi chú: một lượt ghi tại một thời điểm, lượt sau lấy bản mới nhất; đang ghi thì đọc lại được bản mới', during.join('|') === 'A:1|3' && second === 'A:1,A:3' && !a.q.hasUnsaved() && a.peak() === 1, JSON.stringify([during, second]))
+  const b = make()
+  void b.q.save('A', 'x'); void b.q.save('B', 'y')
+  check('U40.17 hai ghi chú khác nhau ghi song song, không lẫn', b.log.join() === 'A:x,B:y' && b.q.unsaved('A') === 'x' && b.q.unsaved('B') === 'y', b.log.join())
+  const c = make()
+  void c.q.save('A', 'x'); c.gates[0].bad(new Error('mạng')); await tick()
+  const kept = c.q.unsaved('A')
+  const r = c.q.retry(); c.gates[1].ok(); await r
+  check('U40.18 ghi lỗi → giữ bản đó, retry ghi lại; onError trả false → bỏ', kept === 'x' && !c.q.hasUnsaved() && c.log.join() === 'A:x,A:x', JSON.stringify([kept, c.log]))
+  const d = make(() => false)
+  void d.q.save('A', 'x'); d.gates[0].bad(new Error('Folder locked')); await tick()
+  const e = make()
+  void e.q.save('A', 'x'); void e.q.save('B', 'y'); e.q.forget((id) => id === 'A')
+  check('U40.19 thư mục khóa: không giữ bản rõ (onError false / forget)', !d.q.hasUnsaved() && e.q.unsaved('A') === undefined && e.q.unsaved('B') === 'y', 'còn giữ')
+  // save gọi đúng lúc lượt trước vừa xong
+  const log = []
+  let q2 = null
+  let again = 1
+  q2 = Q({ write: async (id, v) => { log.push(v) }, onSaved: () => { if (again-- > 0) void Promise.resolve().then(() => q2.save('A', 'sau')) }, onError: () => true })
+  await q2.save('A', 'trước'); await tick(); await tick()
+  check('U40.20 save rơi đúng khe vừa ghi xong không bị bỏ quên', log.join() === 'trước,sau' && !q2.hasUnsaved(), log.join())
+} catch (e) {
+  check('U40.16 nạp được saveQueue', false, e.message)
 }
 
 console.log('\nU40 — khung soạn + danh sách')
@@ -122,10 +168,18 @@ const input = (/<input\s+ref="titleRef"[\s\S]*?\/>/.exec(tpl) ?? [''])[0]
 const fn = (name) => (new RegExp(`function ${name}\\([^)]*\\)[^{]*\\{([\\s\\S]*?)\\n\\}`).exec(js) ?? ['', ''])[1]
 check('U40.6 dòng tên trong khung soạn: aria-required, aria-invalid, có tên; lỗi có role="alert"', /aria-required="true"/.test(input) && /:aria-invalid="titleError !== ''"/.test(input) && /:aria-label="t\('notes\.title'\)"/.test(input) && /v-if="titleError"[^>]*role="alert"/.test(tpl), input ? 'thiếu một phần' : 'chưa có')
 check('U40.7 tên bắt buộc: Enter khi trống → báo + ở lại; chưa có tên thì không tạo; ô nội dung khóa tới khi có tên',
-  /requireTitle\(\)\s*return/.test(fn('onTitleKeydown')) && /if \(d\.started \|\| title === ''\) return/.test(fn('createFrom')) && /contentLocked = computed\(\(\) => notesStore\.newNote !== null && titleBlank\.value\)/.test(js) && /@mousedown="onContentMousedown"/.test(tpl) && /title === '' \|\| title === note\.title\) return/.test(fn('commitTitle')), 'thiếu nhánh')
-const watchBody = (/\(\) => notesStore\.activeBodyId,\s*async \(newId, oldId\) => \{([\s\S]*?)\n {2}\},/.exec(js) ?? ['', ''])[1]
-check('U40.8 không mất chữ: ghi chú vừa tạo giữ chữ đã gõ (return trước applyBody); nội dung cũ đã cất thì không lưu đè bằng khung trống',
-  watchBody.indexOf('newId === adoptedBodyId') > 0 && watchBody.indexOf('newId === adoptedBodyId') < watchBody.indexOf('applyBody(ed, body)') && /oldId && !stashed && ed && notesStore\.isDirty/.test(watchBody) && /createFrom\(draft\)/.test(fn('flushSave')) && /commitTitle\(\)/.test(fn('flushSave')) && /flushSave\(\)/.test(fn('onPopupHideFlush')), 'watch activeBodyId chưa đủ')
+  /requireTitle\(\)\s*return/.test(fn('onTitleKeydown')) && /if \(d\.started \|\| title === ''\) return/.test(fn('createFrom')) && /contentLocked = computed\(\(\) => notesStore\.newNote !== null && titleBlank\.value\)/.test(js) && /@mousedown="onContentMousedown"/.test(tpl) && /title === '' \|\| title === saved\) return/.test(fn('commitTitle')), 'thiếu nhánh')
+const sel = (/watch\(\[\(\) => notesStore\.newNote, \(\) => notesStore\.activeNoteId, \(\) => notesStore\.activeBodyId\], \(\) => \{([\s\S]*?)\n\}\)/.exec(js) ?? ['', ''])[1]
+check('U40.8 không mất chữ, không ghi nhầm: khung soạn nhớ ĐÍCH DANH phần nó đang giữ (heldId); lưu theo heldId + heldDirty, không theo activeBodyId / isDirty chung',
+  /if \(!ed \|\| !heldId \|\| !heldDirty\) return/.test(fn('saveHeld')) && /bodySaves\.save\(heldId,/.test(fn('saveHeld')) && !/activeBodyId|isDirty/.test(fn('saveHeld')) && /^\s*void saveHeld\(\)\s*heldId = bodyId/.test(fn('loadIntoEditor')) &&
+    !/notesStore\.isDirty/.test(js.replace(/\/\*[\s\S]*?\*\//g, '')) && !/updateBody\(/.test(js.replace(/write: \(id, content\) => notesStore\.updateBody\(id, \{ content \}\)/, '')), 'còn đường lưu không qua heldId')
+check('U40.13 đổi lựa chọn: một watch duy nhất, đúng thứ tự (rời dòng tên → tên → nội dung → dòng tên mới); ghi chú vừa tạo giữ chữ đã gõ',
+  sel.indexOf('leaveDraft(d)') > 0 && sel.indexOf('leaveDraft(d)') < sel.indexOf('commitTitle()') && sel.indexOf('commitTitle()') < sel.indexOf('adoptedBodyId') && sel.indexOf('adoptedBodyId') < sel.indexOf('loadIntoEditor(activeBodyId)') && sel.indexOf('loadIntoEditor(activeBodyId)') < sel.indexOf('startDraft(newNote)'), 'thứ tự sai / tách nhiều watch')
+check('U40.14 lưu hết trước khi đóng popup / khóa: tạo dở, tên, nội dung, bản treo; đổi ghi chú thì quên lịch sử Ctrl+Z',
+  /createFrom\(draft\)/.test(fn('flushSave')) && (fn('flushSave').match(/commitTitle\(\)/g) ?? []).length === 2 && /bodySaves\.retry\(\), titleSaves\.retry\(\)/.test(fn('flushSave')) && /flushSave\(\)/.test(fn('onPopupHideFlush')) && /unregisterPlugin\('history'\)[\s\S]*registerPlugin\(history\)/.test(fn('showContent')), 'thiếu')
+const lock = (/async function lockFolder\([\s\S]*?\n {2}\}/.exec(read('src', 'stores', 'secureFolder.ts')) ?? [''])[0]
+check('U40.15 khóa thư mục: lưu nốt khi còn khóa → đóng ghi chú → mới bỏ khóa (trước đây nội dung vẫn nằm trên màn hình)',
+  lock.indexOf('await notes.flushEditor()') > 0 && lock.indexOf('flushEditor') < lock.indexOf('selectNote(null)') && lock.indexOf('selectNote(null)') < lock.indexOf('deleteKey(folderId)') && /bodySaves\.forget/.test(js) && /titleSaves\.forget/.test(js), lock ? 'sai thứ tự' : 'không thấy lockFolder')
 check('U40.9 focus ô nội dung ngay trong phím Enter (không qua commands.focus chờ khung hình → chữ lọt lại ô tên)', /ed\.view\.dom\.focus\(\)/.test(fn('focusContent')) && !/commands\.focus\(/.test(js), 'còn commands.focus')
 const list = read('src', 'components', 'layout', 'NoteList.vue')
 const app = read('src', 'pages', 'App.vue')

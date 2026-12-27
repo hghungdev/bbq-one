@@ -101,8 +101,8 @@ const files = srcFiles()
 const oldSetContent = files.filter(([, s]) => /\.(setContent|clearContent)\([^)]*,\s*(false|true)\s*\)|\.clearContent\(\s*(false|true)\s*\)/.test(s)).map(([f]) => f)
 const editor = read('src', 'components', 'notes', 'NoteEditor.vue')
 const emitFalse = (editor.match(/setContent\([^)]*\{\s*emitUpdate:\s*false\s*\}\s*\)/g) || []).length
-check('T1.3 không còn setContent(…, false) / clearContent(false); NoteEditor gọi setContent(…, { emitUpdate: false }) ở cả 2 chỗ',
-  oldSetContent.length === 0 && emitFalse >= 2,
+check('T1.3 không còn setContent(…, false) / clearContent(false); NoteEditor gọi setContent(…, { emitUpdate: false }) (U40: gom về một chỗ showContent)',
+  oldSetContent.length === 0 && emitFalse >= 1 && (editor.match(/setContent\(/g) || []).length === emitFalse,
   `cũ: ${oldSetContent.join(', ') || '—'} · emitUpdate:false = ${emitFalse}`)
 const ghost = files.filter(([, s]) => /from\s+['"]prosemirror-/.test(s)).map(([f]) => f)
 check("T1.4 không import thẳng 'prosemirror-*' (gói không khai) — dùng '@tiptap/pm/*' (cùng bản với Tiptap)",

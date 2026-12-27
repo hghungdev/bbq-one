@@ -183,16 +183,15 @@ const editorSrc = fs.readFileSync(
 const bgSrc = fs.readFileSync(path.join(ROOT, 'src', 'background.ts'), 'utf8')
 const webLockSrc = fs.readFileSync(path.join(ROOT, 'src', 'utils', 'webLock.ts'), 'utf8')
 
-// W-N10.1: MỌI `await notesStore.updateBody(` trong NoteEditor phải nằm trong try
+// W-N10.1 — U40 (đổi có chủ đích): mọi lượt lưu đi qua hàng đợi (utils/saveQueue, có try/catch chung — U40.16–U40.20 chạy code thật);
+// NoteEditor không còn gọi thẳng updateBody, và lỗi của hàng đợi phải tới onAutosaveFailed.
 {
-  const calls = [...editorSrc.matchAll(/await notesStore\.updateBody\(/g)]
-  const inTry = calls.filter((m) => {
-    const before = editorSrc.slice(Math.max(0, m.index - 300), m.index)
-    return before.lastIndexOf('try {') > before.lastIndexOf('catch')
-  })
+  const direct = [...editorSrc.matchAll(/notesStore\.updateBody\(/g)].length
   check(
-    `W-N10.1 cả ${calls.length} chỗ await updateBody đều trong try (hiện ${inTry.length}/${calls.length})`,
-    calls.length >= 3 && inTry.length === calls.length,
+    'W-N10.1 NoteEditor chỉ lưu qua createSaveQueue, lỗi → onSaveError → onAutosaveFailed',
+    direct === 1 && /write: \(id, content\) => notesStore\.updateBody\(id, \{ content \}\)/.test(editorSrc)
+      && (editorSrc.match(/onError: onSaveError/g) ?? []).length === 2
+      && /function onSaveError\(e: unknown\): boolean \{\s*onAutosaveFailed\(e\)/.test(editorSrc),
     'save chết câm khi note bị xóa từ máy khác — unhandled rejection mỗi 2s',
   )
 }
