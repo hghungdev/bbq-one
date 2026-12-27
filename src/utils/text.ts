@@ -8,6 +8,12 @@ export function spaceBlockBoundaries(html: string): string {
   return html.replace(/<\/(?:p|div|li|pre|blockquote|h[1-6]|tr|td|th)\s*>|<br\s*\/?>/gi, '$& ')
 }
 
+const bareText = (html: string): string => spaceBlockBoundaries(html).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()
+/** Q3: mọi chữ của bản cũ đã nằm liền mạch trong bản mới → ghi đè không mất gì. */
+export function textCovers(next: string, old: string): boolean {
+  return bareText(next).includes(bareText(old))
+}
+
 let inertDoc: Document | null = null
 
 /**

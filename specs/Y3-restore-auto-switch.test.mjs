@@ -95,7 +95,7 @@ try {
     '@/constants/calendar': { CALENDAR_DESCRIPTION_MAX: 2000, CALENDAR_EVENTS_CACHE_KEY: 'calendar_events_cache', CALENDAR_MAX_EVENTS_PER_DAY: 6, CALENDAR_TITLE_MAX: 200 },
     '@/constants/storage': STORAGE, '@/types/localFirst': LOCAL, '@/utils/secureCrypto': { parseEnvelopeV2: () => null }, '@/utils/controlChars': { stripControlChars: (s) => s }, '@/utils/safeUrl': { isSafeBookmarkUrl: () => true },
   })
-  S = load('src/services/backupFile.service.ts', { '@/utils/backupFile': B, '@/utils/backupCrypto': CRYPTO, '@/constants/storage': STORAGE, '@/constants/calendar': { CALENDAR_EVENTS_CACHE_KEY: 'calendar_events_cache' }, '@/types/localFirst': LOCAL })
+  S = load('src/services/backupFile.service.ts', { '@/services/noteDraft.service': { clearAllNoteDrafts: async () => {} }, '@/utils/backupFile': B, '@/utils/backupCrypto': CRYPTO, '@/constants/storage': STORAGE, '@/constants/calendar': { CALENDAR_EVENTS_CACHE_KEY: 'calendar_events_cache' }, '@/types/localFirst': LOCAL })
 } catch (e) {
   check('Y3.1 service nạp được', false, e.message)
 }

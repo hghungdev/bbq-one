@@ -162,7 +162,7 @@ try {
     '@/utils/withTimeout': { withTimeout: (p) => p },
     '@/services/networkReachability.service': { isOnline: () => net.online },
     '@/utils/networkErrors': { isNetworkError: () => false },
-    '@/services/autoSync.service': { scheduleAutoSync: () => {} },
+    '@/services/autoSync.service': { scheduleAutoSync: () => {} }, '@/utils/text': { textCovers: () => true },
     '@/utils/cacheWrite': cacheMod,
   }).useFoldersStore
 } catch (e) {
@@ -219,7 +219,7 @@ try {
     '@/services/networkReachability.service': { isOnline: () => net.online },
     '@/utils/networkErrors': { isNetworkError: () => false },
     '@/utils/syncConflict': { isSyncConflictError: () => false, nextLocalUpdatedAt: () => '' },
-    '@/services/autoSync.service': { scheduleAutoSync: () => {} },
+    '@/services/autoSync.service': { scheduleAutoSync: () => {} }, '@/utils/text': { textCovers: () => true },
     '@/services/sync.service': syncHelpers,
     '@/stores/undoToast': { useUndoToastStore: () => ({}) },
     '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },

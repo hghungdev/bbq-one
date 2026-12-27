@@ -412,7 +412,7 @@ check(
 
 check(
   'W6 onAccountUnlocked mở lại danh sách backup (vừa có key)',
-  (extractFn(appSrc, 'onAccountUnlocked') ?? '').includes('openConflictBackupsForView('),
+  (extractFn(appSrc, 'onAccountUnlocked') ?? '').includes('maybeShowConflictBackups('),
   'mở khóa xong dialog vẫn hiện bản mã',
 )
 

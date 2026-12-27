@@ -18,12 +18,13 @@ try {
   check('U43.1 bản thua xung đột hết "chưa đồng bộ"; sửa tiếp trong lúc đẩy, đẩy lỗi, hàng mới tạo thì vẫn giữ', out.map(isRowDirty).join() === 'false,true,true,true', out.map(isRowDirty).join())
   check('U43.2 áp cho cả ghi chú, nội dung, lịch', (sync.match(/settleStored\((diskNotes|diskBodies|diskCal), pushed, /g) ?? []).length === 3)
   const calls = []
-  const { fetchWithLogoutLimit: f } = run(cut(read('services', 'supabase.ts'), 'const LOGOUT_MS', 'export const supabase'), { fetch: (u, i) => { calls.push(i?.signal instanceof AbortSignal); return 'ok' } })
-  f('https://x.test/auth/v1/logout?scope=global', { method: 'POST' }); f('https://x.test/rest/v1/notes', { method: 'GET' }); f('https://x.test/auth/v1/token', {})
-  check('U43.3 chỉ yêu cầu đăng xuất có giới hạn thời gian', calls.join() === 'true,false,false', calls.join())
+  // QC1 (đổi có chủ đích): mọi yêu cầu đều có hạn chờ, đăng xuất vẫn là 5 giây.
+  const { fetchWithLimits: f } = run(cut(read('services', 'supabase.ts'), 'const LOGOUT_MS', 'export const supabase'), { fetch: async () => ({ status: 200 }), setTimeout: (_, ms) => { calls.push(ms) }, clearTimeout: () => {} })
+  await f('https://x.test/auth/v1/logout?scope=global', { method: 'POST' }); await f('https://x.test/rest/v1/notes', { method: 'GET' }); await f('https://x.test/auth/v1/token', { method: 'POST' }); await f('https://x.test/rest/v1/notes', { method: 'POST', body: 'x'.repeat(100_000) })
+  check('U43.3 hạn chờ: đăng xuất 5 giây, đọc 15, đăng nhập 20, ghi 12 + 1 giây mỗi 50 KB', calls.join() === '5000,15000,20000,14000', calls.join())
 } catch (e) { check('U43 chạy code thật', false, e.message) }
 const app = read('pages', 'App.vue'), notes = read('stores', 'notes.ts')
-check('U43.4 tự khóa 3 giây, chỉ đăng xuất 15 giây', /opts\.signOut \? 15_000 : 3_000/.test(app) && (app.match(/signOut: true/g) ?? []).length === 1)
+check('U43.4 tự khóa 3 giây, chỉ đăng xuất 15 giây', /await notes\.flushEditor\(3_000\)/.test(app) && /async function onLogout\(\): Promise<void> \{\s*await notes\.flushEditor\(15_000\)/.test(app) && (app.match(/flushEditor\(/g) ?? []).length === 2)
 check('U43.5 đăng xuất: cờ ghi xong rồi mới nạp lại kho trên máy, cả ba kho', /await persistLoggedInForContextMenu\(false\)/.test(read('stores', 'auth.ts')) && (app.match(/loadAll\(signedOut\)/g) ?? []).length === 3 && ['folders', 'notes', 'calendarEvents'].every((s) => /if \(!isOnline\(\) && !signedOut\) return/.test(read('stores', `${s}.ts`))))
 check('U43.6 xóa trong lúc tải không hiện lại; khóa thư mục giữa lúc lưu giữ bản mã hóa', /mergeFreshWithDirtyLocal\(keptNotes/.test(notes) && /mergeFreshWithDirtyLocal\(keptBodies/.test(notes) && /folderKeyGone \|\|/.test(notes))
 check('U43.7 hộp chuyển thư mục đóng được khi máy chủ treo', !/function closeMoveModal\(\): void \{\s*if \(busy/.test(read('components', 'layout', 'NoteList.vue')))

@@ -362,6 +362,7 @@ async function saveForm(): Promise<void> {
       })
     } else {
       console.error(e)
+      validationError.value = t('calendar.validation.saveFailed')
     }
   } finally {
     busy.value = false
@@ -961,6 +962,7 @@ html[data-theme='dark'] .cal-modal__lunar {
 
 html[data-theme='dark'] .cal-form__segment--on {
   background: color-mix(in srgb, var(--text-primary) 14%, var(--bg-panel));
+  color: var(--text-primary);
 }
 
 .cal-form__segment:focus-visible {

@@ -1,10 +1,11 @@
 import { supabase } from './supabase'
 import type { NoteBody } from '@/types'
-import { isAuthenticated } from '@/services/localFirst/authMode'
+import { getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMode'
 import { localNoteBodiesService } from '@/services/localFirst/localNotes.service'
 import {
   acceptServerRow,
   isSyncConflictError,
+  keepOther,
   type OptimisticUpdateOptions,
   resolveExpectedServerUpdatedAt,
   throwIfSyncConflict,
@@ -48,23 +49,28 @@ export const noteBodiesService = {
 
   async create(
     noteId: string,
-    row: Pick<NoteBody, 'label' | 'content' | 'position'>,
+    /** `id` do máy này đặt → thử lại sau khi mất phản hồi không đẻ thêm hàng (N8). */
+    row: Pick<NoteBody, 'label' | 'content' | 'position'> & { id?: string },
   ): Promise<NoteBody> {
     if (await isAuthenticated()) {
-      const { data: { user }, error: authErr } = await supabase.auth.getUser()
-      if (authErr) throw authErr
-      if (!user) throw new Error('Not authenticated')
+      const userId = await getCurrentUserId()
       const { data, error } = await supabase
         .from('note_bodies')
         .insert({
+          ...(row.id ? { id: row.id } : {}),
           note_id: noteId,
-          user_id: user.id,
+          user_id: userId,
           label: row.label,
           content: row.content,
           position: row.position,
         })
         .select()
         .single()
+      if (error?.code === '23505' && row.id) {
+        // Id do máy này đặt mà đã có: lượt gửi trước tới nơi nhưng mất phản hồi (Chrome tự gửi lại) → chính là hàng đó.
+        const { data: mine } = await supabase.from('note_bodies').select('*').eq('id', row.id).maybeSingle()
+        if (mine) return acceptServerRow(mine)
+      }
       if (error) throw error
       return acceptServerRow(data)
     }
@@ -101,7 +107,10 @@ export const noteBodiesService = {
             .select('*')
             .eq('id', id)
             .single()
+          // Hàng không còn: để nơi gọi biết là "đã bị xóa ở máy khác", không phải xung đột.
+          if (freshErr?.code === 'PGRST116') throw freshErr
           if (!freshErr && fresh) {
+            await options.beforeOverwrite?.(fresh)
             attempt = await supabase.rpc(
               'bbq_update_note_body_if_current',
               rpcArgs(fresh.updated_at, fresh),
@@ -123,7 +132,7 @@ export const noteBodiesService = {
     }
 
     // Local mode
-    const local = await localNoteBodiesService.update(id, updates)
+    const local = await localNoteBodiesService.update(id, updates, keepOther(options))
     return { ...local, user_id: '' } as NoteBody
   },
 

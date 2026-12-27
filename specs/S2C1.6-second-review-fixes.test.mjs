@@ -264,7 +264,7 @@ notesStore = loadTs('src/stores/notes.ts', {
   '@/utils/withTimeout': { withTimeout: (p) => p },
   '@/utils/networkErrors': { isNetworkError: (e) => e?.network === true },
   '@/utils/syncConflict': { isSyncConflictError: () => false, nextLocalUpdatedAt: () => stamp() },
-  '@/services/autoSync.service': { scheduleAutoSync: () => {} },
+  '@/services/autoSync.service': { scheduleAutoSync: () => {} }, '@/utils/text': { textCovers: () => true },
   '@/services/networkReachability.service': { isOnline: () => net.online },
   '@/services/sync.service': syncSvc,
   '@/stores/undoToast': { useUndoToastStore: () => ({ schedule: async (a) => undoCalls.push(a) }) },
@@ -513,7 +513,7 @@ check(
     /if \(isAuthenticated\.value\) return\s+secure\.lockAll\(\)\s+account\.clearStatus\(\)/.test(watchBlock), // U43
   watchBlock.replace(/\s+/g, ' ').slice(0, 200),
 )
-const logoutBody = extractFn(appSrc, 'onLogout') ?? ''
+const logoutBody = extractFn(appSrc, 'signOutNow') ?? ''
 check(
   'W6 onLogout chốt các xóa đang chờ Undo (commitAllPending) TRƯỚC auth.logout',
   logoutBody.includes('commitAllPending()') && logoutBody.indexOf('commitAllPending()') < logoutBody.indexOf('auth.logout()'),

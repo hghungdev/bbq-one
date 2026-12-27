@@ -58,7 +58,7 @@ function makeNote(id, title) {
 }
 
 function loadSyncWithMocks(notesServiceMock, noteBodiesServiceMock = { update: async () => ({}) }) {
-  const syncConflictReal = loadTsModule(path.join(ROOT, 'src', 'utils', 'syncConflict.ts'), { '@/utils/webLock': loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts'), {}) })
+  const syncConflictReal = loadTsModule(path.join(ROOT, 'src', 'utils', 'syncConflict.ts'), { '@/constants/storage': { BBQ_AUTH_LOGGED_IN_KEY: 'bbq_auth_logged_in', BBQ_DATA_OWNER_USER_ID_KEY: 'bbqone_data_owner_user_id' }, '@/utils/webLock': loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts'), {}) })
   return loadTsModule(SYNC_SERVICE_PATH, {
     '@/constants/storage': {
       NOTES_CACHE_KEY: 'notes_cache',
@@ -182,7 +182,7 @@ syncP3.calendarEventsService = {
   },
 }
 // Re-load with calendar mock wired
-const syncConflictRealP3 = loadTsModule(path.join(ROOT, 'src', 'utils', 'syncConflict.ts'), { '@/utils/webLock': loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts'), {}) })
+const syncConflictRealP3 = loadTsModule(path.join(ROOT, 'src', 'utils', 'syncConflict.ts'), { '@/constants/storage': { BBQ_AUTH_LOGGED_IN_KEY: 'bbq_auth_logged_in', BBQ_DATA_OWNER_USER_ID_KEY: 'bbqone_data_owner_user_id' }, '@/utils/webLock': loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts'), {}) })
 const syncP3b = loadTsModule(SYNC_SERVICE_PATH, {
   '@/constants/storage': {
     NOTES_CACHE_KEY: 'notes_cache',

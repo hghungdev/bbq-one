@@ -5,8 +5,9 @@ import type { Editor } from '@tiptap/core'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import { clearNoteDraft, saveNoteDraft } from '@/services/noteDraft.service'
+import { clearNoteDraft, saveNoteDraft, type DraftRef } from '@/services/noteDraft.service'
 import { isRowMissingOnServerError } from '@/utils/syncConflict'
+import { isNetworkError } from '@/utils/networkErrors'
 import { useFoldersStore } from '@/stores/folders'
 import { useNotesStore } from '@/stores/notes'
 import { useSecureFolderStore } from '@/stores/secureFolder'
@@ -18,11 +19,7 @@ import { copyTextToClipboard } from '@/utils/clipboard'
 import { isEncryptedEnvelope } from '@/utils/secureCrypto'
 import type { EditorView } from '@tiptap/pm/view'
 import { firstBlockText } from '@/utils/text'
-import {
-  handleNoteEditorPaste,
-  noteHtmlNeedsPlainSanitize,
-  sanitizeHtmlToNoteContent,
-} from '@/utils/pastePlainText'
+import { handleNoteEditorPaste } from '@/utils/pastePlainText'
 
 const notesStore = useNotesStore()
 const foldersStore = useFoldersStore()
@@ -42,31 +39,65 @@ let heldId: string | null = null
 let heldDirty = false
 /** Nội dung trong kho ứng với chữ đang hiện (để biết khi nơi khác đổi nó). */
 let heldContent: string | undefined
+/** Q3: bản mà chữ trong khung soạn (theo phần) / tên đang sửa (theo ghi chú) xuất phát từ đó — store so để biết có đang đè bản nơi khác không. */
+const bodyBases = new Map<string, string>()
+const titleBases = new Map<string, string>()
 
 const bodySaves = createSaveQueue({
-  write: (id, content) => notesStore.updateBody(id, { content }),
-  onSaved: () => {
-    if (!heldDirty && !bodySaves.hasUnsaved()) void clearNoteDraft()
-    keepDirtyFlag()
+  write: async (id, content) => {
+    await notesStore.updateBody(id, { content }, bodyBases.get(id))
+    if (id === heldId) bodyBases.set(id, content)
+    else bodyBases.delete(id)
+  },
+  onSaved: (id) => {
+    if (!holdsBody(id)) void clearNoteDraft({ kind: 'body', noteId: '', bodyId: id })
+    afterSaved()
   },
   onError: onSaveError, // N10: mọi lỗi lưu đi qua onAutosaveFailed — không có unhandled rejection
 })
 const titleSaves = createSaveQueue({
-  write: (id, title) => notesStore.updateNote(id, { title }),
-  onSaved: keepDirtyFlag,
+  write: async (id, title) => {
+    await notesStore.updateNote(id, { title }, titleBases.get(id))
+    if (id === titleNoteId) titleBases.set(id, title)
+    else titleBases.delete(id)
+  },
+  onSaved: (id) => {
+    if (!holdsTitle(id)) void clearNoteDraft({ kind: 'title', noteId: id })
+    afterSaved()
+  },
   onError: onSaveError,
 })
+const holdsBody = (id: string): boolean => bodySaves.unsaved(id) !== undefined || (id === heldId && heldDirty)
+const holdsTitle = (id: string): boolean => titleSaves.unsaved(id) !== undefined || (id === titleNoteId && titleTimer !== null)
 
 /** Lưu xong một thứ thì store xóa dấu "chưa lưu" chung → bật lại nếu ở đây còn chữ chưa lưu. */
 function keepDirtyFlag(): void {
   if (heldDirty || bodySaves.hasUnsaved() || titleSaves.hasUnsaved()) notesStore.setDirty(true)
 }
 
+const RETRY_MS = 10_000
+let retryTimer: ReturnType<typeof setTimeout> | null = null
+let saveErrorLine: string | null = null
+function retrySaves(): void {
+  retryTimer = stopTimer(retryTimer)
+  void bodySaves.retry()
+  void titleSaves.retry()
+}
+
+function afterSaved(): void {
+  keepDirtyFlag()
+  // Vừa lưu được một thứ → thử lại luôn những thứ lượt trước bị từ chối; hết sạch thì gỡ dòng báo lỗi.
+  if (bodySaves.hasUnsaved() || titleSaves.hasUnsaved()) retrySaves()
+  else if (saveErrorLine !== null && notesStore.loadError === saveErrorLine) notesStore.loadError = saveErrorLine = null
+}
+
 /** Đã khóa hoặc ghi chú không còn thì thử lại vô ích, và không được giữ bản rõ của thư mục khóa. */
 function onSaveError(e: unknown): boolean {
   onAutosaveFailed(e)
   const locked = e instanceof Error && (e.message === 'Folder locked' || e.message === 'Account locked')
-  return !locked && !isRowMissingOnServerError(e)
+  if (locked || isRowMissingOnServerError(e)) return false
+  retryTimer ??= setTimeout(retrySaves, RETRY_MS)
+  return true
 }
 
 const bodiesForEditor = computed(() => {
@@ -91,39 +122,82 @@ function folderOfBody(bodyId: string): string | null {
   return notesStore.notes.find((n) => n.id === noteId)?.folder_id ?? null
 }
 
-/** Phần đang giữ thuộc thư mục bảo mật → không ghi nháp (nháp là bản rõ). */
-function isSecureHeldBody(): boolean {
-  const folderId = heldId ? folderOfBody(heldId) : null
-  return !!foldersStore.folders.find((f) => f.id === folderId)?.is_secure
-}
-
 function onAutosaveFailed(e: unknown): void {
-  // N10: KHÔNG clearNoteDraft — keystroke còn trong draft. Báo lỗi thay vì chết câm mỗi 2s.
+  // N10: KHÔNG xóa nháp — keystroke còn trong đó. Báo lỗi thay vì chết câm mỗi 2s.
   console.warn('[BBQOne] Autosave failed:', e)
   notesStore.setDirty(true)
-  notesStore.loadError = isRowMissingOnServerError(e)
-    ? 'Note was deleted on another device — your latest text is kept in the draft.'
-    : e instanceof Error
-      ? e.message
-      : 'Autosave failed'
+  notesStore.loadError = saveErrorLine = t(
+    isRowMissingOnServerError(e) ? 'editor.deletedElsewhere' : isNetworkError(e) ? 'app.errorConnect' : 'editor.saveFailed',
+  )
+}
+
+// ── QC1: nháp ────────────────────────────────────────────────────────────────────────────────────────────────────
+// Popup có thể đóng bất cứ lúc nào, trước khi máy chủ kịp trả lời. Mọi chữ chưa lưu nằm trong chrome.storage.session; mở lại thì áp nốt
+// (composables/restoreNoteDrafts). Thư mục bảo mật / tài khoản mã hóa: nháp là bản mã; đang khóa thì không ghi.
+
+type Seal = (text: string) => Promise<string>
+function keepDraft(ref: DraftRef, folderId: string | null, fields: (seal: Seal) => Promise<Record<string, string>>): void {
+  const at = new Date().toISOString()
+  void saveNoteDraft(async () => {
+    const seal = notesStore.sealerFor(folderId)
+    return seal && { ...ref, folderId, at, ...(await fields(seal)) }
+  })
+}
+
+function keepBodyDraft(id: string, content: string): void {
+  const body = notesStore.bodies.find((b) => b.id === id)
+  if (!body) return
+  const baselineUpdatedAt = body.updated_at
+  keepDraft({ kind: 'body', noteId: body.note_id, bodyId: id }, folderOfBody(id), async (seal) => ({ content: await seal(content), baselineUpdatedAt }))
+}
+
+function keepTitleDraft(id: string, title: string): void {
+  const note = notesStore.notes.find((n) => n.id === id)
+  if (!note) return
+  const base = titleBases.get(id) ?? note.title
+  keepDraft({ kind: 'title', noteId: id }, note.folder_id, async (seal) => ({ title: await seal(title), base: await seal(base) }))
+}
+
+function keepNewDraft(d: Draft, title: string, content: string): void {
+  keepDraft({ kind: 'new', noteId: d.noteId, bodyId: d.bodyId }, d.folderId, async (seal) => ({ title: await seal(title), content: await seal(content) }))
+}
+const dropNewDraft = (d: Draft): void => void clearNoteDraft({ kind: 'new', noteId: d.noteId })
+
+/** Ghi nháp cho mọi thứ đang gõ dở. */
+function writeDrafts(): void {
+  draftTimer = stopTimer(draftTimer)
+  if (draft && !draft.adopted) {
+    if (titleBlank.value) dropNewDraft(draft)
+    else keepNewDraft(draft, titleDraft.value.trim(), typedHtml())
+    return
+  }
+  if (heldId && heldDirty && editor.value) keepBodyDraft(heldId, editor.value.getHTML())
+  if (titleNoteId && titleTimer !== null && !titleBlank.value) keepTitleDraft(titleNoteId, titleDraft.value.trim())
 }
 
 /** Throttle ~300ms: draft luôn tươi hơn debounce-save 2s, đủ rẻ để chạy mỗi keystroke. */
 function scheduleDraftWrite(): void {
-  if (draftTimer !== null) return
-  draftTimer = setTimeout(() => {
-    draftTimer = null
-    const ed = editor.value
-    const body = notesStore.bodies.find((b) => b.id === heldId)
-    if (!ed || !body || !heldDirty || isSecureHeldBody()) return
-    void saveNoteDraft({
-      bodyId: body.id,
-      noteId: body.note_id,
-      content: ed.getHTML(),
-      at: new Date().toISOString(),
-      baselineUpdatedAt: body.updated_at,
-    })
-  }, 300)
+  draftTimer ??= setTimeout(writeDrafts, 300)
+}
+
+const typedHtml = (): string => (editor.value && !editor.value.isEmpty ? editor.value.getHTML() : '')
+
+/** Lưu = ghi nháp rồi mới xếp hàng gửi đi: cửa sổ đóng giữa chừng thì vẫn còn. */
+function saveBody(id: string, content: string): Promise<void> {
+  keepBodyDraft(id, content)
+  return bodySaves.save(id, content)
+}
+function saveTitle(id: string, title: string): Promise<void> {
+  keepTitleDraft(id, title)
+  return titleSaves.save(id, title)
+}
+
+/** Khung soạn còn giữ chữ của nháp này? Không truyền gì = còn chữ nào chưa lưu được? */
+function holds(ref?: DraftRef): boolean {
+  if (!ref) return heldDirty || bodySaves.hasUnsaved() || titleSaves.hasUnsaved() || titleTimer !== null || unsent !== null || (draft !== null && !titleBlank.value)
+  if (ref.kind === 'body') return holdsBody(ref.bodyId!)
+  if (ref.kind === 'title') return holdsTitle(ref.noteId)
+  return draft?.noteId === ref.noteId || unsent?.noteId === ref.noteId || creatingIds.has(ref.noteId)
 }
 
 function scheduleSave(): void {
@@ -138,7 +212,7 @@ async function saveHeld(): Promise<void> {
   if (!ed || !heldId || !heldDirty) return
   heldDirty = false
   heldContent = ed.getHTML()
-  await bodySaves.save(heldId, heldContent)
+  await saveBody(heldId, heldContent)
 }
 
 /**
@@ -150,14 +224,12 @@ function loadIntoEditor(bodyId: string | null): void {
   heldDirty = false
   const ed = editor.value
   if (!ed) return
-  heldContent = bodyId ? (bodySaves.unsaved(bodyId) ?? notesStore.bodies.find((b) => b.id === bodyId)?.content) : undefined
-  const raw = heldContent || '<p></p>'
-  const needsSanitize = noteHtmlNeedsPlainSanitize(raw)
-  showContent(ed, needsSanitize ? sanitizeHtmlToNoteContent(raw) : raw)
-  if (needsSanitize) {
-    heldDirty = true
-    scheduleSave()
-  }
+  const unsaved = bodyId ? bodySaves.unsaved(bodyId) : undefined
+  heldContent = unsaved ?? notesStore.bodies.find((b) => b.id === bodyId)?.content
+  if (bodyId && unsaved === undefined) bodyBases.set(bodyId, heldContent ?? '')
+  for (const id of [...bodyBases.keys()]) if (id !== bodyId && bodySaves.unsaved(id) === undefined) bodyBases.delete(id)
+  // Q2: mở ghi chú không được đổi nội dung. Style lạ trong HTML cũ thì schema của khung soạn tự bỏ khi vẽ.
+  showContent(ed, heldContent || '<p></p>')
   notesStore.setDirty(false)
   keepDirtyFlag()
 }
@@ -219,6 +291,7 @@ const editor = useEditor({
 
 /** Lưu mọi thứ đang gõ (Ctrl+S, đóng popup, trước khi khóa) và chờ xong. */
 async function flushSave(): Promise<void> {
+  writeDrafts()
   if (draft) void createFrom(draft)
   void commitTitle()
   void saveHeld()
@@ -229,7 +302,7 @@ async function flushSave(): Promise<void> {
   void saveHeld()
   await Promise.all([bodySaves.retry(), titleSaves.retry()])
 }
-notesStore.setEditorFlush(flushSave)
+notesStore.setEditorFlush(flushSave, holds)
 
 // ── U40: tên ghi chú ngay trong khung soạn; bấm ＋ → nhập tên → ghi chú mới được tạo ──────────────────────────────
 
@@ -237,6 +310,9 @@ notesStore.setEditorFlush(flushSave)
 interface Draft {
   /** Đúng object `notesStore.newNote` của lượt ＋ này. */
   source: unknown
+  /** Id đặt từ lúc bấm ＋: gửi lại, giữ nháp, mở lại popup đều là cùng một ghi chú. */
+  noteId: string
+  bodyId: string
   folderId: string
   started: boolean
   adopted: boolean
@@ -245,8 +321,8 @@ interface Draft {
   html: string
 }
 
-/** Tạo sớm từ vài chữ đầu (không đợi Enter) → gõ xong tên thì máy chủ thường đã xong; phần tên còn lại lưu sau. */
-const CREATE_AFTER_MS = 400
+/** Ngừng gõ tên chừng này (hoặc Enter, rời dòng tên) thì tạo → máy chủ thường nhận trọn tên trong một lượt. */
+const CREATE_AFTER_MS = 800
 const TITLE_SAVE_MS = 600
 
 const titleRef = ref<HTMLInputElement | null>(null)
@@ -261,6 +337,7 @@ let adoptedBodyId: string | null = null
 let focusAfterLoad = false
 /** Lượt tạo đang chạy (flushSave chờ nó). */
 let creating: Promise<void> = Promise.resolve()
+const creatingIds = new Set<string>()
 /** Tạo lỗi sau khi người dùng đã chuyển đi → giữ lại, bấm ＋ trong thư mục đó thì hiện lại để thử tiếp. */
 let unsent: Draft | null = null
 
@@ -299,23 +376,35 @@ function createFrom(d: Draft): Promise<void> {
 }
 
 async function createNow(d: Draft, title: string): Promise<void> {
+  creatingIds.add(d.noteId)
   try {
     const note = await notesStore.createNote(d.folderId, title, (created, body) => {
       if (d.left) return false
       d.adopted = true
       titleNoteId = created.id
       adoptedBodyId = body.id
+      titleBases.set(created.id, created.title)
       if (titleDraft.value.trim() !== created.title) scheduleTitleSave()
       return true
-    })
+    }, { note: d.noteId, body: d.bodyId })
     if (!d.left) return
     // Đã chuyển sang chỗ khác: cất nốt chữ vừa gõ vào đúng ghi chú mới.
     const bodyId = notesStore.bodiesForNote(note.id)[0]?.id
-    if (d.title !== '' && d.title !== title) await titleSaves.save(note.id, d.title)
-    if (d.html !== '' && bodyId) await bodySaves.save(bodyId, d.html)
+    const rest: Promise<void>[] = []
+    if (d.title !== '' && d.title !== title) rest.push(saveTitle(note.id, d.title))
+    if (d.html !== '' && bodyId) rest.push(saveBody(bodyId, d.html))
+    dropNewDraft(d) // sau khi nháp của tên / nội dung đã xếp hàng ghi
+    await Promise.all(rest)
   } catch (e) {
     d.started = false
     console.error(e)
+    if ((e as { code?: unknown } | null)?.code === '23505') {
+      // Id này đã có trên máy chủ (lượt trước tạo dở mà gỡ không được) → lần thử sau dùng id mới.
+      dropNewDraft(d)
+      creatingIds.delete(d.noteId)
+      d.noteId = crypto.randomUUID()
+      d.bodyId = crypto.randomUUID()
+    }
     if (d.left) {
       unsent = d
       notesStore.loadError = t('notes.createFailed', { title: d.title })
@@ -323,14 +412,18 @@ async function createNow(d: Draft, title: string): Promise<void> {
       titleError.value =
         e instanceof Error && e.message === 'Folder locked' ? t('notes.folderLocked') : t('notes.createRetry')
     }
+  } finally {
+    creatingIds.delete(d.noteId)
   }
 }
 
 function startDraft(source: { folderId: string }): void {
-  draft = { source, folderId: source.folderId, started: false, adopted: false, left: false, title: '', html: '' }
+  draft = { source, noteId: crypto.randomUUID(), bodyId: crypto.randomUUID(), folderId: source.folderId, started: false, adopted: false, left: false, title: '', html: '' }
   titleError.value = ''
   titleDraft.value = ''
   if (unsent?.folderId !== source.folderId) return
+  draft.noteId = unsent.noteId
+  draft.bodyId = unsent.bodyId
   titleDraft.value = unsent.title
   if (editor.value && unsent.html) showContent(editor.value, unsent.html)
   unsent = null
@@ -341,7 +434,9 @@ function leaveDraft(d: Draft): void {
   createTimer = stopTimer(createTimer)
   d.left = true
   d.title = titleDraft.value.trim()
-  d.html = editor.value && !editor.value.isEmpty ? editor.value.getHTML() : ''
+  d.html = typedHtml()
+  if (d.title === '') dropNewDraft(d)
+  else keepNewDraft(d, d.title, d.html)
   void createFrom(d)
   titleDraft.value = ''
   loadIntoEditor(null)
@@ -349,16 +444,21 @@ function leaveDraft(d: Draft): void {
 
 function showTitle(): void {
   const id = titleNoteId
-  titleDraft.value = !id || titleSealed.value ? '' : (titleSaves.unsaved(id) ?? notesStore.activeNote?.title ?? '')
+  const stored = notesStore.activeNote?.title ?? ''
+  titleDraft.value = !id || titleSealed.value ? '' : (titleSaves.unsaved(id) ?? stored)
+  if (id && titleSaves.unsaved(id) === undefined) titleBases.set(id, stored)
+  for (const other of [...titleBases.keys()]) if (other !== id && titleSaves.unsaved(other) === undefined) titleBases.delete(other)
 }
 
 /** Một chỗ duy nhất phản ứng khi lựa chọn đổi: rời dòng tên → đổi tên hiển thị → đổi nội dung → mở dòng tên mới. */
 watch([() => notesStore.newNote, () => notesStore.activeNoteId, () => notesStore.activeBodyId], () => {
   const { newNote, activeNoteId, activeBodyId } = notesStore
+  let justCreated: Draft | null = null
   if (draft && newNote !== draft.source) {
     const d = draft
     draft = null
-    if (!d.adopted) leaveDraft(d)
+    if (d.adopted) justCreated = d
+    else leaveDraft(d)
   }
   if (activeNoteId !== titleNoteId) {
     void commitTitle()
@@ -370,16 +470,21 @@ watch([() => notesStore.newNote, () => notesStore.activeNoteId, () => notesStore
     // Ghi chú vừa tạo từ dòng tên: giữ chữ đã gõ trong lúc chờ máy chủ, không nạp nội dung rỗng đè lên.
     adoptedBodyId = null
     heldId = activeBodyId
+    bodyBases.set(activeBodyId, notesStore.activeBody?.content ?? '')
     if (editor.value && !editor.value.isEmpty) {
       heldDirty = true
       keepDirtyFlag()
       scheduleSave()
-      scheduleDraftWrite()
     }
   } else if (activeBodyId !== heldId) {
     loadIntoEditor(activeBodyId)
     if (focusAfterLoad) void nextTick(focusContent)
     focusAfterLoad = false
+  }
+  if (justCreated) {
+    // Nháp "ghi chú mới" đổi thành nháp tên + nội dung của ghi chú vừa có — ghi hai cái kia trước, xóa cái này sau.
+    writeDrafts()
+    dropNewDraft(justCreated)
   }
   if (newNote && !draft) startDraft(newNote)
 })
@@ -394,8 +499,10 @@ watch(
     const id = notesStore.activeBodyId
     if (content === undefined || !id || id !== heldId || heldDirty || content === heldContent) return
     if (bodySaves.unsaved(id) !== undefined || isEncryptedEnvelope(content)) return
-    if (editor.value?.getHTML() === content) heldContent = content
-    else loadIntoEditor(id)
+    if (editor.value?.getHTML() === content) {
+      heldContent = content
+      bodyBases.set(id, content)
+    } else loadIntoEditor(id)
   },
 )
 
@@ -456,18 +563,21 @@ async function commitTitle(): Promise<void> {
   const id = titleNoteId
   const title = titleDraft.value.trim()
   const saved = id ? (titleSaves.unsaved(id) ?? notesStore.notes.find((n) => n.id === id)?.title) : undefined
+  if (id && (title === '' || title === saved) && !holdsTitle(id)) void clearNoteDraft({ kind: 'title', noteId: id })
   if (!id || saved === undefined || title === '' || title === saved) return
-  await titleSaves.save(id, title)
+  await saveTitle(id, title)
 }
 
 function onTitleInput(e: Event): void {
   titleDraft.value = (e.target as HTMLInputElement).value
   titleError.value = ''
+  scheduleDraftWrite()
   if (!draft) {
     scheduleTitleSave()
     return
   }
-  if (titleBlank.value || draft.started || createTimer !== null) return
+  createTimer = stopTimer(createTimer)
+  if (titleBlank.value || draft.started) return
   createTimer = setTimeout(() => {
     createTimer = null
     if (draft) void createFrom(draft)
@@ -572,13 +682,11 @@ defineExpose({ flushSave })
 onBeforeUnmount(() => {
   window.removeEventListener('pagehide', onPopupHideFlush)
   document.removeEventListener('visibilitychange', onVisibilityChangeFlush)
+  writeDrafts()
   cancelScheduledSave()
+  retryTimer = stopTimer(retryTimer)
   createTimer = stopTimer(createTimer)
   void commitTitle()
-  if (draftTimer !== null) {
-    clearTimeout(draftTimer)
-    draftTimer = null
-  }
   void saveHeld()
   notesStore.setEditorFlush(null)
   if (copyFeedbackTimer !== null) {

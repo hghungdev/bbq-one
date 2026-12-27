@@ -16,7 +16,7 @@ export interface SaveQueue {
 export function createSaveQueue(options: {
   write: (id: string, value: string) => Promise<void>
   /** Gọi sau mỗi lượt ghi xong. */
-  onSaved: () => void
+  onSaved: (id: string) => void
   /** Trả false = bỏ bản này, đừng giữ để thử lại. */
   onError: (error: unknown) => boolean
 }): SaveQueue {
@@ -34,7 +34,7 @@ export function createSaveQueue(options: {
           return
         }
         if (waiting.get(id) === value) waiting.delete(id)
-        options.onSaved()
+        options.onSaved(id)
         value = waiting.get(id)
       }
     } finally {

@@ -231,7 +231,7 @@ const settingsSrc = fs.readFileSync(
   'utf8',
 )
 
-const logoutBody = extractFn(appSrc, 'onLogout') ?? ''
+const logoutBody = extractFn(appSrc, 'signOutNow') ?? ''
 check(
   'W1 onLogout: lock() + clearStatus() TRƯỚC auth.logout()',
   logoutBody.includes('account.clearStatus()') &&

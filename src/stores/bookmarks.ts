@@ -10,6 +10,7 @@ import {
 } from '@/services/bookmarkRestore.service'
 import { bookmarksService } from '@/services/bookmarks.service'
 import { isOnline } from '@/services/networkReachability.service'
+import { isAuthenticated } from '@/services/localFirst/authMode'
 import { useUndoToastStore } from '@/stores/undoToast'
 import { useLangStore } from '@/stores/uiLang'
 import type { BookmarkBackup, BookmarkNode } from '@/types/bookmark'
@@ -53,6 +54,13 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     return false
   }
 
+  /** N4: đăng xuất → tên bản sao lưu của tài khoản đó không được còn trên máy cho người sau xem. */
+  async function forgetCachedBackups(): Promise<void> {
+    backups.value = []
+    selectedBackupId.value = null
+    await chrome.storage.local.remove(BOOKMARKS_CACHE_KEY).catch(() => {})
+  }
+
   async function persistBackupsCache(): Promise<void> {
     // N8: không cache plaintext tree đã decrypt của backup mã hóa PIN.
     await safeCacheWrite({
@@ -91,7 +99,8 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
   async function loadBackups(): Promise<void> {
     working.value = true
     try {
-      if (!isOnline()) {
+      // Chưa đăng nhập thì danh sách nằm trên máy, không cần mạng.
+      if (!isOnline() && (await isAuthenticated())) {
         await hydrateBackupsFromCache()
         return
       }
@@ -288,7 +297,7 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
   return {
     liveTree, backups, selectedBackupId, selectedBackup,
     loading, error, notice, lastBackupAt, searchQuery, searchFocusRequest,
-    loadLive, loadBackups, backup, restore, resumeRestore, deleteBackup, exportHTML,
+    loadLive, loadBackups, forgetCachedBackups, backup, restore, resumeRestore, deleteBackup, exportHTML,
     setSearchQuery, clearBookmarkSearch, requestSearchFocus, deleteAllFromBrowser,
   }
 })

@@ -236,7 +236,7 @@ try {
     '@/utils/controlChars': { stripControlChars: (s) => s },
     '@/utils/safeUrl': { isSafeBookmarkUrl: () => true },
   })
-  S = load('src/services/backupFile.service.ts', {
+  S = load('src/services/backupFile.service.ts', { '@/services/noteDraft.service': { clearAllNoteDrafts: async () => {} },
     '@/utils/backupFile': B,
     '@/utils/backupCrypto': C ?? {},
     '@/constants/storage': STORAGE,

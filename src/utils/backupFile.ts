@@ -179,8 +179,11 @@ const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 const COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i
 const B64_RE = /^[A-Za-z0-9+/=_-]*$/
-/** Envelope v1 thật: tiền tố + base64 (không có `<`, khoảng trắng…) — chuỗi giả dạng có chèn thẻ thì lọc như HTML. */
-const ENVELOPE_V1_RE = /^retronote:1:[A-Za-z0-9+/=_-]+$/
+/**
+ * Envelope v1 thật: tiền tố + iv + bản mã, đều base64 (không có `<`, khoảng trắng…) — chuỗi giả dạng có chèn thẻ thì lọc như HTML.
+ * C1: trước đây thiếu phần thứ hai nên không khớp chuỗi thật nào → bản mã bị bọc `<p>`, mở khóa đúng mật khẩu vẫn không đọc được.
+ */
+const ENVELOPE_V1_RE = /^retronote:1:[A-Za-z0-9+/=_-]+:[A-Za-z0-9+/=_-]+$/
 
 type FieldType =
   | 'string' | 'string|null' | 'string[]' | 'number' | 'int' | 'boolean' | 'array'

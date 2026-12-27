@@ -67,9 +67,9 @@ function makeStore({ bodyFails = false, online = true, secure = false, serviceDe
     '@/stores/auth': { useAuthStore: () => ({ isAuthenticated: signedIn }) },
     '@/utils/secureCrypto': { encryptField: enc, encryptFieldV2: enc, decryptField: async (v) => v.replace(/^enc\((.*)\)$/, '$1'), isEncryptedEnvelope: (v) => /^enc\(/.test(v) },
     '@/utils/withTimeout': { withTimeout: (p) => p },
-    '@/utils/networkErrors': { isNetworkError: () => false },
+    '@/utils/networkErrors': { isNetworkError: () => false, isSessionGoneError: () => false },
     '@/utils/syncConflict': { isSyncConflictError: () => false, nextLocalUpdatedAt: () => 't2' },
-    '@/services/autoSync.service': { scheduleAutoSync: () => {} },
+    '@/services/autoSync.service': { scheduleAutoSync: () => {} }, '@/utils/text': { textCovers: () => true },
     '@/services/networkReachability.service': { isOnline: () => online },
     '@/services/sync.service': { isRowDirty: () => false, mergeFreshWithDirtyLocal: (f) => f, mergeSnapshotWithStored: (s) => s },
     '@/stores/undoToast': { useUndoToastStore: () => ({}) },
@@ -137,7 +137,7 @@ try {
   check('U40.22 mã hóa kèm + trộn', false, e.message)
 }
 const sf = read('src', 'stores', 'secureFolder.ts')
-check('U40.24 mở khóa: giải mã từng trường (hàng có nhãn rỗng không mã hóa của bản cũ vẫn đọc được); mật khẩu đổi ở máy khác → đóng ghi chú; tự khóa chờ tối đa 3 giây', /sealedContent \? await decryptField\(b\.content, key\)/.test(sf) && (sf.match(/selectNote\(null\)/g) ?? []).length === 2 && /await notes\.flushEditor\(opts\.signOut \? 15_000 : 3_000\)/.test(read('src', 'pages', 'App.vue')), 'chưa đủ')
+check('U40.24 mở khóa: giải mã từng trường (hàng có nhãn rỗng không mã hóa của bản cũ vẫn đọc được); mật khẩu đổi ở máy khác → đóng ghi chú; tự khóa chờ tối đa 3 giây', /sealedContent \? await openSealedText\(b\.content, key\)/.test(sf) && (sf.match(/selectNote\(null\)/g) ?? []).length === 2 && /await notes\.flushEditor\(3_000\)/.test(read('src', 'pages', 'App.vue')), 'chưa đủ')
 
 check('U40.25 thư mục tạo trong lúc đang tải không biến mất', /const known = new Set\(folders\.value\.map[\s\S]{0,600}!known\.has\(f\.id\) && !fresh\.some/.test(read('src', 'stores', 'folders.ts')), 'chưa giữ')
 
@@ -195,8 +195,8 @@ check('U40.7 tên bắt buộc: Enter khi trống → báo + ở lại; chưa c�
   /requireTitle\(\)\s*return/.test(fn('onTitleKeydown')) && /if \(d\.started \|\| title === ''\) return/.test(fn('createFrom')) && /contentLocked = computed\(\(\) => notesStore\.newNote !== null && titleBlank\.value\)/.test(js) && /@mousedown="onContentMousedown"/.test(tpl) && /title === '' \|\| title === saved\) return/.test(fn('commitTitle')), 'thiếu nhánh')
 const sel = (/watch\(\[\(\) => notesStore\.newNote, \(\) => notesStore\.activeNoteId, \(\) => notesStore\.activeBodyId\], \(\) => \{([\s\S]*?)\n\}\)/.exec(js) ?? ['', ''])[1]
 check('U40.8 không mất chữ, không ghi nhầm: khung soạn nhớ ĐÍCH DANH phần nó đang giữ (heldId); lưu theo heldId + heldDirty, không theo activeBodyId / isDirty chung',
-  /if \(!ed \|\| !heldId \|\| !heldDirty\) return/.test(fn('saveHeld')) && /bodySaves\.save\(heldId,/.test(fn('saveHeld')) && !/activeBodyId|isDirty/.test(fn('saveHeld')) && /^\s*void saveHeld\(\)\s*heldId = bodyId/.test(fn('loadIntoEditor')) &&
-    !/notesStore\.isDirty/.test(js.replace(/\/\*[\s\S]*?\*\//g, '')) && !/updateBody\(/.test(js.replace(/write: \(id, content\) => notesStore\.updateBody\(id, \{ content \}\)/, '')), 'còn đường lưu không qua heldId')
+  /if \(!ed \|\| !heldId \|\| !heldDirty\) return/.test(fn('saveHeld')) && /saveBody\(heldId,/.test(fn('saveHeld')) && /keepBodyDraft\(id, content\)\s*return bodySaves\.save\(id, content\)/.test(fn('saveBody')) && !/activeBodyId|isDirty/.test(fn('saveHeld')) && /^\s*void saveHeld\(\)\s*heldId = bodyId/.test(fn('loadIntoEditor')) &&
+    !/notesStore\.isDirty/.test(js.replace(/\/\*[\s\S]*?\*\//g, '')) && !/updateBody\(/.test(js.replace(/await notesStore\.updateBody\(id, \{ content \}, bodyBases\.get\(id\)\)/, '')), 'còn đường lưu không qua heldId')
 check('U40.13 đổi lựa chọn: một watch duy nhất, đúng thứ tự (rời dòng tên → tên → nội dung → dòng tên mới); ghi chú vừa tạo giữ chữ đã gõ',
   sel.indexOf('leaveDraft(d)') > 0 && sel.indexOf('leaveDraft(d)') < sel.indexOf('commitTitle()') && sel.indexOf('commitTitle()') < sel.indexOf('adoptedBodyId') && sel.indexOf('adoptedBodyId') < sel.indexOf('loadIntoEditor(activeBodyId)') && sel.indexOf('loadIntoEditor(activeBodyId)') < sel.indexOf('startDraft(newNote)'), 'thứ tự sai / tách nhiều watch')
 check('U40.14 lưu hết trước khi đóng popup / khóa: tạo dở, tên, nội dung, bản treo; đổi ghi chú thì quên lịch sử Ctrl+Z',

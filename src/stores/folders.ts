@@ -47,6 +47,13 @@ export const useFoldersStore = defineStore('folders', () => {
   /** U43: tăng mỗi lần đăng xuất — lượt tải bắt đầu trước đó mà về muộn thì bỏ. */
   let signOuts = 0
 
+  /** QC1: như notes.forgetRows. */
+  function forgetRows(): void {
+    signOuts++
+    folders.value = []
+    activeFolderId.value = null
+  }
+
   async function loadAll(signedOut = false): Promise<void> {
     if (signedOut) signOuts++
     const started = signOuts
@@ -183,6 +190,7 @@ export const useFoldersStore = defineStore('folders', () => {
     activeFolder,
     loadError,
     loadAll,
+    forgetRows,
     hydrateFromCache,
     selectFolder,
     alignActiveFolderToNoteFolder,

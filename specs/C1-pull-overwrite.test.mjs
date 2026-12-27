@@ -57,7 +57,7 @@ function check(name, ok, detail) {
 console.log('PART 1 — merge-guard behavior (thực thi sync.service.ts thật, mock imports)')
 
 const stub = {}
-const syncConflictReal = loadTsModule(path.join(ROOT, 'src', 'utils', 'syncConflict.ts'), { '@/utils/webLock': loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts'), {}) })
+const syncConflictReal = loadTsModule(path.join(ROOT, 'src', 'utils', 'syncConflict.ts'), { '@/constants/storage': { BBQ_AUTH_LOGGED_IN_KEY: 'bbq_auth_logged_in', BBQ_DATA_OWNER_USER_ID_KEY: 'bbqone_data_owner_user_id' }, '@/utils/webLock': loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts'), {}) })
 const sync = loadTsModule(SYNC_SERVICE_PATH, {
   '@/constants/storage': {
     NOTES_CACHE_KEY: 'notes_cache',

@@ -47,7 +47,7 @@ globalThis.chrome = {
   storage: {
     session: {
       async get(key) {
-        return { [key]: sessionStore.get(key) }
+        return key === null ? Object.fromEntries(sessionStore) : { [key]: sessionStore.get(key) }
       },
       async set(obj) {
         for (const [k, v] of Object.entries(obj)) sessionStore.set(k, v)
@@ -75,17 +75,20 @@ if (fs.existsSync(SERVICE_PATH)) {
   const svc = loadTsModule(SERVICE_PATH, {
     '@/constants/storage': constantsReal,
   })
-  const { saveNoteDraft, readNoteDraft, clearNoteDraft, shouldApplyDraft } = svc
+  // QC1 (đổi có chủ đích): mỗi thứ chưa lưu một nháp riêng → đọc ra danh sách; ở đây chỉ có một.
+  const { saveNoteDraft, readNoteDrafts, clearNoteDraft, shouldApplyDraft } = svc
+  const readNoteDraft = async () => { const [d = null] = await readNoteDrafts(); if (d) { delete d.owner; delete d.account } return d }
 
   const hasApi =
     typeof saveNoteDraft === 'function'
-    && typeof readNoteDraft === 'function'
+    && typeof readNoteDrafts === 'function'
     && typeof clearNoteDraft === 'function'
     && typeof shouldApplyDraft === 'function'
   check('T1b export đủ save/read/clear/shouldApplyDraft', hasApi, 'thiếu API theo contract spec')
 
   if (hasApi) {
     const draft = {
+      kind: 'body',
       bodyId: 'b1',
       noteId: 'n1',
       content: '<p>typed just before popup died</p>',
@@ -99,7 +102,7 @@ if (fs.existsSync(SERVICE_PATH)) {
       `read = ${JSON.stringify(roundtrip)}`,
     )
 
-    sessionStore.set(constantsReal.BBQ_NOTE_DRAFT_SESSION_KEY ?? 'bbqone_note_editor_draft', {
+    sessionStore.set(`${constantsReal.BBQ_NOTE_DRAFT_SESSION_KEY}:body:b1`, {
       bogus: true,
     })
     check(
@@ -109,7 +112,7 @@ if (fs.existsSync(SERVICE_PATH)) {
     )
 
     await saveNoteDraft(draft)
-    await clearNoteDraft()
+    await clearNoteDraft(draft)
     check('T1e clear xóa draft', (await readNoteDraft()) === null, 'clear không xóa')
 
     const body = { id: 'b1', updated_at: '2026-07-03T10:00:00.000Z' }
@@ -141,10 +144,10 @@ const editorSrc = fs.readFileSync(
   'utf8',
 )
 check(
-  'W2 NoteEditor ghi draft (saveNoteDraft) + xóa sau save (clearNoteDraft) + guard secure (is_secure)',
+  'W2 NoteEditor ghi draft (saveNoteDraft) + xóa sau save (clearNoteDraft) + niêm phong theo thư mục (sealerFor)',
   editorSrc.includes('saveNoteDraft(')
     && editorSrc.includes('clearNoteDraft(')
-    && editorSrc.includes('is_secure'),
+    && /const seal = notesStore\.sealerFor\(folderId\)\s*return seal && /.test(editorSrc),
   'onUpdate chưa ghi draft / save xong chưa dọn / thiếu guard secure-folder (plaintext lọt ra session storage)',
 )
 
@@ -154,7 +157,7 @@ const iRestore = onMountedBlock.indexOf('maybeRestoreNoteDraft()')
 const iRefresh = onMountedBlock.indexOf('refreshStoresFromNetwork().then')
 check(
   'W3 pages/App.vue khôi phục draft trong onMounted TRƯỚC pull',
-  iRestore !== -1 && iRefresh !== -1 && iRestore < iRefresh && appSrc.includes('shouldApplyDraft'),
+  iRestore !== -1 && iRefresh !== -1 && iRestore < iRefresh && fs.readFileSync(path.join(ROOT, 'src', 'composables', 'restoreNoteDrafts.ts'), 'utf8').includes('shouldApplyDraft('),
   `onMounted iRestore=${iRestore}, iRefresh=${iRefresh} — draft không được áp lại (hoặc áp sau pull, thua race)`,
 )
 

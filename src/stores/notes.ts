@@ -12,10 +12,10 @@ import { useSecureFolderStore } from '@/stores/secureFolder'
 import { useAccountCryptoStore } from '@/stores/accountCrypto'
 import { useAuthStore } from '@/stores/auth'
 import type { Note, NoteBody } from '@/types'
-import { decryptField, encryptField, encryptFieldV2, isEncryptedEnvelope } from '@/utils/secureCrypto'
+import { decryptField, encryptField, encryptFieldV2, isEncryptedEnvelope, openSealedText } from '@/utils/secureCrypto'
 import { withTimeout } from '@/utils/withTimeout'
-import { isNetworkError } from '@/utils/networkErrors'
-import { isSyncConflictError, nextLocalUpdatedAt } from '@/utils/syncConflict'
+import { isNetworkError, isSessionGoneError } from '@/utils/networkErrors'
+import { isSyncConflictError, nextLocalUpdatedAt, stashConflictBackup } from '@/utils/syncConflict'
 import { scheduleAutoSync } from '@/services/autoSync.service'
 import { isOnline } from '@/services/networkReachability.service'
 import { isRowDirty, mergeFreshWithDirtyLocal, mergeSnapshotWithStored } from '@/services/sync.service'
@@ -26,6 +26,8 @@ import { sealSecureRowsForCache } from '@/utils/secureCache'
 import { indexBodiesByNote } from '@/utils/noteBodyIndex'
 import { filterNotesByText } from '@/utils/noteSearch'
 import { sameRows } from '@/utils/rowsEqual'
+import { textCovers } from '@/utils/text'
+import type { DraftRef } from '@/services/noteDraft.service'
 
 const NETWORK_LOAD_MS = 12_000
 
@@ -51,6 +53,21 @@ const HOLD_LOCAL = new Error('Encryption status unknown — change kept on this 
 function holdWritesLocal(): boolean {
   return !useAccountCryptoStore().fetched && useAuthStore().isAuthenticated
 }
+
+/**
+ * QC1: hàng chưa từng lên máy chủ (tạo lúc mất mạng / máy chủ lỗi, còn chờ đẩy). Cập nhật thẳng sẽ bị trả "không có hàng" → sửa trên máy,
+ * đồng bộ đẩy sau.
+ */
+function awaitingFirstPush(row: { synced_at: string | null }): boolean {
+  return !row.synced_at && useAuthStore().isAuthenticated
+}
+
+/** Thư mục / ghi chú chứa nó còn chờ đẩy lên (máy chủ báo thiếu hàng cha) → cũng tạo trên máy, đồng bộ đẩy theo đúng thứ tự. */
+const parentNotPushed = (e: unknown): boolean => (e as { code?: unknown } | null)?.code === '23503'
+
+/** Không phải máy chủ từ chối, mà là chưa gửi được lúc này → giữ trên máy, đồng bộ gửi sau. */
+const sendLater = (e: unknown): boolean =>
+  e === HOLD_LOCAL || !isOnline() || isNetworkError(e) || isSessionGoneError(e) || parentNotPushed(e)
 
 /** S2C1.6: key lúc bắt đầu mutation còn là key hiện tại? lockNow chạy xong giữa chừng → không. */
 function keyStillHeld(key: CryptoKey): boolean {
@@ -144,7 +161,8 @@ export const useNotesStore = defineStore('notes', () => {
     // P4: RAM có đủ ghi chú (cache + kho máy) → tìm ngay trên chữ, không đọc lại kho từ đĩa.
     const fromStore = filterNotesByText(notes.value, bodiesByNote.value, q)
     setSearchResults(fromStore)
-    if (!useAuthStore().isAuthenticated) {
+    // N11: tài khoản bật mã hóa → máy chủ chỉ có bản mã, tìm không ra gì mà lại nhận từ khóa dạng đọc được.
+    if (!useAuthStore().isAuthenticated || holdWritesLocal() || useAccountCryptoStore().isEnabled()) {
       searchLoading.value = false
       return
     }
@@ -279,6 +297,15 @@ export const useNotesStore = defineStore('notes', () => {
   /** U43: tăng mỗi lần đăng xuất — lượt tải bắt đầu trước đó mà về muộn thì bỏ. */
   let signOuts = 0
 
+  /** QC1: tài khoản khác vừa đăng nhập → quên mọi hàng của người trước, không để chúng bị ghi lại vào kho của người mới. */
+  function forgetRows(): void {
+    signOuts++
+    selectNote(null)
+    clearSearch()
+    notes.value = []
+    bodies.value = []
+  }
+
   async function loadAll(signedOut = false): Promise<void> {
     if (signedOut) signOuts++
     const started = signOuts
@@ -354,8 +381,102 @@ export const useNotesStore = defineStore('notes', () => {
 
   /** U40: NoteEditor đăng ký cách lưu mọi thứ đang gõ → nơi khác (khóa thư mục) gọi được trước khi bỏ khóa. */
   let editorFlush: (() => Promise<void>) | null = null
-  function setEditorFlush(fn: (() => Promise<void>) | null): void {
+  /** QC1: khung soạn còn giữ chữ chưa lưu của nháp này? Không truyền nháp = còn giữ bất cứ thứ gì? */
+  let editorHolds: ((draft?: DraftRef) => boolean) | null = null
+  function setEditorFlush(fn: (() => Promise<void>) | null, holds: ((draft?: DraftRef) => boolean) | null = null): void {
     editorFlush = fn
+    editorHolds = holds
+  }
+  const editorHoldsDraft = (draft?: DraftRef): boolean => editorHolds?.(draft) ?? false
+
+  /**
+   * QC1: cách niêm phong chữ thuộc thư mục này trước khi cất ra ngoài RAM (nháp, bản bị đè): thư mục bảo mật → khóa thư mục, tài khoản mã hóa →
+   * khóa tài khoản, còn lại → để nguyên. `null` = đang khóa, không được cất.
+   */
+  function sealerFor(folderId: string | null): ((text: string) => Promise<string>) | null {
+    if (useFoldersStore().isSecureFolder(folderId)) {
+      const key = useSecureFolderStore().getKey(folderId!)
+      return key && ((text) => encryptField(text, key))
+    }
+    const account = useAccountCryptoStore()
+    if (!account.isEnabled()) return async (text) => text
+    const key = account.getContentKey()
+    const kid = account.getDekId()
+    return key && ((text) => encryptFieldV2(text, key, kid))
+  }
+
+  /** Ngược lại của `sealerFor`. Đang khóa hoặc khác khóa → ném. */
+  async function openText(folderId: string | null, text: string): Promise<string> {
+    if (!isEncryptedEnvelope(text)) return text
+    const key = useFoldersStore().isSecureFolder(folderId)
+      ? useSecureFolderStore().getKey(folderId!)
+      : useAccountCryptoStore().getContentKey()
+    if (!key) throw new Error('Folder locked')
+    return openSealedText(text, key)
+  }
+
+  /**
+   * Q3: `row` sắp bị ghi đè bằng `next`. Có chữ mà nơi này chưa từng thấy (khác mọi bản trong `seen`) và `next` không chứa trọn → cất lại để
+   * người dùng lấy lại được. Không mở được thì cất nguyên bản mã.
+   */
+  async function keepOverwritten(
+    kind: 'note' | 'note_body',
+    row: Record<string, unknown>,
+    folderId: string | null,
+    next: string,
+    seen: (string | undefined)[],
+  ): Promise<void> {
+    const field = kind === 'note' ? 'title' : 'content'
+    const raw = String(row[field] ?? '')
+    const text = await openText(folderId, raw).catch(() => null)
+    if (text !== null && (seen.includes(text) || textCovers(next, text))) return
+    const sealed = { ...row }
+    for (const k of ['title', 'label', 'content']) {
+      const v = sealed[k]
+      if (typeof v !== 'string' || isEncryptedEnvelope(v)) continue
+      const seal = sealerFor(folderId)
+      if (!seal) return
+      sealed[k] = await seal(v)
+    }
+    await stashConflictBackup(kind, sealed, 'theirs')
+  }
+
+  /**
+   * Q3: cửa sổ khác trên máy này vừa lưu (kho đổi) → nhận bản mới hơn của những hàng đang có. Không thêm, không bớt hàng; hàng đang gõ dở thì để
+   * yên (lưu xong sẽ qua `keepOverwritten`). Giải mã xong mới gán → màn hình không chớp ký tự mã hóa.
+   */
+  async function adoptFromDisk(disk: { notes?: unknown; bodies?: unknown }): Promise<void> {
+    const wanted = <T extends Note | NoteBody>(mine: T, theirs: T | undefined, sameText: (a: T, b: T) => boolean): theirs is T => {
+      if (!theirs || theirs.updated_at === mine.updated_at) return false
+      // Bản mình chưa đồng bộ, đĩa có đúng chữ đó và đã đồng bộ → chỉ nhận dấu đã đồng bộ. Giờ máy chủ và giờ máy không so được với nhau.
+      if (isRowDirty(mine) && !isRowDirty(theirs)) return sameText(mine, theirs)
+      return new Date(theirs.updated_at) > new Date(mine.updated_at)
+    }
+    const diskNotes = new Map((Array.isArray(disk.notes) ? (disk.notes as Note[]) : []).map((n) => [n.id, n]))
+    const diskBodies = new Map((Array.isArray(disk.bodies) ? (disk.bodies as NoteBody[]) : []).map((b) => [b.id, b]))
+    for (const mine of notes.value.slice()) {
+      const theirs = diskNotes.get(mine.id)
+      if (!wanted(mine, theirs, (a, b) => a.title === b.title && a.folder_id === b.folder_id)) continue
+      if (editorHoldsDraft({ kind: 'title', noteId: mine.id })) continue
+      const title = isEncryptedEnvelope(mine.title) ? theirs.title : await openText(theirs.folder_id, theirs.title).catch(() => null)
+      const i = notes.value.findIndex((n) => n.id === mine.id)
+      if (title === null || i === -1 || notes.value[i].updated_at !== mine.updated_at || isEncryptedEnvelope(notes.value[i].title) !== isEncryptedEnvelope(mine.title)) continue
+      notes.value[i] = { ...theirs, title }
+    }
+    for (const mine of bodies.value.slice()) {
+      const theirs = diskBodies.get(mine.id)
+      if (!wanted(mine, theirs, (a, b) => a.content === b.content && a.label === b.label)) continue
+      if (editorHoldsDraft({ kind: 'body', noteId: mine.note_id, bodyId: mine.id })) continue
+      const folderId = notes.value.find((n) => n.id === mine.note_id)?.folder_id ?? null
+      const open = (v: string): Promise<string> => openText(folderId, v)
+      const text = isEncryptedEnvelope(mine.content)
+        ? { label: theirs.label, content: theirs.content }
+        : await Promise.all([open(theirs.label), open(theirs.content)]).then(([label, content]) => ({ label, content })).catch(() => null)
+      const i = bodies.value.findIndex((b) => b.id === mine.id)
+      if (text === null || i === -1 || bodies.value[i].updated_at !== mine.updated_at || isEncryptedEnvelope(bodies.value[i].content) !== isEncryptedEnvelope(mine.content)) continue
+      if (editorHoldsDraft({ kind: 'body', noteId: mine.note_id, bodyId: mine.id })) continue
+      bodies.value[i] = { ...theirs, ...text }
+    }
   }
   /** Chờ tối đa `maxMs`: mạng treo không được chặn việc khóa. */
   async function flushEditor(maxMs = 3000): Promise<void> {
@@ -370,6 +491,8 @@ export const useNotesStore = defineStore('notes', () => {
     folderId: string | null,
     initialTitle = '',
     select?: (note: Note, body: NoteBody) => boolean,
+    /** Id đặt trước (ghi chú đang soạn / nháp) — máy chủ, kho máy và lần thử lại đều dùng chung → không đẻ bản trùng (N8). */
+    ids: { note: string; body: string } = { note: crypto.randomUUID(), body: crypto.randomUUID() },
   ): Promise<Note> {
     const folders = useFoldersStore()
     const secure = useSecureFolderStore()
@@ -402,28 +525,34 @@ export const useNotesStore = defineStore('notes', () => {
     try {
       if (holdLocal) throw HOLD_LOCAL
       note = await notesService.create({
+        id: ids.note,
         title,
         folder_id: folderId,
         tags: [],
       })
       halfMadeId = note.id
       bodyRow = await noteBodiesService.create(note.id, {
+        id: ids.body,
         label: bodyLabel,
         content: bodyContent,
         position: 0,
       })
     } catch (e) {
-      // U40: ghi chú đã tạo mà phần nội dung bị từ chối → gỡ đi, không thì mỗi lần thử lại thêm một ghi chú trùng.
-      if (halfMadeId) await notesService.delete(halfMadeId).catch(() => {})
-      // Offline / network fail: ghi vào LocalFirst storage để autoSync push sau.
+      if (!sendLater(e)) {
+        // U40: ghi chú đã tạo mà phần nội dung bị từ chối → gỡ đi, không thì còn lại một ghi chú không có nội dung.
+        if (halfMadeId) await notesService.delete(halfMadeId).catch(() => {})
+        throw e
+      }
+      // Offline / network fail: ghi vào LocalFirst storage để autoSync push sau (cùng id → máy chủ lỡ có rồi thì là ghi tiếp, không thêm bản).
       // KHÔNG mất dữ liệu user vừa tạo.
-      if (e !== HOLD_LOCAL && isOnline() && !isNetworkError(e)) throw e
       const localNote = await localNotesService.create({
+        id: ids.note,
         title,
         folder_id: folderId,
         tags: [],
       })
       const localBody = await localNoteBodiesService.create(localNote.id, {
+        id: ids.body,
         label: bodyLabel,
         content: bodyContent,
         position: 0,
@@ -468,12 +597,18 @@ export const useNotesStore = defineStore('notes', () => {
   async function updateNote(
     id: string,
     updates: Partial<Pick<Note, 'title' | 'folder_id' | 'tags'>>,
+    /** Q3: tên mà người dùng bắt đầu sửa từ đó. */
+    base?: string,
   ): Promise<void> {
     const folders = useFoldersStore()
     const secure = useSecureFolderStore()
     const idx = notes.value.findIndex((n) => n.id === id)
     const prev = idx === -1 ? null : notes.value[idx]
     if (!prev) return
+    const nextTitle = updates.title
+    if (nextTitle !== undefined && base !== undefined && prev.title !== base) {
+      await keepOverwritten('note', { ...prev }, prev.folder_id, nextTitle, [base])
+    }
 
     const folderId =
       updates.folder_id !== undefined ? updates.folder_id : prev.folder_id
@@ -501,13 +636,16 @@ export const useNotesStore = defineStore('notes', () => {
         payload.title = await encryptFieldV2(payload.title ?? prev.title, acctUpd.key, acctUpd.kid)
       }
     }
-    const holdLocal = !folder?.is_secure && holdWritesLocal()
+    const holdLocal = (!folder?.is_secure && holdWritesLocal()) || awaitingFirstPush(prev)
 
     try {
       if (holdLocal) throw HOLD_LOCAL
       const data = await notesService.update(id, payload, {
         row: prev,
         retryOnConflictWithServerState: true,
+        beforeOverwrite: async (fresh) => {
+          if (nextTitle !== undefined) await keepOverwritten('note', fresh, prev.folder_id, nextTitle, [base, prev.title])
+        },
       })
       const merged: Note = { ...prev, ...data }
       // RAM có thể đã được nạp lại trong lúc chờ (lockNow / loadAll) — tìm lại theo id.
@@ -536,10 +674,7 @@ export const useNotesStore = defineStore('notes', () => {
       isDirty.value = false
       await persistCache()
     } catch (e) {
-      if (e !== HOLD_LOCAL) {
-        if (isSyncConflictError(e)) throw e
-        if (isOnline() && !isNetworkError(e)) throw e
-      }
+      if (isSyncConflictError(e) || !sendLater(e)) throw e
       const ts = nextLocalUpdatedAt(prev)
       const at = notes.value.findIndex((n) => n.id === id)
       if (at === -1) return
@@ -588,6 +723,8 @@ export const useNotesStore = defineStore('notes', () => {
   async function updateBody(
     id: string,
     updates: Partial<Pick<NoteBody, 'label' | 'content'>>,
+    /** Q3: chữ mà khung soạn bắt đầu từ đó. Hàng trong RAM đã khác (nơi khác vừa lưu, vừa tải về) → bản đó được cất trước khi ghi đè. */
+    base?: string,
   ): Promise<void> {
     const folders = useFoldersStore()
     const secure = useSecureFolderStore()
@@ -597,6 +734,10 @@ export const useNotesStore = defineStore('notes', () => {
 
     const note = notes.value.find((n) => n.id === prev.note_id)
     const folderId = note?.folder_id ?? null
+    const nextContent = updates.content
+    if (nextContent !== undefined && base !== undefined && prev.content !== base) {
+      await keepOverwritten('note_body', { ...prev }, folderId, nextContent, [base])
+    }
     const folder = folderId ? folders.folders.find((f) => f.id === folderId) : null
 
     let payload: Partial<Pick<NoteBody, 'label' | 'content'>> = { ...updates }
@@ -630,13 +771,16 @@ export const useNotesStore = defineStore('notes', () => {
       }
     }
 
-    const holdLocal = !folder?.is_secure && holdWritesLocal()
+    const holdLocal = (!folder?.is_secure && holdWritesLocal()) || awaitingFirstPush(prev)
 
     try {
       if (holdLocal) throw HOLD_LOCAL
       const data = await noteBodiesService.update(id, payload, {
         row: prev,
         retryOnConflictWithServerState: true,
+        beforeOverwrite: async (fresh) => {
+          if (nextContent !== undefined) await keepOverwritten('note_body', fresh, folderId, nextContent, [base, prev.content])
+        },
       })
       const merged: NoteBody = { ...prev, ...data }
       // RAM có thể đã được nạp lại trong lúc chờ (lockNow / loadAll) — tìm lại theo id.
@@ -675,10 +819,7 @@ export const useNotesStore = defineStore('notes', () => {
       isDirty.value = false
       await persistCache()
     } catch (e) {
-      if (e !== HOLD_LOCAL) {
-        if (isSyncConflictError(e)) throw e
-        if (isOnline() && !isNetworkError(e)) throw e
-      }
+      if (isSyncConflictError(e) || !sendLater(e)) throw e
       const ts = nextLocalUpdatedAt(prev)
       const at = bodies.value.findIndex((b) => b.id === id)
       if (at === -1) return
@@ -709,7 +850,7 @@ export const useNotesStore = defineStore('notes', () => {
     }
   }
 
-  async function createBodyForNote(noteId: string): Promise<NoteBody> {
+  async function createBodyForNote(noteId: string, id: string = crypto.randomUUID()): Promise<NoteBody> {
     const folders = useFoldersStore()
     const secure = useSecureFolderStore()
     const note = notes.value.find((n) => n.id === noteId)
@@ -734,19 +875,22 @@ export const useNotesStore = defineStore('notes', () => {
       label = await encryptFieldV2('', acct.key, acct.kid)
       content = await encryptFieldV2('', acct.key, acct.kid)
     }
-    const holdLocal = !folder?.is_secure && holdWritesLocal()
+    // Ghi chú chưa lên máy chủ thì phần nội dung mới cũng phải chờ nó (khóa ngoại note_id).
+    const holdLocal = (!folder?.is_secure && holdWritesLocal()) || awaitingFirstPush(note)
     let row: NoteBody
     let createdOffline = false
     try {
       if (holdLocal) throw HOLD_LOCAL
       row = await noteBodiesService.create(noteId, {
+        id,
         label,
         content,
         position,
       })
     } catch (e) {
-      if (e !== HOLD_LOCAL && isOnline() && !isNetworkError(e)) throw e
+      if (!sendLater(e)) throw e
       const localBody = await localNoteBodiesService.create(noteId, {
+        id,
         label,
         content,
         position,
@@ -1023,11 +1167,16 @@ export const useNotesStore = defineStore('notes', () => {
     requestSearchFocus,
     setFilterTag,
     loadAll,
+    forgetRows,
     hydrateFromCache,
     newNote,
     startNewNote,
     setEditorFlush,
     flushEditor,
+    editorHoldsDraft,
+    sealerFor,
+    openText,
+    adoptFromDisk,
     createNote,
     createBodyForNote,
     updateNote,

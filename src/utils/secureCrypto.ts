@@ -161,6 +161,25 @@ export async function decryptField(envelope: string, key: CryptoKey): Promise<st
   return new TextDecoder().decode(decrypted)
 }
 
+/** C1: bản khôi phục từ file của bản ≤ 2.5.0 bọc `<p>` quanh bản mã. Trả bản mã bên trong, không phải thì null. */
+const WRAPPED_ENVELOPE_RE = /^<p>(retronote:1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+)<\/p>$/
+export function wrappedEnvelope(value: string): string | null {
+  return WRAPPED_ENVELOPE_RE.exec(value)?.[1] ?? null
+}
+
+/** Giải mã một trường; gặp bản mã bị bọc `<p>` (kể cả sau khi giải một lớp) thì gỡ và giải tiếp. Lớp bọc không mở được → giữ nguyên. */
+export async function openSealedText(value: string, key: CryptoKey): Promise<string> {
+  let text = isEncryptedEnvelope(value) ? await decryptField(value, key) : value
+  for (let inner = wrappedEnvelope(text); inner !== null; inner = wrappedEnvelope(text)) {
+    try {
+      text = await decryptField(inner, key)
+    } catch {
+      return text
+    }
+  }
+  return text
+}
+
 function bytesToBase64(bytes: Uint8Array): string {
   let bin = ''
   const chunk = 0x8000

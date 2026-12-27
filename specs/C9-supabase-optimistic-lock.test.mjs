@@ -36,7 +36,7 @@ function check(name, ok, detail) {
 // ── Part 1: pure helpers ─────────────────────────────────────────────────────
 console.log('PART 1 — expectedServerUpdatedAt (syncConflict.ts thật)')
 
-const syncConflict = loadTsModule(path.join(ROOT, 'src', 'utils', 'syncConflict.ts'), { '@/utils/webLock': loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts'), {}) })
+const syncConflict = loadTsModule(path.join(ROOT, 'src', 'utils', 'syncConflict.ts'), { '@/constants/storage': { BBQ_AUTH_LOGGED_IN_KEY: 'bbq_auth_logged_in', BBQ_DATA_OWNER_USER_ID_KEY: 'bbqone_data_owner_user_id' }, '@/utils/webLock': loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts'), {}) })
 const { expectedServerUpdatedAt, isSyncConflictError, SyncConflictError, C9_OPTIMISTIC_RPC_ENABLED } =
   syncConflict
 

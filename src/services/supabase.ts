@@ -19,15 +19,41 @@ if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
 
 /** U43: máy chủ treo thì yêu cầu đăng xuất tự hủy sau 5 giây; phiên trên máy vẫn được xóa như khi mất mạng. */
 const LOGOUT_MS = 5_000
-export const fetchWithLogoutLimit: typeof fetch = (input, init) => {
+const AUTH_MS = 20_000
+const READ_MS = 15_000
+const WRITE_MS = 12_000
+
+/** QC1: hạn chờ PHẢN HỒI ĐẦU TIÊN. Ghi thì cộng 1 giây cho mỗi 50 KB phải gửi (bản sao lưu bookmark lớn, mạng chậm). */
+function limitFor(url: string, method: string, body: unknown): number {
+  if (url.includes('/auth/v1/logout')) return LOGOUT_MS
+  if (url.includes('/auth/v1/')) return AUTH_MS
+  if (method === 'GET' || method === 'HEAD') return READ_MS
+  return WRITE_MS + (typeof body === 'string' ? body.length / 50 : 0)
+}
+
+/**
+ * QC1: không yêu cầu nào chờ mãi, và máy chủ trục trặc (5xx) được coi như mất mạng → bản sửa nằm lại trên máy, gửi lại sau.
+ * Tên lỗi là AbortError để postgrest-js không tự thử lại thêm ba lần; 503 / 520 khi đọc thì để nó tự thử như cũ.
+ */
+export const fetchWithLimits: typeof fetch = async (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-  if (!url.includes('/auth/v1/logout')) return fetch(input, init)
-  const limit = AbortSignal.timeout(LOGOUT_MS)
-  return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit })
+  const method = (init?.method ?? 'GET').toUpperCase()
+  const limit = new AbortController()
+  const timer = setTimeout(() => limit.abort(new DOMException('Request timed out', 'AbortError')), limitFor(url, method, init?.body))
+  try {
+    const res = await fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit.signal]) : limit.signal })
+    const retriedByClient = method === 'GET' && (res.status === 503 || res.status === 520)
+    if (res.status >= 500 && url.includes('/rest/v1/') && !retriedByClient) {
+      throw new DOMException(`Failed to fetch (HTTP ${res.status})`, 'AbortError')
+    }
+    return res
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  global: { fetch: fetchWithLogoutLimit },
+  global: { fetch: fetchWithLimits },
   auth: {
     flowType: 'pkce',
     /** Extension không có OAuth redirect URL — tránh GoTrue parse hash/query sai. */

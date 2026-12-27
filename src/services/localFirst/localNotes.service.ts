@@ -11,10 +11,10 @@ export const localNotesService = {
     return localStore.getArray<LocalNote>(LOCAL_STORAGE_KEYS.notes)
   },
 
-  async create(input: Pick<Note, 'title' | 'folder_id' | 'tags'>): Promise<LocalNote> {
+  async create(input: Pick<Note, 'title' | 'folder_id' | 'tags'> & { id?: string }): Promise<LocalNote> {
     const now = new Date().toISOString()
     const note: LocalNote = {
-      id: crypto.randomUUID(),
+      id: input.id ?? crypto.randomUUID(),
       title: input.title,
       folder_id: input.folder_id,
       tags: input.tags ?? [],
@@ -30,10 +30,12 @@ export const localNotesService = {
   async update(
     id: string,
     updates: Partial<Pick<Note, 'title' | 'folder_id' | 'tags' | 'synced_at'>>,
+    before?: (current: LocalNote) => Promise<void>,
   ): Promise<LocalNote> {
     const arr = await this.getAll()
     const idx = arr.findIndex((n) => n.id === id)
     if (idx < 0) throw new Error('Note not found in local store')
+    await before?.(arr[idx])
     arr[idx] = {
       ...arr[idx],
       ...updates,
@@ -81,11 +83,11 @@ export const localNoteBodiesService = {
 
   async create(
     noteId: string,
-    row: Pick<NoteBody, 'label' | 'content' | 'position'>,
+    row: Pick<NoteBody, 'label' | 'content' | 'position'> & { id?: string },
   ): Promise<LocalNoteBody> {
     const now = new Date().toISOString()
     const body: LocalNoteBody = {
-      id: crypto.randomUUID(),
+      id: row.id ?? crypto.randomUUID(),
       note_id: noteId,
       label: row.label,
       content: row.content,
@@ -102,10 +104,12 @@ export const localNoteBodiesService = {
   async update(
     id: string,
     updates: Partial<Pick<NoteBody, 'label' | 'content' | 'position' | 'synced_at'>>,
+    before?: (current: LocalNoteBody) => Promise<void>,
   ): Promise<LocalNoteBody> {
     const arr = await localStore.getArray<LocalNoteBody>(LOCAL_STORAGE_KEYS.noteBodies)
     const idx = arr.findIndex((b) => b.id === id)
     if (idx < 0) throw new Error('NoteBody not found in local store')
+    await before?.(arr[idx])
     arr[idx] = {
       ...arr[idx],
       ...updates,

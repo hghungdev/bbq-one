@@ -49,6 +49,7 @@ globalThis.chrome = {
   storage: {
     session: {
       async get(key) {
+        if (key === null) return Object.fromEntries(sessionStore)
         return sessionStore.has(key) ? { [key]: sessionStore.get(key) } : {}
       },
       async set(obj) {
@@ -93,7 +94,7 @@ console.log('\nT-N12 — shouldApplyDraft (CODE THẬT noteDraft.service.ts): ba
   const draftSvc = loadTsModule(path.join(ROOT, 'src', 'services', 'noteDraft.service.ts'), {
     '@/constants/storage': constants,
   })
-  const { shouldApplyDraft, saveNoteDraft, readNoteDraft } = draftSvc
+  const { shouldApplyDraft, saveNoteDraft, readNoteDrafts } = draftSvc
 
   // Case chính (RED): client CHẬM 5 phút. Body chưa đổi từ lúc gõ (baseline khớp updated_at)
   // → draft là bản mới nhất, PHẢI được áp — bất kể draft.at "cũ hơn" updated_at theo đồng hồ.
@@ -146,8 +147,8 @@ console.log('\nT-N12 — shouldApplyDraft (CODE THẬT noteDraft.service.ts): ba
   )
 
   // Roundtrip: save → read giữ nguyên baselineUpdatedAt
-  await saveNoteDraft(draftClockSkew)
-  const back = await readNoteDraft()
+  await saveNoteDraft({ kind: 'body', ...draftClockSkew })
+  const [back = null] = await readNoteDrafts()
   check(
     'T-N12.5 roundtrip giữ baselineUpdatedAt',
     back !== null && back.baselineUpdatedAt === SERVER_TS,
@@ -159,7 +160,7 @@ console.log('\nT-N12 — shouldApplyDraft (CODE THẬT noteDraft.service.ts): ba
 console.log('\nT-N10 — isRowMissingOnServerError (CODE THẬT syncConflict.ts)')
 {
   const webLockReal = loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts'), {})
-  const sc = loadTsModule(path.join(ROOT, 'src', 'utils', 'syncConflict.ts'), {
+  const sc = loadTsModule(path.join(ROOT, 'src', 'utils', 'syncConflict.ts'), { '@/constants/storage': { BBQ_AUTH_LOGGED_IN_KEY: 'bbq_auth_logged_in', BBQ_DATA_OWNER_USER_ID_KEY: 'bbqone_data_owner_user_id' },
     '@/utils/webLock': webLockReal,
   })
   if (typeof sc.isRowMissingOnServerError !== 'function') {
@@ -189,7 +190,7 @@ const webLockSrc = fs.readFileSync(path.join(ROOT, 'src', 'utils', 'webLock.ts')
   const direct = [...editorSrc.matchAll(/notesStore\.updateBody\(/g)].length
   check(
     'W-N10.1 NoteEditor chỉ lưu qua createSaveQueue, lỗi → onSaveError → onAutosaveFailed',
-    direct === 1 && /write: \(id, content\) => notesStore\.updateBody\(id, \{ content \}\)/.test(editorSrc)
+    direct === 1 && /write: async \(id, content\) => \{\s*await notesStore\.updateBody\(id, \{ content \}, bodyBases\.get\(id\)\)/.test(editorSrc)
       && (editorSrc.match(/onError: onSaveError/g) ?? []).length === 2
       && /function onSaveError\(e: unknown\): boolean \{\s*onAutosaveFailed\(e\)/.test(editorSrc),
     'save chết câm khi note bị xóa từ máy khác — unhandled rejection mỗi 2s',
@@ -203,7 +204,7 @@ check('W-N10.3 KHÔNG clearNoteDraft trong khối catch nào',
   'draft — nơi duy nhất giữ keystroke khi save chết — bị xóa trong catch')
 
 check('W-N12 scheduleDraftWrite ghi baselineUpdatedAt',
-  /baselineUpdatedAt:/.test(editorSrc),
+  /baselineUpdatedAt = body\.updated_at/.test(editorSrc) && /content: await seal\(content\), baselineUpdatedAt/.test(editorSrc),
   'draft không mang baseline → shouldApplyDraft vẫn phụ thuộc đồng hồ chéo')
 
 check('W-N13.1 webLock.ts export OFFSCREEN_CLIPBOARD_LOCK',

@@ -104,7 +104,7 @@ const storeMod = tryLoad('src/stores/bookmarks.ts', {
   '@/stores/undoToast': { useUndoToastStore: () => ({ schedule: async () => {} }) },
   '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },
   '@/utils/networkErrors': { isNetworkError: () => false },
-  '@/utils/cacheWrite': { safeCacheWrite: async (k, v) => { storageWrites.push(k) }, stripEncryptedBackupTrees: (x) => x },
+  '@/services/localFirst/authMode': { isAuthenticated: async () => false }, '@/utils/cacheWrite': { safeCacheWrite: async (k, v) => { storageWrites.push(k) }, stripEncryptedBackupTrees: (x) => x },
   '@/utils/bookmarkBackupLabel': LABEL,
   '@/utils/bookmarkTree': TREE,
 })

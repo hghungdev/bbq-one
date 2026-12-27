@@ -74,7 +74,7 @@ const tree = [{ id: '0', title: '', children: [{ id: '1', title: 'Bookmarks bar'
 const DATA = {
   folders: [folder('f1'), folder('fs', { is_secure: true, secure_salt: 'c2FsdA==', secure_verifier_enc: 'retronote:1:vvv' })],
   notes: [note('n1'), note('n2', 'fs', { title: 'retronote:1:ttt' })],
-  note_bodies: [body('b1', 'n1'), body('b2', 'n2', { content: 'retronote:1:ccc' })],
+  note_bodies: [body('b1', 'n1'), body('b2', 'n2', { content: 'retronote:1:aXY=:ccc' })],
   calendar_events: [ev('e1', '2026-10-29', 0, { series_id: U('s1') })],
   bookmark_backups: [bk('k1', [{ id: '0', title: '', children: [{ id: '2', title: 'Good', url: 'https://ex.com/a' }] }])],
 }
@@ -93,7 +93,7 @@ if (B) {
   check(
     'B1.2 thư mục bảo mật giữ muối + bộ kiểm; ghi chú bảo mật giữ nguyên mã hóa; series_id giữ',
     file?.data.folders[1].secure_salt === 'c2FsdA==' && file.data.folders[1].secure_verifier_enc === 'retronote:1:vvv' &&
-      file.data.notes[1].title === 'retronote:1:ttt' && file.data.note_bodies[1].content === 'retronote:1:ccc' &&
+      file.data.notes[1].title === 'retronote:1:ttt' && file.data.note_bodies[1].content === 'retronote:1:aXY=:ccc' &&
       file.data.calendar_events[0].series_id === U('s1'),
     JSON.stringify(file?.data.folders[1]),
   )
@@ -111,7 +111,7 @@ if (B) {
   const ok = B.parseBackup?.(text, SAN)
   const sameExceptPlainBody = ok?.ok === true &&
     JSON.stringify({ ...ok.file.data, note_bodies: [] }) === JSON.stringify({ ...file.data, note_bodies: [] }) &&
-    ok.file.data.note_bodies[0].content === '[clean]<p>x</p>' && ok.file.data.note_bodies[1].content === 'retronote:1:ccc'
+    ok.file.data.note_bodies[0].content === '[clean]<p>x</p>' && ok.file.data.note_bodies[1].content === 'retronote:1:aXY=:ccc'
   check(
     'B1.4 file vừa tạo → đọc lại y nguyên; ghi chú chữ đi qua bộ lọc HTML, bản mã hóa THẬT giữ nguyên',
     sameExceptPlainBody,
@@ -189,13 +189,13 @@ if (B) {
   const xss = '<p>hi</p><script>alert(1)</script><img src=x onerror=alert(1)>'
   const fakeEnv = 'retronote:1:<img src=x onerror=alert(1)>'
   const xr = B.parseBackup?.(JSON.stringify({ app: 'bbqone', format: 1, data: { folders: [], notes: [note('xn', null)], note_bodies: [
-    body('x1', 'xn', { content: xss }), body('x2', 'xn', { content: fakeEnv, position: 1 }), body('x3', 'xn', { content: 'retronote:1:QUJDRA==', position: 2 }),
+    body('x1', 'xn', { content: xss }), body('x2', 'xn', { content: fakeEnv, position: 1 }), body('x3', 'xn', { content: 'retronote:1:aXY=:QUJDRA==', position: 2 }),
   ], calendar_events: [], bookmark_backups: [] } }), SAN)
   const cs = xr?.file?.data?.note_bodies?.map((b) => b.content) ?? []
   check(
     'B1.10b nội dung ghi chú LUÔN qua bộ lọc HTML; envelope giả dạng (có thẻ) cũng lọc; chỉ bản mã hóa thật giữ nguyên',
-    cs[0]?.startsWith('[clean]') && !cs[0].includes('<script') && cs[1]?.startsWith('[clean]') && cs[2] === 'retronote:1:QUJDRA==' &&
-      B.isCiphertext?.('retronote:1:QUJDRA==') === true && B.isCiphertext?.(fakeEnv) === false && B.isCiphertext?.('<p>retronote:1:x</p>') === false,
+    cs[0]?.startsWith('[clean]') && !cs[0].includes('<script') && cs[1]?.startsWith('[clean]') && cs[2] === 'retronote:1:aXY=:QUJDRA==' &&
+      B.isCiphertext?.('retronote:1:aXY=:QUJDRA==') === true && B.isCiphertext?.(fakeEnv) === false && B.isCiphertext?.('<p>retronote:1:x</p>') === false,
     JSON.stringify(cs),
   )
   const wide = Array.from({ length: 2000 }, (_, i) => ({ id: String(i), title: `t${i}`, url: `https://ex.com/${i}` }))
@@ -256,7 +256,7 @@ globalThis.URL.createObjectURL = () => 'blob:mock'
 globalThis.URL.revokeObjectURL = () => {}
 let S = null
 try {
-  S = load('src/services/backupFile.service.ts', {
+  S = load('src/services/backupFile.service.ts', { '@/services/noteDraft.service': { clearAllNoteDrafts: async () => { session.delete(STORAGE.BBQ_NOTE_DRAFT_SESSION_KEY) } },
     '@/utils/backupFile': B ?? {},
     '@/constants/storage': STORAGE,
     '@/constants/calendar': CAL,

@@ -28,7 +28,7 @@
   import { useCalendarPrefsStore } from '@/stores/calendarPrefs'
   import { useBookmarksStore } from '@/stores/bookmarks'
   import { maybeAutoBackup } from '@/services/backupFile.service'
-  import { BBQ_AUTH_LOGGED_IN_KEY, BBQ_RESTORE_EPOCH_KEY, BBQ_WELCOME_SEEN_KEY } from '@/constants/storage'
+  import { BBQ_AUTH_LOGGED_IN_KEY, BBQ_DATA_OWNER_USER_ID_KEY, BBQ_RESTORE_EPOCH_KEY, BBQ_WELCOME_SEEN_KEY, NOTE_BODIES_CACHE_KEY, NOTES_CACHE_KEY } from '@/constants/storage'
   import { isDialogOpen } from '@/utils/dialogs'
   import { shouldShowWelcome, storedRowCount } from '@/utils/welcome'
   import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
@@ -57,21 +57,20 @@
   import { isOnline, onNetworkStatusChange } from '@/services/networkReachability.service'
   import { groupOverdueIncompleteEvents } from '@/services/calendarOverdueReminder.service'
   import {
+    BBQ_CONFLICT_BACKUPS_KEY,
     listConflictBackups,
     removeConflictBackup,
     type ConflictBackupEntry,
   } from '@/utils/syncConflict'
-  import { decryptField, isEncryptedEnvelope, parseEnvelopeV2 } from '@/utils/secureCrypto'
+  import { decryptField, isEncryptedEnvelope } from '@/utils/secureCrypto'
   import {
     ACCOUNT_DEK_SESSION_KEY,
     ACCOUNT_STATUS_SESSION_KEY,
     clearAccountSession,
   } from '@/utils/accountSession'
-  import {
-    clearNoteDraft,
-    readNoteDraft,
-    shouldApplyDraft,
-  } from '@/services/noteDraft.service'
+  import { restoreNoteDrafts, type NotesLoaded } from '@/composables/restoreNoteDrafts'
+  import { readNoteDrafts, setDraftAccount } from '@/services/noteDraft.service'
+  import RetroConfirm from '@/components/ui/RetroConfirm.vue'
 
   useCommitPendingDeletesOnClose()
 
@@ -144,8 +143,29 @@
   /** S2C1.5: trạng thái mã hóa cũ hơn mức này → hỏi lại server khi refresh. */
   const ACCOUNT_STATUS_MAX_AGE_MS = 5 * 60_000
 
+  let notesLoaded: NotesLoaded = 'no'
+  function restoreDraftsOffline(): Promise<void> {
+    if (notesLoaded === 'no') notesLoaded = 'failed'
+    return maybeRestoreNoteDraft()
+  }
+
+  /** Tải lại cả ba kho rồi áp nốt nháp còn chờ. */
+  async function reloadStores(): Promise<void> {
+    await Promise.all([folders.loadAll(), notes.loadAll(), calendarEvents.loadAll()])
+    notesLoaded = notes.loadError ? 'failed' : 'yes'
+    await maybeRestoreNoteDraft()
+  }
+
+  /** Nháp ghi kèm tài khoản. Mở lúc mất mạng thì chưa có user thật → lấy chủ dữ liệu ghi trên máy. */
+  async function noteDraftAccount(): Promise<void> {
+    if (!isAuthenticated.value) return setDraftAccount('')
+    const known = auth.user?.id
+    setDraftAccount(known ?? String((await chrome.storage.local.get(BBQ_DATA_OWNER_USER_ID_KEY))[BBQ_DATA_OWNER_USER_ID_KEY] ?? ''))
+  }
+  watch(() => auth.user?.id, () => void noteDraftAccount())
+
   async function refreshStoresFromNetwork(): Promise<void> {
-    if (!isOnline()) return
+    if (!isOnline()) return restoreDraftsOffline()
     // Mount lúc offline thì chưa biết account có mã hóa không (hoặc chỉ biết qua bản session), hoặc
     // trạng thái đã cũ (bật mã hóa ở máy khác) — hỏi lại server trước khi push.
     const statusOld = account.statusAgeMs() > ACCOUNT_STATUS_MAX_AGE_MS
@@ -158,6 +178,9 @@
     // Row có entry pending-delete chưa hết hạn: server chưa xóa nên pull mang nó về lại —
     // ẩn khỏi state để không "hồi sinh" trong UI (context sở hữu undo window tự quyết số phận nó).
     await suppressUnexpiredPendingDeletes()
+    notesLoaded = notes.loadError ? 'failed' : 'yes'
+    // QC1: ghi chú chưa tạo xong ở lần mở trước → giờ biết máy chủ đã có nó chưa.
+    await maybeRestoreNoteDraft()
   }
 
   async function suppressUnexpiredPendingDeletes(): Promise<void> {
@@ -326,6 +349,7 @@
     // Chốt xóa ĐÃ HẾT HẠN trước khi pull; entry chưa hết hạn có thể thuộc undo window
     // đang sống ở dashboard-tab khác — không được force (N4).
     await flushOrphanedPendingDeleteCommits('respect-expiry')
+    await noteDraftAccount()
     // Hiện UI ngay từ cache; refresh network chạy nền (tránh treo popup khi Supabase chậm).
     await Promise.all([
       folders.hydrateFromCache(),
@@ -346,6 +370,7 @@
     chrome.storage.onChanged.addListener(onRestoreEpochChanged)
     chrome.storage.onChanged.addListener(onAccountSessionChanged)
     chrome.storage.onChanged.addListener(onSignedOutElsewhere)
+    chrome.storage.onChanged.addListener(onNotesSavedElsewhere)
     // Không có ai đăng nhập → không được còn trạng thái/DEK account trong session.
     if (auth.initialized && !isAuthenticated.value) await clearAccountSession()
     await refreshAccountCryptoStatus()
@@ -383,11 +408,14 @@
     chrome.runtime.onMessage.removeListener(onAutoSyncMessage)
     chrome.storage.onChanged.removeListener(onAccountSessionChanged)
     chrome.storage.onChanged.removeListener(onSignedOutElsewhere)
+    chrome.storage.onChanged.removeListener(onNotesSavedElsewhere)
     if (accountStatusTimer) clearInterval(accountStatusTimer)
   })
 
   watch(isAuthenticated, (authed) => {
+    void noteDraftAccount()
     if (authed) {
+      notesLoaded = 'no' // danh sách đang có là của lúc chưa đăng nhập
       void maybeShowConflictBackups()
       // Login qua LoginModal không remount trang — phải tự nạp trạng thái mã hóa của account mới.
       void refreshAccountCryptoStatus()
@@ -401,6 +429,8 @@
         if (isAuthenticated.value) return
         secure.lockAll()
         account.clearStatus()
+        // N4: danh sách bản sao lưu bookmark trên mây là của tài khoản vừa thoát.
+        await bookmarks.forgetCachedBackups()
         // U43: như onLogout — cửa sổ này cũng không được giữ ghi chú của tài khoản vừa thoát.
         await Promise.all([folders.loadAll(true), notes.loadAll(true), calendarEvents.loadAll(true)])
       })()
@@ -471,11 +501,23 @@
     if (area === 'local' && changes[BBQ_AUTH_LOGGED_IN_KEY]?.newValue === false) void auth.followSignOut()
   }
 
+  function onNotesSavedElsewhere(changes: Record<string, chrome.storage.StorageChange>, area: string): void {
+    if (area !== 'local') return
+    // Q3: cửa sổ khác vừa lưu → ghi chú đang mở ở đây theo kịp, không gõ tiếp trên bản cũ. (Chính cửa sổ này vừa ghi thì giờ sửa đã khớp.)
+    if (changes[NOTES_CACHE_KEY] || changes[NOTE_BODIES_CACHE_KEY]) {
+      void notes.adoptFromDisk({ notes: changes[NOTES_CACHE_KEY]?.newValue, bodies: changes[NOTE_BODIES_CACHE_KEY]?.newValue })
+    }
+    // N2: bản sửa của máy này vừa thua bản máy khác → chữ trên màn hình sắp đổi, nói ngay chứ không đợi lần mở sau.
+    const { newValue, oldValue } = changes[BBQ_CONFLICT_BACKUPS_KEY] ?? {}
+    const known = new Set((Array.isArray(oldValue) ? (oldValue as ConflictBackupEntry[]) : []).map((e) => e.id))
+    if (Array.isArray(newValue) && (newValue as ConflictBackupEntry[]).some((e) => e.lost === 'mine' && !known.has(e.id))) void maybeShowConflictBackups()
+  }
+
   /** "Khóa ngay" / hết hạn: lưu edit đang chờ (còn key) → đóng ghi chú → khóa. */
-  async function lockAccountNow(opts: { clearSession?: boolean; signOut?: boolean } = {}): Promise<void> {
+  async function lockAccountNow(opts: { clearSession?: boolean } = {}): Promise<void> {
     try {
-      // U40: khóa thì chờ tối đa 3 giây (lượt lưu treo không được chặn việc khóa); đăng xuất thì chờ lâu hơn vì sau đó hết cách lưu.
-      await notes.flushEditor(opts.signOut ? 15_000 : 3_000)
+      // U40: chờ tối đa 3 giây — lượt lưu treo không được chặn việc khóa.
+      await notes.flushEditor(3_000)
     } catch {
       /* draft vẫn nằm trong chrome.storage.session (C8.1) */
     }
@@ -503,14 +545,23 @@
   /** U22: email cho avatar / menu tài khoản — null khi phiên offline "mềm" chưa có user. */
   const accountEmail = computed(() => auth.user?.email ?? null)
 
+  /** QC1: đăng xuất xóa cả nháp → chữ nào không lưu được thì hỏi trước. */
+  const signOutLosesText = ref(false)
+
   async function onLogout(): Promise<void> {
+    await notes.flushEditor(15_000)
+    if (notes.editorHoldsDraft() || (await readNoteDrafts()).length > 0) signOutLosesText.value = true
+    else await signOutNow()
+  }
+
+  async function signOutNow(): Promise<void> {
     // S2C1.6: chốt các xóa đang chờ Undo khi còn đăng nhập — Undo sau logout sẽ khôi phục ghi chú
     // của account vào local mode.
     await useUndoToastStore().commitAllPending().catch((e: unknown) => {
       console.warn('[BBQOne] Commit pending deletes before logout failed:', e)
     })
     // S2C1.5: seal + nạp lại RAM khi còn key, rồi mới quên trạng thái (xem watch(isAuthenticated)).
-    await lockAccountNow({ clearSession: false, signOut: true })
+    await lockAccountNow({ clearSession: false })
     secure.lockAll()
     account.lock()
     account.clearStatus()
@@ -526,16 +577,22 @@
   }
 
   async function onAccountUnlocked(): Promise<void> {
-    await Promise.all([folders.loadAll(), notes.loadAll(), calendarEvents.loadAll()])
-    // S2C1.5: draft bị từ chối lúc còn khóa → giờ áp được (mã hóa v2).
-    await maybeRestoreNoteDraft()
+    // S2C1.5: draft bị từ chối lúc còn khóa → giờ áp được (mã hóa v2): reloadStores gọi maybeRestoreNoteDraft().
+    await reloadStores()
     // S2C1.4: row plaintext bị giữ lại lúc khóa → giờ có key, đẩy lên dạng v2.
     scheduleAutoSync('account-unlocked')
     // Backup đang hiện dạng "đã mã hóa" → giờ có key, mở lại từ storage.
-    if (conflictBackups.value.length > 0) {
-      conflictBackups.value = await openConflictBackupsForView(await listConflictBackups())
-    }
+    if (conflictBackups.value.length > 0) await maybeShowConflictBackups(showConflictBackups.value)
   }
+
+  // QC1: mở khóa thư mục → nháp và bản xung đột của nó giờ mới đọc được.
+  watch(
+    () => folders.folders.filter((f) => f.is_secure && !secure.isFolderLocked(f.id)).map((f) => f.id).join(),
+    (open, before) => {
+      if (open.length <= before.length) return
+      void maybeRestoreNoteDraft().then(() => maybeShowConflictBackups())
+    },
+  )
 
   function onAccountUnlockClose(): void {
     account.unlockModalOpen = false
@@ -544,7 +601,7 @@
   async function onLoginSuccess(): Promise<void> {
     showLoginModal.value = false
     // Reload data từ cloud sau khi đăng nhập thành công
-    await Promise.all([folders.loadAll(), notes.loadAll(), calendarEvents.loadAll()])
+    await reloadStores()
   }
 
   const syncBusy = computed(() => sync.status === 'syncing')
@@ -607,52 +664,38 @@
     showOverdueReminder.value = false
   }
 
-  let draftRestoring = false
-  async function maybeRestoreNoteDraft(): Promise<void> {
-    // S2C1.6: draft là plaintext — chưa biết account có mã hóa không thì CHƯA áp (áp lúc này sẽ ghi
-    // rõ xuống đĩa). Giữ nguyên draft; áp khi biết trạng thái / mở khóa.
-    if (isAuthenticated.value && !account.fetched) return
-    if (draftRestoring) return
-    draftRestoring = true
-    try {
-      await restoreNoteDraftNow()
-    } finally {
-      draftRestoring = false
-    }
+  /** Lần lượt từng lượt: gọi lúc lượt trước còn chạy thì chờ rồi chạy tiếp (lần sau biết nhiều hơn: đã tải xong, đã mở khóa). */
+  let draftRestoring: Promise<void> = Promise.resolve()
+  function maybeRestoreNoteDraft(): Promise<void> {
+    draftRestoring = draftRestoring.then(async () => {
+      // S2C1.6: draft có thể là plaintext — chưa biết account có mã hóa không thì CHƯA áp (áp lúc này sẽ ghi
+      // rõ xuống đĩa). Giữ nguyên draft; áp khi biết trạng thái / mở khóa.
+      if (isAuthenticated.value && !account.fetched) return
+      await restoreNoteDrafts(notesLoaded)
+    }).catch((e: unknown) => console.error('[BBQOne] Note draft restore failed:', e))
+    return draftRestoring
   }
 
-  async function restoreNoteDraftNow(): Promise<void> {
-    const draft = await readNoteDraft()
-    if (!draft) return
-    const body = notes.bodies.find((b) => b.id === draft.bodyId)
-    if (!shouldApplyDraft(draft, body)) {
-      await clearNoteDraft()
-      return
-    }
-    try {
-      await notes.updateBody(draft.bodyId, { content: draft.content })
-      await clearNoteDraft()
-    } catch (e) {
-      console.error('[BBQOne] Note draft restore failed:', e)
-    }
+  async function maybeShowConflictBackups(show = true): Promise<void> {
+    const list = await openConflictBackupsForView(await listConflictBackups(isAuthenticated.value ? auth.user?.id : ''))
+    // Bản của thư mục còn khóa: chưa xem được, chưa khôi phục được → đợi mở khóa thư mục.
+    conflictBackups.value = list.filter((e) => !hasEnvelopeField(e.row) || !folders.isSecureFolder(conflictFolderId(e)))
+    if (conflictBackups.value.length > 0 && show) showConflictBackups.value = true
   }
 
-  async function maybeShowConflictBackups(): Promise<void> {
-    if (!isAuthenticated.value) return
-    conflictBackups.value = await openConflictBackupsForView(await listConflictBackups())
-    if (conflictBackups.value.length > 0) showConflictBackups.value = true
+  function conflictNote(entry: ConflictBackupEntry): { id: string; title: string; folder_id: string | null } | undefined {
+    const noteId = entry.kind === 'note' ? entry.row.id : entry.row.note_id
+    return notes.notes.find((n) => n.id === noteId)
   }
+  const conflictFolderId = (entry: ConflictBackupEntry): string | null => conflictNote(entry)?.folder_id ?? null
 
   /**
-   * S2C1.2: backup lưu bản đã mã hóa. Account mở khóa → giải mã field v2 để hiển thị/khôi phục
-   * (chỉ trong RAM). Field không mở được (khóa, secure folder v1) giữ nguyên envelope →
-   * dialog che đi và entry không được Restore.
+   * S2C1.2: backup lưu bản đã mã hóa. Thư mục / account mở khóa → giải mã để hiển thị/khôi phục
+   * (chỉ trong RAM). Field không mở được giữ nguyên envelope → dialog che đi và entry không được Restore.
    */
   async function openConflictBackupsForView(
     list: ConflictBackupEntry[],
   ): Promise<ConflictBackupEntry[]> {
-    const key = account.getContentKey()
-    if (!key) return list
     const out: ConflictBackupEntry[] = []
     for (const entry of list) {
       if (entry.kind === 'calendar') {
@@ -660,9 +703,11 @@
         continue
       }
       const row = { ...entry.row }
+      const folderId = conflictFolderId(entry)
+      const key = folders.isSecureFolder(folderId) ? secure.getKey(folderId!) : account.getContentKey()
       for (const field of ['title', 'label', 'content'] as const) {
         const value = row[field]
-        if (typeof value !== 'string' || !parseEnvelopeV2(value)) continue
+        if (!key || typeof value !== 'string' || !isEncryptedEnvelope(value)) continue
         try {
           row[field] = await decryptField(value, key)
         } catch {
@@ -695,8 +740,7 @@
       const note = notes.notes.find((n) => n.id === noteId)
       if (!note) continue
       if (e.kind === 'note_body' && !notes.bodies.some((b) => b.id === rowId)) continue
-      const folder = note.folder_id ? folders.folders.find((f) => f.id === note.folder_id) : null
-      if (folder?.is_secure) continue
+      if (note.folder_id && secure.isFolderLocked(note.folder_id)) continue
       ids.add(e.id)
     }
     return ids
@@ -907,9 +951,18 @@
       :visible="showConflictBackups"
       :entries="conflictBackups"
       :restorable-ids="restorableBackupIds"
+      :note-title="(e: ConflictBackupEntry) => conflictNote(e)?.title ?? ''"
       @restore="onConflictBackupRestore"
       @dismiss="onConflictBackupDismiss"
       @close="showConflictBackups = false"
+    />
+    <RetroConfirm
+      v-model:open="signOutLosesText"
+      variant="danger"
+      :title="t('app.signOutUnsavedTitle')"
+      :message="t('app.signOutUnsaved')"
+      :confirm-label="t('app.signOutAnyway')"
+      @confirm="signOutNow"
     />
     <WelcomeCard v-if="showWelcome" @close="onWelcomeClose" />
     <UndoToast />

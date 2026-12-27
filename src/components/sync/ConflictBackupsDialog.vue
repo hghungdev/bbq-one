@@ -5,14 +5,18 @@ import IconButton from '@/components/ui/IconButton.vue'
 import { useLangStore } from '@/stores/uiLang'
 import type { ConflictBackupEntry } from '@/utils/syncConflict'
 import { isEncryptedEnvelope } from '@/utils/secureCrypto'
+import { plainTextFromHtml } from '@/utils/text'
 
-const { t } = useLangStore()
+const lang = useLangStore()
+const { t } = lang
 
 const props = defineProps<{
   entries: ConflictBackupEntry[]
   visible: boolean
   /** id các entry được phép Restore (row còn tồn tại + không thuộc secure folder). */
   restorableIds: Set<string>
+  /** Tên hiện tại của ghi chú chứa bản này ('' = không còn). */
+  noteTitle: (entry: ConflictBackupEntry) => string
 }>()
 
 const emit = defineEmits<{
@@ -37,13 +41,25 @@ function kindLabel(kind: ConflictBackupEntry['kind']): string {
   return t('sync.backups.kindNote')
 }
 
+/** N2: chữ đã bị thay thế — nội dung (bỏ thẻ HTML) với phần ghi chú, còn lại là tên. */
 function snippet(entry: ConflictBackupEntry): string {
-  const raw = String(
-    entry.row.title ?? entry.row.label ?? entry.row.content ?? entry.row.id ?? '',
-  )
+  const { title, label, content } = entry.row
+  const raw = String((entry.kind === 'note_body' ? content || label : title) ?? '')
   // S2C1.2: backup lưu bản mã hóa — chưa mở được thì không in chuỗi envelope ra UI.
   if (isEncryptedEnvelope(raw)) return t('sync.backups.encrypted')
-  return raw.length > 80 ? `${raw.slice(0, 80)}…` : raw
+  const text = entry.kind === 'note_body' ? plainTextFromHtml(raw) : raw
+  return text.length > 160 ? `${text.slice(0, 160)}…` : text
+}
+
+function heading(entry: ConflictBackupEntry): string {
+  const name = entry.kind === 'note_body' ? props.noteTitle(entry) : ''
+  return name && !isEncryptedEnvelope(name) ? `${kindLabel(entry.kind)} “${name}”` : kindLabel(entry.kind)
+}
+
+function when(at: string): string {
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleString(lang.lang === 'vi' ? 'vi-VN' : 'en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 </script>
 
@@ -67,7 +83,7 @@ function snippet(entry: ConflictBackupEntry): string {
           <li v-for="entry in entries" :key="entry.id" class="conflict-backups-item ds-row">
             <div class="conflict-backups-item__text">
               <p class="ds-label conflict-backups-item__meta">
-                {{ kindLabel(entry.kind) }}<span class="ds-label__meta"> · {{ entry.at }}</span>
+                {{ heading(entry) }}<span class="ds-label__meta"> · {{ when(entry.at) }}</span>
               </p>
               <p class="conflict-backups-item__snippet">{{ snippet(entry) }}</p>
             </div>

@@ -274,7 +274,7 @@ notesStore = loadTs('src/stores/notes.ts', {
   '@/utils/withTimeout': { withTimeout: (p) => p },
   '@/utils/networkErrors': { isNetworkError: (e) => e?.network === true },
   '@/utils/syncConflict': { isSyncConflictError: () => false, nextLocalUpdatedAt: () => stamp() },
-  '@/services/autoSync.service': { scheduleAutoSync: () => {} },
+  '@/services/autoSync.service': { scheduleAutoSync: () => {} }, '@/utils/text': { textCovers: () => true },
   '@/services/networkReachability.service': { isOnline: () => net.online },
   '@/services/sync.service': syncSvc,
   '@/stores/undoToast': { useUndoToastStore: () => ({ schedule: async () => {} }) },

@@ -10,6 +10,8 @@ describe('pastePlainText', () => {
   it('detects inline styles from web paste', () => {
     expect(noteHtmlNeedsPlainSanitize('<p>ok</p>')).toBe(false)
     expect(noteHtmlNeedsPlainSanitize('<p style="color:red">x</p>')).toBe(true)
+    // Q2: chữ người dùng viết, không phải thuộc tính
+    expect(noteHtmlNeedsPlainSanitize('<h2>CSS</h2><pre><code>&lt;div style="color:red"&gt; mso-x</code></pre>')).toBe(false)
   })
 
   it('detects internal BBQOne clipboard', () => {

@@ -238,7 +238,7 @@ notesStore = loadTs('src/stores/notes.ts', {
   '@/utils/withTimeout': { withTimeout: (p) => p },
   '@/utils/networkErrors': { isNetworkError: (e) => e?.network === true },
   '@/utils/syncConflict': { isSyncConflictError: () => false, nextLocalUpdatedAt: () => stamp() },
-  '@/services/autoSync.service': { scheduleAutoSync: () => {} },
+  '@/services/autoSync.service': { scheduleAutoSync: () => {} }, '@/utils/text': { textCovers: () => true },
   '@/services/networkReachability.service': { isOnline: () => net.online },
   '@/services/sync.service': syncSvc,
   '@/stores/undoToast': { useUndoToastStore: () => ({ schedule: async (a) => undoCalls.push(a) }) },
@@ -500,7 +500,7 @@ check(
 )
 const watchStart = appSrc.indexOf('watch(isAuthenticated,')
 const watchBlock = appSrc.slice(watchStart, appSrc.indexOf('\n  })', watchStart))
-const logoutBody = extractFn(appSrc, 'onLogout') ?? ''
+const logoutBody = extractFn(appSrc, 'signOutNow') ?? ''
 // S2C1.6: ở nhánh mất session, clearStatus đồng bộ TRƯỚC rồi mới lockAccountNow (lockNow chỉ cần
 // key, vẫn còn) — tránh clearStatus muộn xóa trạng thái của lần đăng nhập mới. onLogout giữ thứ tự cũ.
 check(

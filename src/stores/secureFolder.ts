@@ -16,8 +16,10 @@ import {
   encryptField,
   generateSalt16,
   isEncryptedEnvelope,
+  openSealedText,
   saltFromBase64,
   saltToBase64,
+  wrappedEnvelope,
 } from '@/utils/secureCrypto'
 
 /**
@@ -163,7 +165,7 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
         const firstBody = firstBodies[0]
         if (firstBody) {
           await decryptField(firstBody.label, key)
-          await decryptField(firstBody.content, key)
+          await decryptField(wrappedEnvelope(firstBody.content) ?? firstBody.content, key)
         }
       }
     } catch {
@@ -197,10 +199,11 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
         if (note?.folder_id !== folderId) continue
         // U40: từng trường một — hàng do bản ≤ 2.5.0 lưu có nhãn rỗng KHÔNG mã hóa, trước đây bị bỏ qua cả nội dung.
         const sealedLabel = isEncryptedEnvelope(b.label)
-        const sealedContent = isEncryptedEnvelope(b.content)
+        const sealedContent = isEncryptedEnvelope(b.content) || wrappedEnvelope(b.content) !== null
         if (!sealedLabel && !sealedContent) continue
         const label = sealedLabel ? await decryptField(b.label, key) : b.label
-        const content = sealedContent ? await decryptField(b.content, key) : b.content
+        const content = sealedContent ? await openSealedText(b.content, key) : b.content
+        if (content === b.content && label === b.label) continue
         notes.bodies[j] = { ...b, label, content }
       }
     }
@@ -376,7 +379,7 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
       const fb = notes.bodiesForNote(firstNoteId)[0]
       if (fb) {
         await decryptField(fb.label, oldKey)
-        await decryptField(fb.content, oldKey)
+        await decryptField(wrappedEnvelope(fb.content) ?? fb.content, oldKey)
       }
       return true
     } catch {
@@ -424,7 +427,7 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
         DEFAULT_PBKDF2_ITERATIONS,
       )
       /** Bản rõ của một trường: RAM là bản mã (đang khóa) → giải bằng khóa cũ; đang mở → RAM đã là bản rõ. */
-      const plainOf = async (v: string): Promise<string> => (isEncryptedEnvelope(v) ? decryptField(v, oldKey) : v)
+      const plainOf = (v: string): Promise<string> => openSealedText(v, oldKey)
 
       await commitFolderKey(folder, newKey, newSaltB64, plainOf)
     } finally {

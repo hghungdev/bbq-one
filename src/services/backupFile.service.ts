@@ -17,7 +17,6 @@ import {
   BBQ_AUTH_LOGGED_IN_KEY,
   BBQ_BACKUP_CRYPTO_KEY,
   BBQ_BACKUP_STATE_KEY,
-  BBQ_NOTE_DRAFT_SESSION_KEY,
   BBQ_PENDING_DELETE_COMMITS_KEY,
   BBQ_RESTORE_EPOCH_KEY,
   BOOKMARKS_CACHE_KEY,
@@ -25,6 +24,7 @@ import {
   NOTE_BODIES_CACHE_KEY,
   NOTES_CACHE_KEY,
 } from '@/constants/storage'
+import { clearAllNoteDrafts } from '@/services/noteDraft.service'
 import { CALENDAR_EVENTS_CACHE_KEY } from '@/constants/calendar'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 
@@ -250,7 +250,7 @@ export async function applyRestore(input: BackupData, opts: { now: Date }): Prom
     await downloadJson(text, backupFileName('before-restore', opts.now), false)
   }
   await chrome.storage.local.remove(BBQ_PENDING_DELETE_COMMITS_KEY)
-  await chrome.storage.session?.remove(BBQ_NOTE_DRAFT_SESSION_KEY).catch(() => {})
+  await clearAllNoteDrafts().catch(() => {})
   const state = await readBackupState()
   await chrome.storage.local.set({
     ...restoreWrites(data),

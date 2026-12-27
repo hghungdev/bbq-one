@@ -176,7 +176,7 @@ const supabaseSim = {
 }
 
 // ── load CODE THẬT ────────────────────────────────────────────────────────────
-const syncConflict = loadTsModule(path.join(ROOT, 'src', 'utils', 'syncConflict.ts'), { '@/utils/webLock': loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts'), {}) })
+const syncConflict = loadTsModule(path.join(ROOT, 'src', 'utils', 'syncConflict.ts'), { '@/constants/storage': { BBQ_AUTH_LOGGED_IN_KEY: 'bbq_auth_logged_in', BBQ_DATA_OWNER_USER_ID_KEY: 'bbqone_data_owner_user_id' }, '@/utils/webLock': loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts'), {}) })
 const authMock = { isAuthenticated: async () => true, getCurrentUserId: async () => 'u1' }
 
 const noteBodiesMod = loadTsModule(path.join(ROOT, 'src', 'services', 'noteBodies.service.ts'), {
@@ -333,6 +333,8 @@ if (hasManager) {
   )
 
   clearStash()
+  chromeStore.set('bbq_auth_logged_in', true)
+  chromeStore.set('bbqone_data_owner_user_id', 'u1')
   chromeStore.set(STASH_KEY, [
     { kind: 'note', row: { id: 'leg1', title: 'legacy C9.1 entry' }, at: '2026-07-03T00:00:00Z' },
   ])

@@ -124,6 +124,12 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
   /** U43: tăng mỗi lần đăng xuất — lượt tải bắt đầu trước đó mà về muộn thì bỏ. */
   let signOuts = 0
 
+  /** QC1: như notes.forgetRows. */
+  function forgetRows(): void {
+    signOuts++
+    events.value = []
+  }
+
   async function loadAll(signedOut = false): Promise<void> {
     if (signedOut) signOuts++
     const started = signOuts
@@ -428,6 +434,7 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
     clearCalendarSearch,
     calendarSearchMatches,
     loadAll,
+    forgetRows,
     hydrateFromCache,
     persistCache,
     createEvent,

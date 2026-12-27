@@ -185,7 +185,7 @@ const supabaseSim = {
 }
 
 // ── load CODE THẬT ────────────────────────────────────────────────────────────
-const syncConflict = loadTsModule(path.join(ROOT, 'src', 'utils', 'syncConflict.ts'), { '@/utils/webLock': loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts'), {}) })
+const syncConflict = loadTsModule(path.join(ROOT, 'src', 'utils', 'syncConflict.ts'), { '@/constants/storage': { BBQ_AUTH_LOGGED_IN_KEY: 'bbq_auth_logged_in', BBQ_DATA_OWNER_USER_ID_KEY: 'bbqone_data_owner_user_id' }, '@/utils/webLock': loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts'), {}) })
 const authMock = { isAuthenticated: async () => true, getCurrentUserId: async () => 'u1' }
 
 const noteBodiesMod = loadTsModule(path.join(ROOT, 'src', 'services', 'noteBodies.service.ts'), {

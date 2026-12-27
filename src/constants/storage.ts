@@ -41,7 +41,7 @@ export const CALENDAR_UPCOMING_BANNER_DISMISSED_SESSION_KEY =
 export const BBQ_PENDING_DELETE_COMMITS_KEY = 'bbqone_pending_delete_commits'
 
 /**
- * chrome.storage.session: draft nội dung NoteEditor (1 slot) — lưới đỡ khi popup bị kill
+ * chrome.storage.session: nháp của khung soạn (tiền tố, mỗi thứ chưa lưu một khóa) — lưới đỡ khi popup bị kill
  * trước khi debounce-save 2s kịp chạy. Khôi phục + xóa ở lần mở popup sau.
  */
 export const BBQ_NOTE_DRAFT_SESSION_KEY = 'bbqone_note_editor_draft'

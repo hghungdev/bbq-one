@@ -1,10 +1,11 @@
 import { supabase } from './supabase'
 import type { Note } from '@/types'
-import { isAuthenticated } from '@/services/localFirst/authMode'
+import { getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMode'
 import { localNotesService } from '@/services/localFirst/localNotes.service'
 import {
   acceptServerRow,
   isSyncConflictError,
+  keepOther,
   type OptimisticUpdateOptions,
   resolveExpectedServerUpdatedAt,
   throwIfSyncConflict,
@@ -31,21 +32,26 @@ export const notesService = {
       .map((n) => ({ ...n, user_id: '' }) as Note)
   },
 
-  async create(note: Pick<Note, 'title' | 'folder_id' | 'tags'>): Promise<Note> {
+  /** `id` do máy này đặt → thử lại sau khi mất phản hồi không đẻ thêm ghi chú (N8). */
+  async create(note: Pick<Note, 'title' | 'folder_id' | 'tags'> & { id?: string }): Promise<Note> {
     if (await isAuthenticated()) {
-      const { data: { user }, error: authErr } = await supabase.auth.getUser()
-      if (authErr) throw authErr
-      if (!user) throw new Error('Not authenticated')
+      const userId = await getCurrentUserId()
       const { data, error } = await supabase
         .from('notes')
         .insert({
+          ...(note.id ? { id: note.id } : {}),
           title: note.title,
           folder_id: note.folder_id,
           tags: note.tags,
-          user_id: user.id,
+          user_id: userId,
         })
         .select()
         .single()
+      if (error?.code === '23505' && note.id) {
+        // Id do máy này đặt mà đã có: lượt gửi trước tới nơi nhưng mất phản hồi (Chrome tự gửi lại) → chính là hàng đó.
+        const { data: mine } = await supabase.from('notes').select('*').eq('id', note.id).maybeSingle()
+        if (mine) return acceptServerRow(mine)
+      }
       if (error) throw error
       return acceptServerRow(data)
     }
@@ -85,6 +91,7 @@ export const notesService = {
             .single()
           // U44: lưu nội dung làm máy chủ đổi giờ của ghi chú theo, cùng một giao dịch nên hai giờ bằng nhau → không phải máy khác sửa.
           let retry = !freshErr && !!fresh
+          if (options?.retryOnConflictWithServerState && freshErr?.code === 'PGRST116') throw freshErr // đã bị xóa ở máy khác
           if (!options?.retryOnConflictWithServerState && freshErr && freshErr.code !== 'PGRST116') throw freshErr // mạng rớt giữa chừng: thử lại sau
           if (retry && !options?.retryOnConflictWithServerState) {
             const { data: touched, error: touchedErr } = await supabase
@@ -97,6 +104,7 @@ export const notesService = {
             retry = Array.isArray(touched) && touched.length > 0
           }
           if (retry) {
+            await options?.beforeOverwrite?.(fresh)
             attempt = await supabase.rpc(
               'bbq_update_note_if_current',
               rpcArgs(fresh.updated_at, fresh),
@@ -118,7 +126,7 @@ export const notesService = {
     }
 
     // Local mode
-    const local = await localNotesService.update(id, updates)
+    const local = await localNotesService.update(id, updates, keepOther(options))
     return { ...local, user_id: '' } as Note
   },
 

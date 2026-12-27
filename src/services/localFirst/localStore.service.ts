@@ -22,10 +22,10 @@ export const localStore = {
   },
 
   /**
-   * Append item to array under key.
+   * Append item to array under key. QC1: cùng `id` đã có (tạo lại sau khi bị ngắt giữa chừng) → thay, không đẻ bản trùng.
    */
-  async pushItem<T>(key: string, item: T): Promise<void> {
-    const arr = await this.getArray<T>(key)
+  async pushItem<T extends { id: string }>(key: string, item: T): Promise<void> {
+    const arr = (await this.getArray<T>(key)).filter((x) => x.id !== item.id)
     arr.push(item)
     await this.setArray(key, arr)
   },

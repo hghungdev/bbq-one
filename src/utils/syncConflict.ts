@@ -1,4 +1,6 @@
 /** Supabase RPC optimistic lock (migration 014) — client helpers. */
+import { BBQ_AUTH_LOGGED_IN_KEY, BBQ_DATA_OWNER_USER_ID_KEY } from '@/constants/storage'
+import { CONFLICT_BACKUPS_LOCK, withWebLock } from '@/utils/webLock'
 
 export const C9_OPTIMISTIC_RPC_ENABLED = true
 
@@ -74,14 +76,27 @@ export type ConflictBackupKind = 'note' | 'note_body' | 'calendar'
 export interface ConflictBackupEntry {
   id: string
   kind: ConflictBackupKind
-  /** Bản local thua conflict, nguyên trạng tại thời điểm thua. */
+  /** Bản bị thay thế, nguyên trạng tại thời điểm đó. */
   row: Record<string, unknown>
   at: string
+  /** Q3: `mine` = bản sửa của máy này thua bản máy chủ; `theirs` = bản ở nơi khác bị máy này ghi đè. */
+  lost?: 'mine' | 'theirs'
+  /** N4: id tài khoản, '' = lúc chưa đăng nhập. Bản cất từ ≤ 2.5.0 không có → coi như của tài khoản đang đăng nhập. */
+  owner?: string
+}
+
+async function dataOwner(): Promise<string> {
+  const r = await chrome.storage.local.get(BBQ_DATA_OWNER_USER_ID_KEY)
+  return String(r[BBQ_DATA_OWNER_USER_ID_KEY] ?? '')
+}
+async function currentOwner(): Promise<string> {
+  const r = await chrome.storage.local.get(BBQ_AUTH_LOGGED_IN_KEY)
+  return r[BBQ_AUTH_LOGGED_IN_KEY] ? dataOwner() : ''
 }
 
 function normalizeBackupEntry(raw: unknown): ConflictBackupEntry | null {
   if (typeof raw !== 'object' || raw === null) return null
-  const e = raw as { id?: unknown; kind?: unknown; row?: unknown; at?: unknown }
+  const e = raw as { id?: unknown; kind?: unknown; row?: unknown; at?: unknown; lost?: unknown; owner?: unknown }
   if (typeof e.kind !== 'string' || typeof e.row !== 'object' || e.row === null) return null
   return {
     id: typeof e.id === 'string' && e.id
@@ -90,10 +105,34 @@ function normalizeBackupEntry(raw: unknown): ConflictBackupEntry | null {
     kind: e.kind as ConflictBackupKind,
     row: e.row as Record<string, unknown>,
     at: typeof e.at === 'string' ? e.at : '',
+    ...(e.lost === 'mine' || e.lost === 'theirs' ? { lost: e.lost } : {}),
+    ...(typeof e.owner === 'string' ? { owner: e.owner } : {}),
   }
 }
 
-export async function listConflictBackups(): Promise<ConflictBackupEntry[]> {
+/**
+ * Chỉ bản của người đang dùng — bản của tài khoản khác nằm yên, không hiện. `viewer`: id tài khoản đang đăng nhập ('' = không đăng nhập); bỏ trống
+ * thì suy từ cờ đã lưu. Nơi có phiên thật phải truyền vào: ngay sau khi đổi tài khoản, chủ dữ liệu ghi trên máy vẫn còn là người trước.
+ */
+export async function listConflictBackups(viewer?: string): Promise<ConflictBackupEntry[]> {
+  const list = await readAllConflictBackups()
+  if (list.length === 0) return []
+  const who = viewer ?? (await currentOwner().catch(() => ''))
+  const legacyOwner = await dataOwner().catch(() => '')
+  return list.filter((e) => (e.owner ?? (legacyOwner || null)) === who)
+}
+
+/** Đổi tài khoản trên cùng máy: bản cất từ ≤ 2.5.0 chưa ghi chủ → ghi tên chủ cũ, người mới không thấy. */
+export async function claimConflictBackups(owner: string): Promise<void> {
+  await withWebLock(CONFLICT_BACKUPS_LOCK, async () => {
+    const list = await readAllConflictBackups()
+    if (list.some((e) => e.owner === undefined)) {
+      await chrome.storage.local.set({ [BBQ_CONFLICT_BACKUPS_KEY]: list.map((e) => ({ ...e, owner: e.owner ?? owner })) })
+    }
+  })
+}
+
+async function readAllConflictBackups(): Promise<ConflictBackupEntry[]> {
   try {
     const chunk = await chrome.storage.local.get(BBQ_CONFLICT_BACKUPS_KEY)
     const raw = chunk[BBQ_CONFLICT_BACKUPS_KEY]
@@ -106,12 +145,10 @@ export async function listConflictBackups(): Promise<ConflictBackupEntry[]> {
   }
 }
 
-import { CONFLICT_BACKUPS_LOCK, withWebLock } from '@/utils/webLock'
-
 export async function removeConflictBackup(id: string): Promise<void> {
   try {
     await withWebLock(CONFLICT_BACKUPS_LOCK, async () => {
-      const list = await listConflictBackups()
+      const list = await readAllConflictBackups()
       const next = list.filter((e) => e.id !== id)
       if (next.length === 0) {
         await chrome.storage.local.remove(BBQ_CONFLICT_BACKUPS_KEY)
@@ -125,20 +162,22 @@ export async function removeConflictBackup(id: string): Promise<void> {
 }
 
 /**
- * Bản local thua conflict (server-wins nền) — giữ lại để không mất dữ liệu im lặng.
- * Dedupe theo (kind, row.id): cùng row thua nhiều lần chỉ giữ bản MỚI NHẤT.
+ * Bản bị thay thế (thua bản máy chủ khi đồng bộ nền, hoặc bản nơi khác bị ghi đè) — giữ lại để không mất dữ liệu im lặng.
+ * Dedupe theo (kind, row.id, bên thua): cùng row nhiều lần chỉ giữ bản MỚI NHẤT.
  */
-export async function stashConflictBackup(kind: ConflictBackupKind, row: unknown): Promise<void> {
+export async function stashConflictBackup(kind: ConflictBackupKind, row: unknown, lost: 'mine' | 'theirs' = 'mine', owner?: string): Promise<void> {
   try {
     await withWebLock(CONFLICT_BACKUPS_LOCK, async () => {
-      const list = await listConflictBackups()
+      const list = await readAllConflictBackups()
       const rowId = (row as { id?: unknown })?.id
-      const deduped = list.filter((e) => !(e.kind === kind && e.row?.id === rowId))
+      const deduped = list.filter((e) => !(e.kind === kind && e.row?.id === rowId && (e.lost ?? 'mine') === lost))
       deduped.unshift({
         id: crypto.randomUUID(),
         kind,
         row: row as Record<string, unknown>,
         at: new Date().toISOString(),
+        lost,
+        owner: owner ?? (await currentOwner()),
       })
       await chrome.storage.local.set({
         [BBQ_CONFLICT_BACKUPS_KEY]: deduped.slice(0, CONFLICT_BACKUPS_MAX),
@@ -156,8 +195,19 @@ export type OptimisticUpdateOptions = {
   expectedServerUpdatedAt?: string
   /** UI edit trực tiếp: conflict → refetch server row, retry 1 lần với baseline mới (user intent thắng). */
   retryOnConflictWithServerState?: boolean
+  /** Q3: bản trên máy chủ (hoặc kho máy) khác bản mình biết và sắp bị ghi đè — nơi gọi cất lại nếu cần. */
+  beforeOverwrite?: (fresh: Record<string, unknown>) => Promise<void>
   /** U44: chỉ thử lại khi giờ của ghi chú trên máy chủ đổi do LƯU NỘI DUNG (trigger `note_bodies_touch_note`), không phải do sửa tên / thư mục / thẻ. */
   retryIfTouchedByBody?: boolean
+}
+
+/** Q3, chưa đăng nhập: hàng trong kho máy đã bị cửa sổ khác sửa sau lần mình đọc → báo trước khi ghi đè. */
+export function keepOther(options?: OptimisticUpdateOptions): ((current: { updated_at: string }) => Promise<void>) | undefined {
+  const { row, beforeOverwrite } = options ?? {}
+  if (!row || !beforeOverwrite) return undefined
+  return async (current) => {
+    if (current.updated_at !== row.updated_at) await beforeOverwrite(current as unknown as Record<string, unknown>)
+  }
 }
 
 export function resolveExpectedServerUpdatedAt(

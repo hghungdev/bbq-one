@@ -8,7 +8,7 @@ import {
   NOTES_CACHE_KEY,
 } from '@/constants/storage'
 import { CALENDAR_EVENTS_CACHE_KEY } from '@/constants/calendar'
-import { BBQ_CONFLICT_BACKUPS_KEY } from '@/utils/syncConflict'
+import { claimConflictBackups, stashConflictBackup, type ConflictBackupKind } from '@/utils/syncConflict'
 import { localStore } from './localStore.service'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import type {
@@ -42,8 +42,34 @@ const ACCOUNT_SCOPED_KEYS = [
   CALENDAR_EVENTS_CACHE_KEY,
   BOOKMARKS_CACHE_KEY,
   BBQ_PENDING_DELETE_COMMITS_KEY,
-  BBQ_CONFLICT_BACKUPS_KEY,
 ]
+
+/**
+ * QC1: bản sửa của chủ cũ chưa kịp lên máy chủ mà chỉ nằm trong cache (ghi chú đã có trên mây, sửa lúc mất mạng / máy chủ lỗi) → cất vào "Xung đột đồng
+ * bộ" dưới tên chủ cũ. Người mới không thấy; chủ cũ đăng nhập lại thì lấy lại được. Trước đây bị xóa cùng cache.
+ */
+async function keepUnsentEdits(owner: string, alreadyStashed: ReadonlySet<string>): Promise<void> {
+  await claimConflictBackups(owner)
+  const kinds: [string, ConflictBackupKind][] = [
+    [NOTES_CACHE_KEY, 'note'],
+    [CALENDAR_EVENTS_CACHE_KEY, 'calendar'],
+    [NOTE_BODIES_CACHE_KEY, 'note_body'],
+  ]
+  const cached = await chrome.storage.local.get(kinds.map(([key]) => key))
+  // Lưu nội dung cũng đổi giờ của ghi chú chứa nó → chỉ cất dòng "tên ghi chú" khi không có nội dung nào của nó được cất.
+  const rowsOf = (key: string): { id: string; note_id?: string; updated_at: string; synced_at?: string | null }[] =>
+    (Array.isArray(cached[key]) ? cached[key] : []).filter(
+      (r: { id: string; updated_at: string; synced_at?: string | null }) =>
+        !!r.synced_at && new Date(r.updated_at) > new Date(r.synced_at) && !alreadyStashed.has(r.id),
+    )
+  const withBody = new Set(rowsOf(NOTE_BODIES_CACHE_KEY).map((b) => b.note_id))
+  for (const [key, kind] of kinds) {
+    for (const row of rowsOf(key)) {
+      if (kind === 'note' && withBody.has(row.id)) continue
+      await stashConflictBackup(kind, row, 'mine', owner)
+    }
+  }
+}
 
 async function readStashMap(): Promise<Record<string, ForeignStash>> {
   const chunk = await chrome.storage.local.get(BBQ_FOREIGN_STASH_KEY)
@@ -115,7 +141,8 @@ export async function ensureLocalDataOwnership(
   }
   await chrome.storage.local.set({ [BBQ_FOREIGN_STASH_KEY]: stashMap })
 
-  // PURGE: local-first store + cache account-scoped + queue + conflict backups
+  await keepUnsentEdits(owner, new Set([...notes, ...noteBodies, ...calendarEvents].map((r) => r.id)))
+  // PURGE: local-first store + cache account-scoped + queue (bản xung đột ở lại, có ghi tên chủ)
   await localStore.clearAllLocal()
   await chrome.storage.local.remove(ACCOUNT_SCOPED_KEYS)
 

@@ -94,6 +94,8 @@ const conflictDetector = loadTsModule(
   { './localStore.service': localStoreMod, '@/types/localFirst': typesLocalFirst },
 )
 
+/** QC1: những gì được cất vào "Xung đột đồng bộ". */
+const kept = []
 console.log('Load dataOwner.service.ts (CODE THẬT)')
 let dataOwner = null
 try {
@@ -102,7 +104,7 @@ try {
     {
       '@/constants/storage': constants,
       '@/constants/calendar': { CALENDAR_EVENTS_CACHE_KEY },
-      '@/utils/syncConflict': { BBQ_CONFLICT_BACKUPS_KEY },
+      '@/utils/syncConflict': { claimConflictBackups: async (o) => { kept.push(['chủ', o]) }, stashConflictBackup: async (...a) => { kept.push([a[0], a[1].id, a[2], a[3]]) } },
       './localStore.service': localStoreMod,
       '@/types/localFirst': typesLocalFirst,
     },
@@ -214,9 +216,11 @@ if (dataOwner) {
   const purged = [
     constants.NOTES_CACHE_KEY, constants.NOTE_BODIES_CACHE_KEY, constants.FOLDERS_CACHE_KEY,
     CALENDAR_EVENTS_CACHE_KEY, constants.BOOKMARKS_CACHE_KEY,
-    constants.BBQ_PENDING_DELETE_COMMITS_KEY, BBQ_CONFLICT_BACKUPS_KEY,
+    constants.BBQ_PENDING_DELETE_COMMITS_KEY,
   ]
-  check('T3.4 7 key account-scoped bị purge', purged.every((k) => !store.has(k)),
+  // QC1 (đổi có chủ đích): bản xung đột không bị xóa nữa — có ghi chủ, người khác không thấy (syncConflict.listConflictBackups).
+  check('T3.4b bản xung đột của A ở lại, được ghi tên chủ A', store.has(BBQ_CONFLICT_BACKUPS_KEY) && JSON.stringify(kept[0]) === '["chủ","user-a"]', JSON.stringify(kept))
+  check('T3.4 6 key account-scoped bị purge', purged.every((k) => !store.has(k)),
     `còn lại: ${purged.filter((k) => store.has(k)).join(', ')}`)
   const stash = store.get(STASH_KEY)?.['user-a']
   check('T3.5 stash[user-a] chứa note chưa-sync của A', !!stash && stash.notes?.some((n) => n.id === NOTE_A.id),

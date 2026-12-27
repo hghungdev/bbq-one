@@ -57,9 +57,15 @@ export function plainTextToNoteHtml(plain: string): string {
   return joined || '<p></p>'
 }
 
-/** HTML từ web paste thường mang style= / font / mso- — cần làm sạch. */
+/**
+ * HTML từ web paste thường mang style= / font / mso- — cần làm sạch. Q2: xét thuộc tính và thẻ THẬT, không tìm chữ — bài viết về CSS cũng có
+ * chữ `style=`.
+ */
 export function noteHtmlNeedsPlainSanitize(html: string): boolean {
-  return /\sstyle\s*=/i.test(html) || /<font\b/i.test(html) || /mso-/i.test(html)
+  if (!/style|<font|mso/i.test(html)) return false
+  const wrap = inertElement()
+  wrap.innerHTML = html
+  return wrap.querySelector('[style], font, style, [class^="Mso"]') !== null
 }
 
 /** Copy từ chính BBQOne — giữ format gốc (code block, bold, …). */

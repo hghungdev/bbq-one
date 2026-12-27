@@ -106,6 +106,13 @@ async function runSyncFlow(): Promise<void> {
     try {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
+      const previous = (await chrome.storage.local.get(BBQ_DATA_OWNER_USER_ID_KEY))[BBQ_DATA_OWNER_USER_ID_KEY]
+      if (typeof previous === 'string' && previous !== user.id) {
+        // QC1: RAM ở đây còn hàng chưa gửi của người trước → bỏ TRƯỚC khi dọn kho, không thì chúng bị ghi lại và đẩy lên dưới tên người mới.
+        useNotesStore().forgetRows()
+        useFoldersStore().forgetRows()
+        useCalendarEventsStore().forgetRows()
+      }
       ownership = await ensureLocalDataOwnership(user.id)
     } catch (e) {
       console.error('[BBQOne] Ownership check failed — skip auto-push:', e)

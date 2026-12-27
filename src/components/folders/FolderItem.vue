@@ -273,6 +273,8 @@ function pickAction(
 .folder-item__label {
   min-width: 0;
   text-align: left;
+  /* N10: tên dài không có dấu cách thì xuống dòng, không chui dưới nút ⚙. */
+  overflow-wrap: anywhere;
 }
 
 .folder-item__foot {

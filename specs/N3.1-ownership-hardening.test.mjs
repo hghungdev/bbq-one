@@ -73,7 +73,7 @@ const localStoreMod = loadTsModule(
   { '@/types/localFirst': typesLocalFirst },
 )
 const webLockReal = loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts'), {})
-const syncConflictReal = loadTsModule(path.join(ROOT, 'src', 'utils', 'syncConflict.ts'), {
+const syncConflictReal = loadTsModule(path.join(ROOT, 'src', 'utils', 'syncConflict.ts'), { '@/constants/storage': { BBQ_AUTH_LOGGED_IN_KEY: 'bbq_auth_logged_in', BBQ_DATA_OWNER_USER_ID_KEY: 'bbqone_data_owner_user_id' },
   '@/utils/webLock': webLockReal,
 })
 const dataOwner = loadTsModule(
