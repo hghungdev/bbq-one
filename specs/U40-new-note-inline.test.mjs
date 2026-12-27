@@ -125,19 +125,21 @@ try {
   await s.updateNote(n.id, { tags: ['x'] })
   const sent = calls.filter((c) => c[0].startsWith('update')).map((c) => c[2])
   check('U40.22 thư mục bảo mật: lưu nội dung gửi kèm nhãn ĐÃ mã hóa, đổi thẻ / chuyển gửi kèm tên ĐÃ mã hóa (trước đây bản rõ từ RAM)', sent[0]?.content === 'enc(chữ)' && sent[0]?.label === 'enc()' && sent[1]?.title === 'enc(Kín)', JSON.stringify(sent))
-  const src = read('src', 'services', 'sync.service.ts')
-  const js2 = ts.transpileModule(src.slice(src.indexOf('function isNewer'), src.indexOf('/**', src.indexOf('export function mergeFreshWithDirtyLocal'))), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+  const st = read('src', 'stores', 'notes.ts')
+  const js2 = ts.transpileModule(st.slice(st.indexOf('function stampsOf'), st.indexOf('/**', st.indexOf('function changedSince'))) + '\nexports.f = [stampsOf, changedSince]', { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
   const m = { exports: {} }
   new Function('exports', js2)(m.exports)
-  const M = m.exports.mergeFreshWithDirtyLocal
-  const row = (id, at, v, d) => ({ id, updated_at: at, v, d })
-  const out = M([row('a', '2026-01-01', 'cũ'), row('b', '2026-01-03', 'mới'), row('c', '2026-01-01', 'x')], [row('a', '2026-01-02', 'vừa lưu'), row('b', '2026-01-02', 'cũ'), row('c', '2025-01-01', 'dở', true), row('z', '2026-01-02', 'đã xóa ở máy khác')], (r) => !!r.d).map((r) => r.id + ':' + r.v).join()
-  check('U40.23 lượt tải chậm không đè lên bản vừa lưu; bản máy chủ mới hơn vẫn thắng; hàng đã xóa ở máy khác không sống lại', out === 'a:vừa lưu,b:mới,c:dở', out)
+  const [stamps, changed] = m.exports.f
+  const start = stamps([{ id: 'a', updated_at: '1' }, { id: 'thua', updated_at: '9' }])
+  const got = [{ id: 'a', updated_at: '2' }, { id: 'mới', updated_at: '2' }, { id: 'thua', updated_at: '9' }].map((r) => changed(start, r)).join()
+  check('U40.23 tải về: chỉ giữ hàng tạo / lưu TRONG LÚC đang tải; bản thua xung đột (giờ mới hơn nhưng không đổi) vẫn nhường máy chủ', got === 'true,true,false' && (st.match(/changedSince\(before\./g) ?? []).length === 2 && !/isNewer/.test(read('src', 'services', 'sync.service.ts')), got)
 } catch (e) {
   check('U40.22 mã hóa kèm + trộn', false, e.message)
 }
 const sf = read('src', 'stores', 'secureFolder.ts')
-check('U40.24 mở khóa: giải mã từng trường (hàng có nhãn rỗng không mã hóa của bản cũ vẫn đọc được); mật khẩu đổi ở máy khác → đóng ghi chú; tự khóa chờ tối đa 3 giây', /sealedContent \? await decryptField\(b\.content, key\)/.test(sf) && (sf.match(/selectNote\(null\)/g) ?? []).length === 2 && /await notes\.flushEditor\(\)/.test(read('src', 'pages', 'App.vue')), 'chưa đủ')
+check('U40.24 mở khóa: giải mã từng trường (hàng có nhãn rỗng không mã hóa của bản cũ vẫn đọc được); mật khẩu đổi ở máy khác → đóng ghi chú; tự khóa chờ tối đa 3 giây', /sealedContent \? await decryptField\(b\.content, key\)/.test(sf) && (sf.match(/selectNote\(null\)/g) ?? []).length === 2 && /await notes\.flushEditor\(opts\.clearSession === false \? 15_000 : 3_000\)/.test(read('src', 'pages', 'App.vue')), 'chưa đủ')
+
+check('U40.25 thư mục tạo trong lúc đang tải không biến mất', /const known = new Set\(folders\.value\.map[\s\S]{0,600}!known\.has\(f\.id\) && !fresh\.some/.test(read('src', 'stores', 'folders.ts')), 'chưa giữ')
 
 console.log('\nU40 — utils/saveQueue.ts (CODE THẬT)')
 try {

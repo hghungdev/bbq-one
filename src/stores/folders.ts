@@ -49,12 +49,15 @@ export const useFoldersStore = defineStore('folders', () => {
     try {
       await hydrateFromCache()
       if (!isOnline()) return
+      const known = new Set(folders.value.map((f) => f.id))
       const fresh = await withTimeout(
         foldersService.getAll(),
         NETWORK_LOAD_MS,
         'Load folders timed out',
       )
-      folders.value = sortFoldersByUpdatedDesc(fresh)
+      // U40: thư mục vừa tạo trong lúc lượt tải còn chạy chưa có trong bản chụp → giữ, không thì ghi chú đang gõ mất chỗ.
+      const created = folders.value.filter((f) => !known.has(f.id) && !fresh.some((x) => x.id === f.id))
+      folders.value = sortFoldersByUpdatedDesc([...fresh, ...created])
       await persistCache()
     } catch (e) {
       loadError.value = e instanceof Error ? e.message : 'Load folders failed'

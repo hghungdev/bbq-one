@@ -462,8 +462,8 @@
   /** "Khóa ngay" / hết hạn: lưu edit đang chờ (còn key) → đóng ghi chú → khóa. */
   async function lockAccountNow(opts: { clearSession?: boolean } = {}): Promise<void> {
     try {
-      // U40: chờ tối đa 3 giây — lượt lưu bị treo không được chặn việc khóa.
-      await notes.flushEditor()
+      // U40: khóa thì chờ tối đa 3 giây (lượt lưu treo không được chặn việc khóa); đăng xuất thì chờ lâu hơn vì sau đó hết cách lưu.
+      await notes.flushEditor(opts.clearSession === false ? 15_000 : 3_000)
     } catch {
       /* draft vẫn nằm trong chrome.storage.session (C8.1) */
     }

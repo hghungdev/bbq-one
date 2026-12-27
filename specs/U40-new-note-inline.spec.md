@@ -38,6 +38,9 @@ bấm sang thư mục trống; lưu tên làm quên lưu nội dung; chữ của
 
 Máy chủ từ chối: đang ở dòng tên → giữ nguyên, Enter thử lại; đã rời đi → bấm ＋ trong thư mục đó hiện lại tên + nội dung. Ghi chú tạo được mà phần nội dung bị từ chối → gỡ ghi chú đó (không đẻ trùng).
 
+**Lượt tải về chậm** (soi độc lập lần 2, 3): chỉ giữ hàng tạo / lưu **trong lúc** lượt tải còn chạy (`changedSince`), kể cả thư mục mới. Không so "bản nào mới hơn": bản thua xung đột có giờ mới
+hơn mà vẫn phải nhường máy chủ. Lưu ghi chú bảo mật luôn gửi kèm nhãn + tên **đã mã hóa**; mở khóa giải mã từng trường (hàng do bản ≤ 2.5.0 lưu vẫn đọc lại được).
+
 **Giới hạn đã biết:** đã đăng nhập + mạng chậm hơn thời gian gõ tên + đóng popup trong đúng lúc đó → nội dung gõ trong khoảng chờ có thể mất (chưa có body để ghi nháp C8.1).
 Tạo sớm từ chữ đầu làm khoảng này gần như bằng không.
 

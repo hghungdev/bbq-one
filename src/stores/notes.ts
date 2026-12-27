@@ -29,6 +29,18 @@ import { sameRows } from '@/utils/rowsEqual'
 
 const NETWORK_LOAD_MS = 12_000
 
+/** U40: dấu thời gian từng hàng lúc BẮT ĐẦU tải. */
+function stampsOf(rows: readonly { id: string; updated_at: string }[]): Map<string, string> {
+  return new Map(rows.map((r) => [r.id, r.updated_at]))
+}
+/**
+ * U40: hàng được tạo hoặc lưu xong TRONG LÚC lượt tải còn chạy → bản tải về là bản chụp cũ, không được đè lên hay làm biến mất. Cố ý không
+ * so "bản nào mới hơn": bản thua khi xung đột cũng có giờ mới hơn mà vẫn phải nhường bản của máy chủ.
+ */
+function changedSince(before: Map<string, string>, row: { id: string; updated_at: string }): boolean {
+  return before.get(row.id) !== row.updated_at
+}
+
 /**
  * S2C1.6: đã đăng nhập mà CHƯA biết account có mã hóa không → ghi được nhưng GIỮ LẠI ở máy (không
  * gọi server; tạo mới → local-first). Đường push fail-closed khi chưa biết (S2C1.4) nên không gì
@@ -273,14 +285,15 @@ export const useNotesStore = defineStore('notes', () => {
       await useSecureFolderStore().decryptLoadedSecureRows()
       await useAccountCryptoStore().decryptLoadedAccountRows()
       if (!isOnline()) return
+      const before = { notes: stampsOf(notes.value), bodies: stampsOf(bodies.value) }
       const [freshNotes, freshBodies] = await withTimeout(
         Promise.all([notesService.getAll(), noteBodiesService.getAll()]),
         NETWORK_LOAD_MS,
         'Load notes timed out',
       )
       // Không đè row đang dirty (sửa offline chưa push) bằng bản server cũ.
-      const mergedNotes = mergeFreshWithDirtyLocal(freshNotes, notes.value, isRowDirty)
-      const mergedBodies = mergeFreshWithDirtyLocal(freshBodies, bodies.value, isRowDirty)
+      const mergedNotes = mergeFreshWithDirtyLocal(freshNotes, notes.value, (n) => isRowDirty(n) || changedSince(before.notes, n))
+      const mergedBodies = mergeFreshWithDirtyLocal(freshBodies, bodies.value, (b) => isRowDirty(b) || changedSince(before.bodies, b))
       // P5: lần tải không mang gì mới — RAM lẫn đĩa đã đúng như bản gộp → không gán lại (cả danh sách tính lại),
       // không đọc-gộp-ghi lại cả cache (7 MB ở 2.000 ghi chú) mỗi lần mở popup. Thư mục đang mở khóa: RAM là
       // bản rõ ≠ envelope → không vào nhánh này.
@@ -538,6 +551,8 @@ export const useNotesStore = defineStore('notes', () => {
     noteId: string,
     targetFolderId: string,
   ): Promise<void> {
+    // U40: tên vừa sửa còn đang lưu → lưu xong đã, không thì lượt chuyển gửi kèm tên cũ.
+    if (activeNoteId.value !== null) await flushEditor()
     const folders = useFoldersStore()
     const note = notes.value.find((n) => n.id === noteId)
     if (!note) throw new Error('Note not found')

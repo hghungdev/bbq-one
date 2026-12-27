@@ -413,11 +413,37 @@ async function stalePull() {
     const shown = (await prose(p).innerText()).trim()
     await typeAt(' TIẾP'); await wait(2800)
     ok('Mở app, gõ và lưu xong trong lúc lượt tải còn chạy: bản tải về cũ không đè lên', shown === 'alpha VỪA GÕ' && bodyOf(1) === '<p>alpha VỪA GÕ TIẾP</p>', JSON.stringify([shown, bodyOf(1)]))
-    rest.getDelay = 0; rest.delay = 1200
+    // ghi chú tạo trong lúc lượt tải còn chạy; và bản thua xung đột phải nhường máy chủ
+    await p.close(); await wait(500)
+    const p2 = await s.newPage()
+    await p2.locator('.shell__rail-item').nth(1).click(); await wait(300)
+    await add(p2); await wait(200); await p2.keyboard.type('Tạo khi đang tải'); await p2.keyboard.press('Enter'); await p2.keyboard.type('còn đây'); await wait(6500)
+    const mine = rest.db.notes.filter((n) => n.title === 'Tạo khi đang tải')
+    ok('Tạo ghi chú trong lúc lượt tải còn chạy: ghi chú và chữ không biến mất', (await list(p2)).includes('Tạo khi đang tải') && /còn đây/.test(await prose(p2).innerText()) && mine.length === 1 && rest.db.note_bodies.some((b) => b.note_id === mine[0].id && /còn đây/.test(b.content)), (await list(p2)).join(' | '))
+    rest.getDelay = 0
+    const srv = rest.db.note_bodies.find((b) => b.note_id === id(2)); srv.content = '<p>bản máy chủ</p>'; srv.updated_at = '2026-12-02T00:00:00.000Z'
+    await s.sw.evaluate(async () => { const k = 'note_bodies_cache', x = (await chrome.storage.local.get(k))[k]; const v = Object.values(x).map((b) => (/bravo/.test(b.content) ? { ...b, content: '<p>bản thua</p>', updated_at: '2026-12-20T00:00:00.000Z', synced_at: '2026-12-20T00:00:00.000Z' } : b)); await chrome.storage.local.set({ [k]: v }) })
+    await p2.close(); await wait(400)
+    const p3 = await s.newPage(); await p3.locator('.shell__rail-item').nth(1).click(); await wait(1500)
+    await p3.locator('.note-item__main').filter({ hasText: 'Bravo' }).first().click(); await wait(500)
+    ok('Bản thua xung đột (giờ mới hơn) vẫn được thay bằng bản máy chủ', /bản máy chủ/.test(await prose(p3).innerText()), await prose(p3).innerText())
+    srv.content = '<p>bravo</p>'; await p3.close()
+    s.page = await s.newPage(); return await staleSection(s)
+  } finally { await s.close() }
+}
+
+async function staleSection(s) {
+  const { rest, page: p } = s
+  await p.locator('.shell__rail-item').nth(1).click(); await wait(1200)
+  const row = (t) => p.locator('.note-item__main').filter({ hasText: t }).first()
+  const bodyOf = (n) => rest.db.note_bodies.filter((b) => b.note_id === id(n)).map((b) => b.content).join('|')
+  const typeAt = async (t) => { await prose(p).click(); await wait(200); await p.keyboard.press('Control+End'); await p.keyboard.type(t) }
+  {
+    rest.delay = 1200
     await row('Alpha').click(); await wait(200); await p.locator('.note-editor__title-row .ds-icon-action--accent').click(); await wait(150)
     await row('Bravo').click(); await wait(200); await typeAt(' của B'); await wait(4200)
     ok('Thêm phần khi máy chủ chậm rồi mở ghi chú khác: chữ vào đúng ghi chú đang mở', bodyOf(2) === '<p>bravo của B</p>' && !/của B/.test(bodyOf(1)) && (await title(p).inputValue()) === 'Bravo', JSON.stringify([bodyOf(1), bodyOf(2)]))
-  } finally { await s.close() }
+  }
 }
 
 const jobs = [stalePull, lostLocal, lostOnline, restoreDraft, () => tidy('vi', 'light'), () => tidy('en', 'dark'), () => basic('vi', 'light'), () => basic('vi', 'dark'), () => basic('en', 'light'), slow, switching, secure]
