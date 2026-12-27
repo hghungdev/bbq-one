@@ -51,6 +51,11 @@ check('U37.5 bộ đếm ký tự chỉ hiện khi sắp chạm trần 64; "Sẽ
   /TITLE_COUNTER_FROM = CALENDAR_TITLE_MAX - 14/.test(js) && /v-if="showTitleCounter"/.test(form) && /v-if="editScope !== 'one'"/.test(form), 'chưa có điều kiện')
 check('U37.6 gõ lại tên → lời báo lỗi cũ biến mất (trước đây còn nguyên dòng đỏ)', /watch\(formTitle, \(\) => \{\s*validationError\.value = null\s*\}\)/.test(js), 'chưa có watch(formTitle)')
 
+const longDate = (/function longDate\([\s\S]*?\n\}/.exec(js) ?? [''])[0]
+const heading = (lang) => new Date(2026, 11, 27).toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' })
+check('U37.9 tiêu đề hộp không ghi năm (tiêu đề tháng đã có): "Sunday, December 27" / "Chủ Nhật, 27 tháng 12"',
+  /weekday: 'long', day: 'numeric', month: 'long' \}/.test(longDate) && !/year/.test(longDate) && heading('en-US') === 'Sunday, December 27' && heading('vi-VN') === 'Chủ Nhật, 27 tháng 12', longDate || 'chưa có longDate')
+
 console.log('\nU37 — ngày ngắn (CODE THẬT)')
 try {
   const src = read('src', 'utils', 'calendarDate.ts')

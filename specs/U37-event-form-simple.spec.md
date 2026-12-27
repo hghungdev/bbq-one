@@ -13,7 +13,7 @@ ba dòng chữ ở đầu hộp đẩy tên sự kiện — thứ quan trọng n
 
 | Phần | Trước | Nay |
 |---|---|---|
-| Đầu hộp | "Sự kiện mới" + dòng ngày | Chỉ ngày, **giữ nguyên** khi chuyển danh sách ↔ form. Tên form ("Sự kiện mới" / "Sửa sự kiện") còn ở `aria-label` |
+| Đầu hộp | "Sự kiện mới" + dòng ngày có năm | Chỉ ngày, **không ghi năm** ("Sunday, December 27" như lịch Windows — Sir; năm đã có ở tiêu đề tháng), **giữ nguyên** khi chuyển danh sách ↔ form. Tên form ("Sự kiện mới" / "Sửa sự kiện") còn ở `aria-label` |
 | Tên sự kiện | Nhãn + bộ đếm + ô nền xám 14 px | Một dòng chữ 18 px trên vạch mảnh, focus thì vạch thành màu nhấn; bộ đếm chỉ hiện từ ký tự thứ 50 |
 | Lặp lại | Nhãn + 4 lựa chọn | 4 lựa chọn (nhãn ở `aria-label`) |
 | Số lần | Nhãn + bước nhảy + "đến …" | `− 24 +` "lần, đến 30 tháng 11, 2028" |
@@ -44,5 +44,5 @@ Cách tính ngày lặp (`recurrenceDates`), trần số lần, bỏ qua ngày �
 
 ## Nghiệm thu
 
-Test GREEN · mọi harness PASS · Chromium (`specs/e2e/l1.mjs`): form ≤ 280 px, không cuộn, không cắt chữ, đầu hộp luôn một dòng (kể cả "Wednesday, September 29, 2027" kèm nhãn
-ngày âm); con trỏ sẵn ở ô tên; Enter lưu; tạo / sửa / bỏ qua ngày đã đủ chạy như trước.
+Test GREEN · mọi harness PASS · Chromium (`specs/e2e/l1.mjs`): form ≤ 280 px, không cuộn, không cắt chữ, đầu hộp luôn một dòng (tính
+cả tên ngày dài nhất 2026–2036 kèm nhãn ngày âm dài nhất); con trỏ sẵn ở ô tên; Enter lưu; tạo / sửa / bỏ qua ngày đã đủ chạy như trước.

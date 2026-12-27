@@ -123,15 +123,10 @@ function locale(): string {
   return lang.value === 'vi' ? 'vi-VN' : 'en-US'
 }
 
-/** "Thứ Ba, 3 tháng 11, 2026" — tiêu đề hộp, giữ nguyên khi chuyển danh sách ↔ form (U37). */
+/** "Chủ Nhật, 27 tháng 12" · "Sunday, December 27" — tiêu đề hộp; không ghi năm vì tiêu đề tháng của lịch đã có (Sir). */
 function longDate(key: string): string {
   if (!key) return ''
-  return parseLocalDate(key).toLocaleDateString(locale(), {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  })
+  return parseLocalDate(key).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
 }
 
 /** Ngày ngắn cho dòng "Đã bỏ qua …" — chỉ ghi năm khi khác năm của ngày bắt đầu. */

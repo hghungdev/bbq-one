@@ -203,7 +203,7 @@ Mục Sao lưu **giữ** công tắc riêng của nó (`.backup__switch` đang �
 
 ### E. `CalendarEventModal.vue` — ngày âm + can chi cạnh ngày ở đầu hộp
 
-"**Thứ Sáu, 30 tháng 4, 2027** `☾ 24/3 Đinh Mùi`" — nhãn bo tròn, nền xanh nhạt, icon `moon` mới trong `icons.ts`; tắt trong Cài đặt thì chỉ còn ngày dương.
+"**Thứ Sáu, 30 tháng 4** `☾ 24/3 Đinh Mùi`" — nhãn bo tròn, nền xanh nhạt, icon `moon` mới trong `icons.ts`; tắt trong Cài đặt thì chỉ còn ngày dương.
 Nội dung **giống nhau ở vi và en** (tháng nhuận `1/5N` / `1/5L`): bản đầu ghi "24/3 Đinh Mùi" / "lunar 24, month 3", Sir thấy hai ngôn ngữ chỏi nhau và lẫn với
 ngày dương. `aria-label` + tooltip vẫn đọc đủ theo ngôn ngữ đang dùng.
 (Sir: "Text ngày chiến thắng thì đổi thành ngày âm lịch bính ngọ như lúc này sẽ hay hơn".)

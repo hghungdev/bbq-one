@@ -111,7 +111,7 @@ async function look(lang, theme) {
       return { h: Math.round(d.height), over: f.scrollWidth - f.clientWidth, vscroll: f.scrollHeight - f.clientHeight, cut: seg.filter((e) => e.scrollWidth > e.clientWidth).length, until: document.querySelector('.cal-form__until').innerText,
         untilCut: (() => { const e = document.querySelector('.cal-form__until'); return e.scrollWidth > e.clientWidth })(), labels: document.querySelectorAll('.cal-form .ds-label, .cal-form__chip').length, save: document.querySelector('.cal-form button[type=submit]').innerText.trim() }
     })
-    ok(`[${lang} ${theme}] đầu hộp = ngày dương + ngày âm (can chi) trên một dòng, như nhau ở danh sách và form; con trỏ sẵn ở ô tên`, head === (await page.locator('.cal-modal__title').innerText()) && /2026\s*23\/11 Bính Ngọ$/.test(head.trim()) && headH <= 24 && focused && badge >= 4.5, `${head.replace(/\s+/g, ' ')} · focus ${focused} · tương phản nhãn ${badge}`)
+    ok(`[${lang} ${theme}] đầu hộp = ngày dương + ngày âm (can chi) trên một dòng, như nhau ở danh sách và form; con trỏ sẵn ở ô tên`, head === (await page.locator('.cal-modal__title').innerText()) && new RegExp(`^${lang === 'vi' ? 'Thứ Năm, 31 tháng 12' : 'Thursday, December 31'}\\s*23/11 Bính Ngọ$`).test(head.trim()) && headH <= 24 && focused && badge >= 4.5, `${head.replace(/\s+/g, ' ')} · focus ${focused} · tương phản nhãn ${badge}`)
     ok(`[${lang} ${theme}] U37: form lặp 24 lần cao ≤ 280 px, không cuộn / không cắt chữ, không nhãn thừa`, g.h <= 280 && g.over <= 0 && g.vscroll <= 1 && g.cut === 0 && !g.untilCut && g.labels === 0, JSON.stringify(g))
     ok(`[${lang} ${theme}] không lỗi console`, s.errors.length === 0, s.errors.slice(0, 2).join(' | '))
   } finally { await s.close() }
@@ -159,7 +159,7 @@ async function toggle() {
     const plain = (await c.locator('.cal-modal__title').innerText()).trim()
     await shot(c, 'hop-da-tat')
     await c.keyboard.press('Escape')
-    ok('Mở lại: vẫn tắt; đầu hộp chỉ còn ngày dương', (await n(c)) === 0 && plain === 'Thứ Năm, 31 tháng 12, 2026', plain)
+    ok('Mở lại: vẫn tắt; đầu hộp chỉ còn ngày dương', (await n(c)) === 0 && plain === 'Thứ Năm, 31 tháng 12', plain)
     await sw.click()
     await wait(250)
     ok('Bật lại → ngày âm hiện lại ở cả hai trang', (await n(a)) > 0 && (await n(b)) > 0)
@@ -271,14 +271,25 @@ async function holidays(lang) {
       await page.locator('.cal-month-nav__icon-btn').nth(1).click()
       await wait(160)
     }
-    // đầu hộp dài nhất (thứ Tư, tháng Chín) ở form — chỗ hẹp nhất vì có nút ‹
+    // đầu hộp ở form — chỗ hẹp nhất vì có nút ‹; cộng tên ngày dài nhất + nhãn âm dài nhất của mọi ngày 2026–2036
     for (let i = 0; i < 4; i++) { await page.locator('.cal-month-nav__icon-btn').first().click(); await wait(160) }
     await cell('2027-09-29').click()
     await page.locator('.cal-modal .ds-icon-action--accent').click()
     await wait(200)
-    const long = await page.locator('.cal-modal__title').evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return { text: e.innerText.trim(), h: e.clientHeight, w: Math.round(r.getBoundingClientRect().width), room: e.clientWidth } })
+    const long = await page.evaluate((lang) => {
+      const h = document.querySelector('.cal-modal__title'), badge = h.querySelector('.cal-modal__lunar'), cv = document.createElement('canvas').getContext('2d')
+      const w = (el, s) => { const c = getComputedStyle(el); cv.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`; return cv.measureText(s).width }
+      let name = '', max = 0
+      for (let d = new Date(2026, 0, 1); d.getFullYear() < 2037; d.setDate(d.getDate() + 1)) {
+        const s = d.toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US', { weekday: 'long', day: 'numeric', month: 'long' }), x = w(h, s)
+        if (x > max) { max = x; name = s }
+      }
+      const extra = Math.max(...['30/12 Nhâm Thìn', '30/11N Nhâm Thìn', '29/10N Canh Thân'].map((s) => w(badge, s))) - w(badge, badge.innerText.trim())
+      const worst = max + 6 + 4 + badge.getBoundingClientRect().width + Math.max(0, extra)
+      return { text: h.innerText.trim().replace(/\s+/g, ' '), h: h.clientHeight, fits: h.scrollWidth <= h.clientWidth, name, worst: Math.round(worst), room: h.clientWidth }
+    }, lang)
     await shot(page, `dau-hop-dai-${lang}`)
-    ok(`[${lang}] đầu hộp dài nhất vẫn một dòng, không bị cắt, kể cả khi có nút ‹`, long.h <= 24 && long.w <= long.room, JSON.stringify(long))
+    ok(`[${lang}] đầu hộp luôn một dòng, không mất nhãn âm lịch: tính cả tên ngày dài nhất 2026–2036 + nhãn dài nhất`, long.h <= 24 && long.fits && long.worst <= long.room, JSON.stringify(long))
     await page.keyboard.press('Escape')
     const y = Object.entries(seen).filter(([d, v]) => d.startsWith('2027') && v.n).map(([d, v]) => `${d.slice(5)} ${v.n}${v.cutOff ? ' ✂' : ''}`).sort()
     ok(`[${lang}] L2: đủ 12 ngày lễ dương lịch 2027, không tên nào bị cắt`, y.length === 12 && !y.some((x) => x.includes('✂')), y.join(' · '))
