@@ -4,6 +4,7 @@ import { getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMod
 import { localNoteBodiesService } from '@/services/localFirst/localNotes.service'
 import {
   acceptServerRow,
+  insertOnce,
   isSyncConflictError,
   keepOther,
   type OptimisticUpdateOptions,
@@ -54,25 +55,8 @@ export const noteBodiesService = {
   ): Promise<NoteBody> {
     if (await isAuthenticated()) {
       const userId = await getCurrentUserId()
-      const { data, error } = await supabase
-        .from('note_bodies')
-        .insert({
-          ...(row.id ? { id: row.id } : {}),
-          note_id: noteId,
-          user_id: userId,
-          label: row.label,
-          content: row.content,
-          position: row.position,
-        })
-        .select()
-        .single()
-      if (error?.code === '23505' && row.id) {
-        // Id do máy này đặt mà đã có: lượt gửi trước tới nơi nhưng mất phản hồi (Chrome tự gửi lại) → chính là hàng đó.
-        const { data: mine } = await supabase.from('note_bodies').select('*').eq('id', row.id).maybeSingle()
-        if (mine) return acceptServerRow(mine)
-      }
-      if (error) throw error
-      return acceptServerRow(data)
+      const { id, label, content, position } = row
+      return acceptServerRow(await insertOnce<NoteBody>(supabase, 'note_bodies', { ...(id ? { id } : {}), note_id: noteId, user_id: userId, label, content, position }))
     }
 
     // Local mode

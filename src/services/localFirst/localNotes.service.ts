@@ -137,10 +137,10 @@ export const localFoldersService = {
     return [...arr].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
   },
 
-  async create(name: string, position: number): Promise<LocalFolder> {
+  async create(name: string, position: number, id: string = crypto.randomUUID()): Promise<LocalFolder> {
     const now = new Date().toISOString()
     const folder: LocalFolder = {
-      id: crypto.randomUUID(),
+      id,
       name,
       position,
       // Secure folder không hỗ trợ ở local mode — luôn false

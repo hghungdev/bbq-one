@@ -574,6 +574,7 @@ console.log('R3 — noteBodiesService.delete (đã đăng nhập) xóa cả bả
   const { foldersService } = loadTs('src/services/folders.service.ts', {
     './supabase': { supabase: sb },
     '@/utils/secureCrypto': { DEFAULT_PBKDF2_ITERATIONS: 600_000 },
+    '@/utils/syncConflict': { insertOnce: async () => ({}) },
     '@/services/localFirst/authMode': { isAuthenticated: async () => r3.authed },
     '@/services/localFirst/localNotes.service': {
       localFoldersService: {

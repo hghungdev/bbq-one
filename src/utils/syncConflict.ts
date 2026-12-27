@@ -1,4 +1,5 @@
 /** Supabase RPC optimistic lock (migration 014) — client helpers. */
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { BBQ_AUTH_LOGGED_IN_KEY, BBQ_DATA_OWNER_USER_ID_KEY } from '@/constants/storage'
 import { CONFLICT_BACKUPS_LOCK, withWebLock } from '@/utils/webLock'
 
@@ -20,6 +21,20 @@ export function isSyncConflictError(error: unknown): boolean {
     if (msg.includes('BBQ_CONFLICT')) return true
   }
   return false
+}
+
+/**
+ * N8: thêm hàng với id do máy này đặt sẵn. Máy chủ báo trùng id = lượt gửi trước đã tới nơi mà mất phản hồi (Chrome tự gửi lại, người dùng thử lại) →
+ * chính là hàng đó, không phải lỗi. Nhờ vậy gửi lại bao nhiêu lần cũng chỉ có một bản.
+ */
+export async function insertOnce<T>(client: SupabaseClient, table: string, row: { id?: string } & Record<string, unknown>): Promise<T> {
+  const { data, error } = await client.from(table).insert(row).select().single()
+  if (error?.code === '23505' && row.id) {
+    const { data: mine } = await client.from(table).select('*').eq('id', row.id).maybeSingle()
+    if (mine) return mine as T
+  }
+  if (error) throw error
+  return data as T
 }
 
 /** PostgREST .single() trên row không tồn tại — note/body đã bị xóa trên server (máy khác). */

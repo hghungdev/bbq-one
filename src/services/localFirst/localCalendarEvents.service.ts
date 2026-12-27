@@ -16,7 +16,7 @@ export const localCalendarEventsService = {
     return all.filter((e) => e.event_date >= startISO && e.event_date <= endISO)
   },
 
-  async create(input: CalendarEventCreateInput): Promise<LocalCalendarEvent> {
+  async create(input: CalendarEventCreateInput & { id?: string }): Promise<LocalCalendarEvent> {
     const all = await this.getAll()
     const sameDay = all.filter((e) => e.event_date === input.event_date).length
     if (sameDay >= CALENDAR_MAX_EVENTS_PER_DAY) {
@@ -24,7 +24,7 @@ export const localCalendarEventsService = {
     }
     const now = new Date().toISOString()
     const event: LocalCalendarEvent = {
-      id: crypto.randomUUID(),
+      id: input.id ?? crypto.randomUUID(),
       event_date: input.event_date,
       title: input.title,
       description: input.description ?? '',

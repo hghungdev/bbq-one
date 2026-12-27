@@ -257,7 +257,7 @@ console.log('\nT3 — localCalendarEvents.service: lưu series_id khi có (CODE 
 // ═════════════════════════════════════════════════════════════════════════════
 console.log('\nT4 — nối dây (tĩnh)')
 const svcSrc = read2('src', 'services', 'calendarEvents.service.ts')
-const insertBlock = svcSrc.match(/\.insert\(\{[\s\S]*?\}\)/)?.[0] ?? ''
+const insertBlock = svcSrc.match(/insertOnce<CalendarEvent>\(supabase, 'calendar_events', \{[\s\S]*?\n        \}\)/)?.[0] ?? ''
 check('T4.1 server create: chỉ gửi series_id khi có (…(input.series_id ? { series_id } : {}))', /\.\.\.\(input\.series_id \? \{ series_id: input\.series_id \} : \{\}\)/.test(insertBlock), insertBlock.replace(/\s+/g, ' '))
 const calTypes = read2('src', 'types', 'calendar.ts')
 check('T4.2 types: CalendarEvent.series_id?: string | null; CalendarEventCreateInput.series_id', /series_id\?: string \| null/.test(calTypes.match(/export interface CalendarEvent \{[\s\S]*?\n\}/)?.[0] ?? '') && /series_id\?: string \| null/.test(calTypes.match(/export type CalendarEventCreateInput[\s\S]*?\n\}/)?.[0] ?? ''), 'thiếu kiểu')

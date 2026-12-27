@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import IconButton from '@/components/ui/IconButton.vue'
 import { useLangStore } from '@/stores/uiLang'
 import AppIcon from '@/components/ui/AppIcon.vue'
+import type { AppIconName } from '@/components/ui/icons'
 import { keepTabInside } from '@/utils/dialogs'
 
 const props = defineProps<{
@@ -12,6 +13,8 @@ const props = defineProps<{
   /** Tiêu đề dialog — danger nên truyền riêng. */
   title?: string
   variant?: 'default' | 'danger'
+  /** Icon của hộp danger — mặc định thùng rác. */
+  icon?: AppIconName
   /** Chữ nút xác nhận — mặc định "Xóa" (danger) / "Xác nhận"; B1: "Thay toàn bộ". */
   confirmLabel?: string
   /** S11: khóa nút xác nhận (vd tới khi gõ đúng chữ xác nhận trong slot). */
@@ -114,7 +117,7 @@ onUnmounted(() => {
 
             <div class="retro-confirm__body retro-confirm__body--danger">
               <div class="retro-confirm__icon-badge" aria-hidden="true">
-                <AppIcon name="trash" :size="22" />
+                <AppIcon :name="icon ?? 'trash'" :size="22" />
               </div>
               <p v-if="title" class="retro-confirm__detail">{{ message }}</p>
             </div>

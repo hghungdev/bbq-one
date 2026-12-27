@@ -4,6 +4,7 @@ import { NOTE_BODIES_CACHE_KEY, NOTES_CACHE_KEY } from '@/constants/storage'
 import { noteBodiesService } from '@/services/noteBodies.service'
 import { notesService } from '@/services/notes.service'
 import {
+  localFoldersService,
   localNoteBodiesService,
   localNotesService,
 } from '@/services/localFirst/localNotes.service'
@@ -62,12 +63,17 @@ function awaitingFirstPush(row: { synced_at: string | null }): boolean {
   return !row.synced_at && useAuthStore().isAuthenticated
 }
 
-/** Thư mục / ghi chú chứa nó còn chờ đẩy lên (máy chủ báo thiếu hàng cha) → cũng tạo trên máy, đồng bộ đẩy theo đúng thứ tự. */
-const parentNotPushed = (e: unknown): boolean => (e as { code?: unknown } | null)?.code === '23503'
+/**
+ * Máy chủ báo thiếu hàng cha (23503) vì thư mục chứa nó còn nằm trên máy chờ đẩy → cũng tạo trên máy, đồng bộ đẩy theo đúng thứ tự. Không có trong kho
+ * chờ = đã bị xóa ở máy khác → để lỗi hiện ra.
+ */
+async function parentNotPushed(e: unknown, folderId: string | null): Promise<boolean> {
+  return (e as { code?: unknown } | null)?.code === '23503' && (await localFoldersService.getAll()).some((f) => f.id === folderId)
+}
 
 /** Không phải máy chủ từ chối, mà là chưa gửi được lúc này → giữ trên máy, đồng bộ gửi sau. */
 const sendLater = (e: unknown): boolean =>
-  e === HOLD_LOCAL || !isOnline() || isNetworkError(e) || isSessionGoneError(e) || parentNotPushed(e)
+  e === HOLD_LOCAL || !isOnline() || isNetworkError(e) || isSessionGoneError(e)
 
 /** S2C1.6: key lúc bắt đầu mutation còn là key hiện tại? lockNow chạy xong giữa chừng → không. */
 function keyStillHeld(key: CryptoKey): boolean {
@@ -538,7 +544,7 @@ export const useNotesStore = defineStore('notes', () => {
         position: 0,
       })
     } catch (e) {
-      if (!sendLater(e)) {
+      if (!sendLater(e) && !(await parentNotPushed(e, folderId))) {
         // U40: ghi chú đã tạo mà phần nội dung bị từ chối → gỡ đi, không thì còn lại một ghi chú không có nội dung.
         if (halfMadeId) await notesService.delete(halfMadeId).catch(() => {})
         throw e

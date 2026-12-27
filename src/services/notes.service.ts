@@ -4,6 +4,7 @@ import { getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMod
 import { localNotesService } from '@/services/localFirst/localNotes.service'
 import {
   acceptServerRow,
+  insertOnce,
   isSyncConflictError,
   keepOther,
   type OptimisticUpdateOptions,
@@ -36,24 +37,8 @@ export const notesService = {
   async create(note: Pick<Note, 'title' | 'folder_id' | 'tags'> & { id?: string }): Promise<Note> {
     if (await isAuthenticated()) {
       const userId = await getCurrentUserId()
-      const { data, error } = await supabase
-        .from('notes')
-        .insert({
-          ...(note.id ? { id: note.id } : {}),
-          title: note.title,
-          folder_id: note.folder_id,
-          tags: note.tags,
-          user_id: userId,
-        })
-        .select()
-        .single()
-      if (error?.code === '23505' && note.id) {
-        // Id do máy này đặt mà đã có: lượt gửi trước tới nơi nhưng mất phản hồi (Chrome tự gửi lại) → chính là hàng đó.
-        const { data: mine } = await supabase.from('notes').select('*').eq('id', note.id).maybeSingle()
-        if (mine) return acceptServerRow(mine)
-      }
-      if (error) throw error
-      return acceptServerRow(data)
+      const { id, title, folder_id, tags } = note
+      return acceptServerRow(await insertOnce<Note>(supabase, 'notes', { ...(id ? { id } : {}), title, folder_id, tags, user_id: userId }))
     }
 
     // Local mode

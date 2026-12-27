@@ -185,8 +185,14 @@ await section('Q1, N8 — ghi chú mới', async () => {
   w = await reset()
   srv.notes.push({ id: 'nG', user_id: 'A', folder_id: 'F', title: 'Gamma', tags: [], created_at: T, updated_at: T })
   await w.notes.createNote('F', 'Gamma', () => true, { note: 'nG', body: 'bG' })
+  const f1 = w.load('src/services/folders.service.ts').foldersService, before = srv.folders.length
+  await f1.create('Mới', 1, 'fM'); await f1.create('Mới', 1, 'fM')
+  check('N8b thư mục, sự kiện: gửi lại cũng chỉ một bản', srv.folders.length === before + 1 && /insertOnce<CalendarEvent>/.test(read('src/services/calendarEvents.service.ts')) && (read('src/stores/calendarEvents.ts').match(/\.\.\.input,\s*id,/g) ?? []).length === 2)
   check('N8 mất phản hồi, Chrome gửi lại → máy chủ báo trùng id của mình: nhận lại hàng đó', srv.notes.filter((n) => n.title === 'Gamma').length === 1 && srv.note_bodies.some((b) => b.id === 'bG') && w.notes.notes.some((n) => n.id === 'nG'))
   srv.folders = []
+  const refused = await w.notes.createNote('F', 'Thư mục đã xóa', () => true).then(() => '', (e) => e.code)
+  check('Q1.3b thư mục đã bị xóa ở máy khác → báo lỗi, không âm thầm giữ một ghi chú không bao giờ gửi được', refused === '23503' && !local.m.get('bbqone_local_notes')?.some((n) => n.title === 'Thư mục đã xóa'), refused)
+  local.m.set('bbqone_local_folders', [folder({ __synced: false })])
   await w.notes.createNote('F', 'Thư mục chưa lên', () => true, { note: 'nP', body: 'bP' })
   check('Q1.3 thư mục còn chờ đẩy → ghi chú cũng tạo trên máy, không báo lỗi', local.m.get('bbqone_local_notes')?.some((n) => n.id === 'nP'))
 })

@@ -115,11 +115,12 @@ export const useFoldersStore = defineStore('folders', () => {
         : Math.max(...folders.value.map((f) => f.position)) + 1
     let folder: Folder
     let createdOffline = false
+    const id = crypto.randomUUID() // gửi hỏng rồi tạo trên máy vẫn là một thư mục (N8)
     try {
-      folder = await foldersService.create(trimmed, position)
+      folder = await foldersService.create(trimmed, position, id)
     } catch (e) {
       if (isOnline() && !isNetworkError(e)) throw e
-      const local = await localFoldersService.create(trimmed, position)
+      const local = await localFoldersService.create(trimmed, position, id)
       folder = { ...local, user_id: '' } as Folder
       createdOffline = true
     }

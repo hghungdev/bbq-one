@@ -1,105 +1,6 @@
 // Writer audit — U40: tạo ghi chú ngay trong khung soạn, tên bắt buộc. Có máy chủ giả (GoTrue + PostgREST) với mạng chậm.
 // Chạy: NODE_PATH=<scratch>/pw/node_modules node specs/e2e/u40.mjs <dist build bằng .env.example> [thư mục lưu ảnh]
-import { makeServer, chromium, DIST, HOST, EMAIL, ok, wait, results, fs, os, path } from './sec15-lib.mjs'
-
-const SHOTS = process.argv[3] ? path.resolve(process.argv[3]) : null
-if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true })
-const PASS = 'OldPass-2026x'
-const iso = '2026-12-01T00:00:00.000Z'
-const F1 = '00000000-0000-4000-8000-0000000000f1'
-const F2 = '00000000-0000-4000-8000-0000000000f2'
-const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
-
-/** PostgREST giả: bảng trong RAM, insert chậm `delay` ms. */
-function makeRest(uid) {
-  const db = { folders: [], notes: [], note_bodies: [] }
-  const api = { db, strict: true, delay: 0, updateDelay: 0, getDelay: 0, fail: 0, failTable: null, log: [] }
-  let seq = 0
-  const stamp = () => new Date(Date.UTC(2026, 11, 27, 2, 0, 0) + ++seq * 1000).toISOString()
-  const touch = (b) => { const n = db.notes.find((x) => x.id === b.note_id); if (n) n.updated_at = b.updated_at } // trigger note_bodies_touch_note
-  api.handle = async (route) => {
-    const req = route.request(), url = new URL(req.url()), m = req.method(), t = url.pathname.replace('/rest/v1/', '')
-    const one = /vnd\.pgrst\.object/.test(req.headers().accept ?? '')
-    const send = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': '*' }, body: JSON.stringify(body) }).catch(() => {})
-    const body = req.postData() ? JSON.parse(req.postData()) : null
-    if (t.startsWith('rpc/bbq_update_note')) {
-      if (api.updateDelay) await wait(api.updateDelay)
-      const row = db[t.includes('body') ? 'note_bodies' : 'notes'].find((r) => r.id === body.p_id)
-      if (!row) return send({ code: 'P0002', message: 'row missing' }, 400)
-      if (api.strict && body.p_expected_updated_at && +new Date(body.p_expected_updated_at) !== +new Date(row.updated_at)) // như 014_optimistic_update_guard.sql
-        return send({ code: 'P0001', message: 'conflict' }, 400)
-      for (const k of ['title', 'folder_id', 'tags', 'label', 'content']) if (`p_${k}` in body) row[k] = body[`p_${k}`]
-      row.updated_at = row.synced_at = stamp()
-      if (t.includes('body')) touch(row)
-      api.log.push(`update ${t.includes('body') ? 'body' : 'note'} ${JSON.stringify(row.title ?? row.content).slice(0, 40)}`)
-      return send(row)
-    }
-    if (!(t in db)) return send(m === 'GET' ? [] : null)
-    if (m === 'POST') {
-      if (api.delay) await wait(api.delay)
-      if (api.fail > 0 && (!api.failTable || api.failTable === t)) { api.fail--; return send({ code: '23514', message: 'máy chủ từ chối' }, 400) }
-      const rows = [body].flat().map((b) => ({ id: b.id ?? crypto.randomUUID(), user_id: uid, position: 0, label: '', content: '', tags: [], created_at: stamp(), ...b, updated_at: stamp(), synced_at: stamp() }))
-      for (const r of rows) { const i = db[t].findIndex((x) => x.id === r.id); if (i >= 0) db[t][i] = r; else db[t].push(r); if (t === 'note_bodies') touch(r) }
-      api.log.push(`insert ${t} ${rows.map((r) => r.title ?? '').join()}`)
-      return send(one ? rows[0] : rows, 201)
-    }
-    const eq = [...url.searchParams].filter(([, v]) => v.startsWith('eq.')).map(([k, v]) => [k, v.slice(3)])
-    const hit = db[t].filter((r) => eq.every(([k, v]) => String(r[k]) === v))
-    if (m === 'DELETE') { db[t] = db[t].filter((r) => !hit.includes(r)); return send([]) }
-    if (m === 'PATCH') { hit.forEach((r) => Object.assign(r, body, { updated_at: stamp() })); return send(one ? hit[0] : hit) }
-    const snap = JSON.parse(JSON.stringify(one ? hit[0] ?? null : hit)) // bản chụp lúc hỏi, trả về muộn
-    if (api.getDelay) await wait(api.getDelay)
-    return send(snap)
-  }
-  return api
-}
-
-const FOLDER = (fid, name) => ({ id: fid, name, position: 0, created_at: iso, updated_at: iso, synced_at: iso, is_secure: false, secure_salt: null, pbkdf2_iterations: 600000, secure_verifier_enc: null })
-async function open({ lang = 'vi', theme = 'light', local = {}, session = null, online = null } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bbq-u40-'))
-  const ctx = await chromium.launchPersistentContext(dir, { channel: 'chromium', headless: true, viewport: { width: 800, height: 600 }, args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`] })
-  const errors = []
-  let rest = null
-  if (online) {
-    const auth = makeServer({ mfa: false })
-    rest = makeRest('11111111-1111-4111-8111-111111111111')
-    online(rest)
-    await ctx.route(`${HOST}/**`, async (r) => rest.down ? r.abort('internetdisconnected').catch(() => {}) : (rest.hangLogout && r.request().url().includes('/logout') && r.request().method() !== 'OPTIONS') ? wait(60000).then(() => r.abort().catch(() => {})) : (r.request().method() !== 'OPTIONS' && new URL(r.request().url()).pathname.startsWith('/rest/v1/') ? rest.handle(r) : auth.handle(r)))
-  }
-  const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'))
-  await sw.evaluate((s) => chrome.storage.local.set(s), { bbqone_welcome_seen: true, ui_lang: lang, bbqone_ui_theme: theme, ...local })
-  if (session) await sw.evaluate((s) => chrome.storage.session.set(s), session)
-  const newPage = async () => {
-    const page = await ctx.newPage()
-    page.on('pageerror', (e) => errors.push(e.message))
-    page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()) })
-    await page.goto(`chrome-extension://${sw.url().split('/')[2]}/index.html`)
-    await page.waitForSelector('.shell__rail-item')
-    await wait(900)
-    return page
-  }
-  const page = await newPage()
-  if (online) {
-    await page.locator('.account-menu__signin, .shell__header-right button').last().click()
-    await page.locator('input[type="email"]').fill(EMAIL)
-    await page.locator('input[type="password"]').first().fill(PASS)
-    await page.keyboard.press('Enter')
-    await wait(2500)
-  }
-  await page.locator('.shell__rail-item').nth(1).click()
-  await wait(400)
-  const store = async (k) => Object.values((await sw.evaluate((x) => chrome.storage.local.get(x), k))[k] ?? {})
-  return { ctx, page, sw, rest, errors, store, newPage, close: async () => { await ctx.close(); fs.rmSync(dir, { recursive: true, force: true }) } }
-}
-const shot = async (page, n) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${n}.png`) }) }
-const add = (p) => p.locator('.note-list__head .ds-icon-action--accent').click()
-const title = (p) => p.locator('.note-editor__title')
-const prose = (p) => p.locator('.note-editor__prose')
-const where = (p) => p.evaluate(() => { const e = document.activeElement; return e?.classList.contains('note-editor__title') ? 'tên' : e?.classList.contains('note-editor__prose') ? 'nội dung' : e?.tagName })
-const list = (p) => p.locator('.note-item__main-body').allInnerTexts()
-const localSeed = { bbqone_local_folders: [{ ...FOLDER(F1, 'Công việc'), __synced: false }, { ...FOLDER(F2, 'Gia đình'), position: 1, __synced: false }] }
-const note = (n, t, c, f = F1) => ({ n: { id: id(n), folder_id: f, title: t, tags: [], created_at: iso, updated_at: iso, synced_at: null, __synced: false }, b: { id: id(n + 500), note_id: id(n), label: '', content: c, position: 0, created_at: iso, updated_at: iso, synced_at: null, __synced: false } })
-const seedNotes = (...ns) => ({ ...localSeed, bbqone_local_notes: ns.map((x) => x.n), bbqone_local_note_bodies: ns.map((x) => x.b) })
+import { iso, F1, F2, id, FOLDER, open, shot, add, title, prose, where, list, localSeed, note, seedNotes, seed2, signOut, ok, wait, results } from './u40-lib.mjs'
 
 async function basic(lang, theme) {
   const s = await open({ lang, theme, local: localSeed })
@@ -347,7 +248,7 @@ async function restoreDraft() {
   const seed = seedNotes(note(1, 'A', '<p>cũ</p>'))
   // app đọc bộ nhớ đệm trước (luôn có khi đã từng mở) — thiếu nó thì nháp bị bỏ ở mọi phiên bản
   const cache = { folders_cache: seed.bbqone_local_folders, notes_cache: seed.bbqone_local_notes, note_bodies_cache: seed.bbqone_local_note_bodies }
-  const s = await open({ local: { ...seed, ...cache }, session: { bbqone_note_editor_draft: { bodyId: id(501), noteId: id(1), content: '<p>cũ + nháp</p>', at: '2026-12-27T00:00:00.000Z', baselineUpdatedAt: iso } } })
+  const s = await open({ local: { ...seed, ...cache }, session: { [`bbqone_note_editor_draft:body:${id(501)}`]: { kind: 'body', account: '', bodyId: id(501), noteId: id(1), content: '<p>cũ + nháp</p>', at: '2026-12-27T00:00:00.000Z', baselineUpdatedAt: iso } } })
   try {
     const { page: p } = s
     await wait(800)
@@ -451,8 +352,6 @@ async function staleSection(s) {
 }
 
 // U43: xung đột sau khi mất mạng, đăng xuất khi mất mạng / máy chủ treo, xóa trong lúc đang tải
-const seed2 = (r) => { r.db.folders.push({ ...FOLDER(F1, 'Công việc'), user_id: 'x' }); for (const x of [note(1, 'Alpha', '<p>alpha</p>'), note(2, 'Bravo', '<p>bravo</p>')]) for (const [t, v] of [['notes', x.n], ['note_bodies', x.b]]) { const { __synced, ...q } = v; r.db[t].push({ ...q, synced_at: iso, user_id: 'x' }) } }
-const signOut = async (p) => { await p.locator('button:has(> .account__avatar), button.account__avatar').first().click(); await wait(200); await p.locator('.account__item[role=menuitem]').last().click() }
 async function conflict() {
   const s = await open({ online: seed2 })
   try {
@@ -466,6 +365,9 @@ async function conflict() {
     const mine = (await store('note_bodies_cache')).find((b) => b.note_id === id(1))
     const kept = JSON.stringify(await s.sw.evaluate(() => chrome.storage.local.get('bbqone_conflict_backups')))
     ok('U43 Xung đột: lượt đồng bộ đầu là xong (bản máy kia thắng), bản của mình được cất lại', /máy kia/.test(mine?.content ?? '') && new Date(mine.updated_at) <= new Date(mine.synced_at) && /offline/.test(kept), JSON.stringify([mine?.content, mine?.updated_at, mine?.synced_at, /offline/.test(kept)]))
+    const dialog = await p.locator('[aria-modal=true]').allInnerTexts()
+    ok('QC1 Bản của mình vừa thua: báo ngay, thấy được chữ đã bị thay và tên ghi chú', dialog.length === 1 && /offline/.test(dialog[0]) && /Alpha/i.test(dialog[0]) && !/<p>|T\d\d:\d\d:/.test(dialog[0]), dialog.join().slice(0, 200))
+    await shot(p, 'xung-dot'); await p.keyboard.press('Escape'); await wait(300)
     const shown = await prose(p).innerText()
     await typeAt(' tiếp'); await wait(3500)
     ok('U43 Xung đột: màn hình hiện bản máy kia, gõ tiếp không xóa chữ máy kia', /máy kia/.test(shown) && /máy kia tiếp/.test(srv.content), JSON.stringify([shown, srv.content]))

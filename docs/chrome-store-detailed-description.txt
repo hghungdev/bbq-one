@@ -57,6 +57,8 @@ WHAT'S NEW IN 2.5.1
 New: Vietnamese lunar dates in the calendar — on by default, turn them off in Settings › Calendar
 New: Well-known days such as New Year's Day, Valentine's Day and Christmas appear on the calendar
 Changed: Adding events and notes takes fewer steps — new notes open straight in the editor, and the event window has less to read
+Fix: Text you just typed is no longer lost when you close BBQOne early or the server has a problem
+Fix: Notes in secure folders can be read after restoring from a backup file; restoring bookmarks backs up the current ones first
 Fix: Note titles in secure folders are saved when you create the note; a wrong password is cleared so you can type it again
 
 Earlier (2.1 – 2.5.0):

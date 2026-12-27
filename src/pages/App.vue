@@ -959,6 +959,7 @@
     <RetroConfirm
       v-model:open="signOutLosesText"
       variant="danger"
+      icon="log-out"
       :title="t('app.signOutUnsavedTitle')"
       :message="t('app.signOutUnsaved')"
       :confirm-label="t('app.signOutAnyway')"

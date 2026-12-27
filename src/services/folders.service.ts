@@ -4,6 +4,7 @@ import { DEFAULT_PBKDF2_ITERATIONS } from '@/utils/secureCrypto'
 import { isAuthenticated } from '@/services/localFirst/authMode'
 import { localFoldersService } from '@/services/localFirst/localNotes.service'
 import { fetchAllRows } from '@/utils/supabaseFetchAll'
+import { insertOnce } from '@/utils/syncConflict'
 
 function normalizeFolder(row: Folder): Folder {
   return {
@@ -34,22 +35,16 @@ export const foldersService = {
     return arr.map((f) => ({ ...f, user_id: '' }) as Folder)
   },
 
-  async create(name: string, position: number): Promise<Folder> {
+  async create(name: string, position: number, id?: string): Promise<Folder> {
     if (await isAuthenticated()) {
       const { data: { user }, error: authErr } = await supabase.auth.getUser()
       if (authErr) throw authErr
       if (!user) throw new Error('Not authenticated')
-      const { data, error } = await supabase
-        .from('folders')
-        .insert({ name, position, user_id: user.id })
-        .select()
-        .single()
-      if (error) throw error
-      return normalizeFolder(data)
+      return normalizeFolder(await insertOnce<Folder>(supabase, 'folders', { ...(id ? { id } : {}), name, position, user_id: user.id }))
     }
 
     // Local mode
-    const local = await localFoldersService.create(name, position)
+    const local = await localFoldersService.create(name, position, id)
     return { ...local, user_id: '' } as Folder
   },
 

@@ -9,6 +9,7 @@ import type {
 } from '@/types/calendar'
 import {
   acceptServerRow,
+  insertOnce,
   isSyncConflictError,
   type OptimisticUpdateOptions,
   resolveExpectedServerUpdatedAt,
@@ -59,7 +60,7 @@ export const calendarEventsService = {
       .map((e) => ({ ...e, user_id: '' }) as CalendarEvent)
   },
 
-  async create(input: CalendarEventCreateInput): Promise<CalendarEvent> {
+  async create(input: CalendarEventCreateInput & { id?: string }): Promise<CalendarEvent> {
     if (await isAuthenticated()) {
       const { data: { user }, error: authErr } = await supabase.auth.getUser()
       if (authErr) throw authErr
@@ -72,9 +73,9 @@ export const calendarEventsService = {
       if ((count ?? 0) >= CALENDAR_MAX_EVENTS_PER_DAY) {
         throw new Error('MAX_EVENTS_PER_DAY')
       }
-      const { data, error } = await supabase
-        .from('calendar_events')
-        .insert({
+      return acceptServerRow(
+        await insertOnce<CalendarEvent>(supabase, 'calendar_events', {
+          ...(input.id ? { id: input.id } : {}),
           event_date: input.event_date,
           title: input.title,
           description: input.description ?? '',
@@ -83,11 +84,8 @@ export const calendarEventsService = {
           // F3: chỉ gửi khi có — sự kiện đơn vẫn tạo được dù server chưa chạy migration 018.
           ...(input.series_id ? { series_id: input.series_id } : {}),
           user_id: user.id,
-        })
-        .select()
-        .single()
-      if (error) throw error
-      return acceptServerRow(data) as CalendarEvent
+        }),
+      )
     }
     const local = await localCalendarEventsService.create(input)
     return { ...local, user_id: '' } as CalendarEvent

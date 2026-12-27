@@ -13,7 +13,7 @@ import type {
 import { withTimeout } from '@/utils/withTimeout'
 import { isOnline } from '@/services/networkReachability.service'
 import { isNetworkError } from '@/utils/networkErrors'
-import { isSyncConflictError, nextLocalUpdatedAt } from '@/utils/syncConflict'
+import { isRowMissingOnServerError, isSyncConflictError, nextLocalUpdatedAt } from '@/utils/syncConflict'
 import { scheduleAutoSync } from '@/services/autoSync.service'
 import { isCalendarEventDirty, mergeFreshWithDirtyLocal, mergeSnapshotWithStored } from '@/services/sync.service'
 import { useUndoToastStore } from '@/stores/undoToast'
@@ -175,9 +175,11 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
       siblings.length === 0 ? 0 : Math.max(...siblings.map((e) => e.position)) + 1
     let created: CalendarEvent
     let createdOffline = false
+    const id = crypto.randomUUID() // gửi hỏng rồi tạo trên máy vẫn là một sự kiện (N8)
     try {
       created = await calendarEventsService.create({
         ...input,
+        id,
         event_date: dayKey,
         position: nextPos,
       })
@@ -186,6 +188,7 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
       // Offline fallback: tạo trong LocalFirst → autoSync push qua pushLocalToCloud.
       const local = await localCalendarEventsService.create({
         ...input,
+        id,
         event_date: dayKey,
         position: nextPos,
       })
@@ -244,7 +247,9 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
       await persistCache()
     } catch (e) {
       if (isSyncConflictError(e)) throw e
-      if (isOnline() && !isNetworkError(e)) throw e
+      // Sự kiện tạo lúc mất mạng / máy chủ lỗi còn chờ đẩy: máy chủ báo "không có hàng" → cũng sửa trên máy, đẩy sau.
+      const notPushedYet = !events.value[idx]?.synced_at && isRowMissingOnServerError(e)
+      if (isOnline() && !isNetworkError(e) && !notPushedYet) throw e
       // Offline: cập nhật Pinia + cache với updated_at mới; syncFromCache push sau
       // qua dirty-detection (calendar event có cột synced_at trong DB).
       const next = events.value.slice()
