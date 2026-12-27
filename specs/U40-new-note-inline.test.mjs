@@ -58,8 +58,8 @@ function makeStore({ bodyFails = false, online = true, secure = false, serviceDe
   const store = load('src/stores/notes.ts', {
     pinia, vue,
     '@/constants/storage': load('src/constants/storage.ts'),
-    '@/services/noteBodies.service': { noteBodiesService: { create: async (note_id, o) => { calls.push(['body', o.content]); if (bodyFails) throw new Error('từ chối'); return row({ note_id, ...o }) }, update: async (id, p) => { calls.push(['updateBody', id, p.content]); return p } } },
-    '@/services/notes.service': { notesService: { create: async (o) => { calls.push(['note', o.title]); if (serviceDelay) await serviceDelay; return row(o) }, update: async (id, p) => ({ ...p }), delete: async (id) => { calls.push(['delete', id]) } } },
+    '@/services/noteBodies.service': { noteBodiesService: { create: async (note_id, o) => { calls.push(['body', o.content]); if (bodyFails) throw new Error('từ chối'); return row({ note_id, ...o }) }, update: async (id, p) => { calls.push(['updateBody', id, p]); return p } } },
+    '@/services/notes.service': { notesService: { create: async (o) => { calls.push(['note', o.title]); if (serviceDelay) await serviceDelay; return row(o) }, update: async (id, p) => { calls.push(['updateNote', id, p]); return { ...p } }, delete: async (id) => { calls.push(['delete', id]) } } },
     '@/services/localFirst/localNotes.service': { localNotesService: {}, localNoteBodiesService: {} },
     '@/stores/folders': { useFoldersStore: () => ({ folders: [{ id: 'F', is_secure: secure }], alignActiveFolderToNoteFolder: () => {}, isSecureFolder: () => secure }) },
     '@/stores/secureFolder': { useSecureFolderStore: () => ({ getKey: () => (secure ? KEY : null), decryptLoadedSecureRows: async () => {} }) },
@@ -116,6 +116,28 @@ try {
 } catch (e) {
   check('U40.1 store chạy thật', false, e.message)
 }
+
+try {
+  const { store: s, calls } = makeStore({ secure: true })
+  const n = await s.createNote('F', 'Kín')
+  const b = s.bodiesForNote(n.id)[0]
+  await s.updateBody(b.id, { content: 'chữ' })
+  await s.updateNote(n.id, { tags: ['x'] })
+  const sent = calls.filter((c) => c[0].startsWith('update')).map((c) => c[2])
+  check('U40.22 thư mục bảo mật: lưu nội dung gửi kèm nhãn ĐÃ mã hóa, đổi thẻ / chuyển gửi kèm tên ĐÃ mã hóa (trước đây bản rõ từ RAM)', sent[0]?.content === 'enc(chữ)' && sent[0]?.label === 'enc()' && sent[1]?.title === 'enc(Kín)', JSON.stringify(sent))
+  const src = read('src', 'services', 'sync.service.ts')
+  const js2 = ts.transpileModule(src.slice(src.indexOf('function isNewer'), src.indexOf('/**', src.indexOf('export function mergeFreshWithDirtyLocal'))), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+  const m = { exports: {} }
+  new Function('exports', js2)(m.exports)
+  const M = m.exports.mergeFreshWithDirtyLocal
+  const row = (id, at, v, d) => ({ id, updated_at: at, v, d })
+  const out = M([row('a', '2026-01-01', 'cũ'), row('b', '2026-01-03', 'mới'), row('c', '2026-01-01', 'x')], [row('a', '2026-01-02', 'vừa lưu'), row('b', '2026-01-02', 'cũ'), row('c', '2025-01-01', 'dở', true), row('z', '2026-01-02', 'đã xóa ở máy khác')], (r) => !!r.d).map((r) => r.id + ':' + r.v).join()
+  check('U40.23 lượt tải chậm không đè lên bản vừa lưu; bản máy chủ mới hơn vẫn thắng; hàng đã xóa ở máy khác không sống lại', out === 'a:vừa lưu,b:mới,c:dở', out)
+} catch (e) {
+  check('U40.22 mã hóa kèm + trộn', false, e.message)
+}
+const sf = read('src', 'stores', 'secureFolder.ts')
+check('U40.24 mở khóa: giải mã từng trường (hàng có nhãn rỗng không mã hóa của bản cũ vẫn đọc được); mật khẩu đổi ở máy khác → đóng ghi chú; tự khóa chờ tối đa 3 giây', /sealedContent \? await decryptField\(b\.content, key\)/.test(sf) && (sf.match(/selectNote\(null\)/g) ?? []).length === 2 && /await notes\.flushEditor\(\)/.test(read('src', 'pages', 'App.vue')), 'chưa đủ')
 
 console.log('\nU40 — utils/saveQueue.ts (CODE THẬT)')
 try {

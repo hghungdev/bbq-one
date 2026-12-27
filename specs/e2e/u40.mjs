@@ -13,7 +13,7 @@ const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 /** PostgREST giả: bảng trong RAM, insert chậm `delay` ms. */
 function makeRest(uid) {
   const db = { folders: [], notes: [], note_bodies: [] }
-  const api = { db, delay: 0, updateDelay: 0, fail: 0, failTable: null, log: [] }
+  const api = { db, delay: 0, updateDelay: 0, getDelay: 0, fail: 0, failTable: null, log: [] }
   let seq = 0
   const stamp = () => new Date(Date.UTC(2026, 11, 27, 2, 0, 0) + ++seq * 1000).toISOString()
   api.handle = async (route) => {
@@ -43,7 +43,9 @@ function makeRest(uid) {
     const hit = db[t].filter((r) => eq.every(([k, v]) => String(r[k]) === v))
     if (m === 'DELETE') { db[t] = db[t].filter((r) => !hit.includes(r)); return send([]) }
     if (m === 'PATCH') { hit.forEach((r) => Object.assign(r, body, { updated_at: stamp() })); return send(one ? hit[0] : hit) }
-    return send(one ? hit[0] ?? null : hit)
+    const snap = JSON.parse(JSON.stringify(one ? hit[0] ?? null : hit)) // bản chụp lúc hỏi, trả về muộn
+    if (api.getDelay) await wait(api.getDelay)
+    return send(snap)
   }
   return api
 }
@@ -396,7 +398,29 @@ async function lostOnline() {
   } finally { await s.close() }
 }
 
-const jobs = [lostLocal, lostOnline, restoreDraft, () => tidy('vi', 'light'), () => tidy('en', 'dark'), () => basic('vi', 'light'), () => basic('vi', 'dark'), () => basic('en', 'light'), slow, switching, secure]
+async function stalePull() {
+  const s = await open({ online: (r) => { r.db.folders.push({ ...FOLDER(F1, 'Công việc'), user_id: 'x' }); for (const x of [note(1, 'Alpha', '<p>alpha</p>'), note(2, 'Bravo', '<p>bravo</p>')]) for (const [t, v] of [['notes', x.n], ['note_bodies', x.b]]) { const { __synced, ...q } = v; r.db[t].push({ ...q, synced_at: iso, user_id: 'x' }) } } })
+  try {
+    const { rest } = s
+    await wait(1500); await s.page.close()
+    rest.getDelay = 4500
+    const p = await s.newPage()
+    await p.locator('.shell__rail-item').nth(1).click(); await wait(300)
+    const row = (t) => p.locator('.note-item__main').filter({ hasText: t }).first()
+    const bodyOf = (n) => rest.db.note_bodies.filter((b) => b.note_id === id(n)).map((b) => b.content).join('|')
+    const typeAt = async (t) => { await prose(p).click(); await wait(200); await p.keyboard.press('Control+End'); await p.keyboard.type(t) }
+    await row('Alpha').click(); await wait(200); await typeAt(' VỪA GÕ'); await wait(6500)
+    const shown = (await prose(p).innerText()).trim()
+    await typeAt(' TIẾP'); await wait(2800)
+    ok('Mở app, gõ và lưu xong trong lúc lượt tải còn chạy: bản tải về cũ không đè lên', shown === 'alpha VỪA GÕ' && bodyOf(1) === '<p>alpha VỪA GÕ TIẾP</p>', JSON.stringify([shown, bodyOf(1)]))
+    rest.getDelay = 0; rest.delay = 1200
+    await row('Alpha').click(); await wait(200); await p.locator('.note-editor__title-row .ds-icon-action--accent').click(); await wait(150)
+    await row('Bravo').click(); await wait(200); await typeAt(' của B'); await wait(4200)
+    ok('Thêm phần khi máy chủ chậm rồi mở ghi chú khác: chữ vào đúng ghi chú đang mở', bodyOf(2) === '<p>bravo của B</p>' && !/của B/.test(bodyOf(1)) && (await title(p).inputValue()) === 'Bravo', JSON.stringify([bodyOf(1), bodyOf(2)]))
+  } finally { await s.close() }
+}
+
+const jobs = [stalePull, lostLocal, lostOnline, restoreDraft, () => tidy('vi', 'light'), () => tidy('en', 'dark'), () => basic('vi', 'light'), () => basic('vi', 'dark'), () => basic('en', 'light'), slow, switching, secure]
 const run = async () => { while (jobs.length) { const j = jobs.shift(); try { await j() } catch (e) { ok(`kịch bản dừng giữa chừng: ${e.message.split('\n')[0]}`, false) } } }
 await Promise.all([run(), run(), run()])
 console.log(`\n${results.filter(Boolean).length} / ${results.length} đạt`)

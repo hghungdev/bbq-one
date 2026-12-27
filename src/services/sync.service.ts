@@ -35,8 +35,14 @@ export function isRowDirty(row: { updated_at: string; synced_at?: string | null 
  * - row local DIRTY thắng row fresh cùng id (edit offline chưa push không bị đè)
  * - row local DIRTY không còn trong fresh vẫn được GIỮ (chờ push lại — bắt buộc cho scenario C
  *   khi fresh là mảng rỗng của anonymous mode)
- * - row local sạch → fresh thắng (giữ nguyên hành vi pull hiện tại)
+ * - row local sạch → fresh thắng, TRỪ khi bản local mới hơn: lần lưu vừa xong trong lúc lượt tải còn đang chạy — bản tải về là
+ *   bản chụp cũ (U40; trước đây nó đè lên chữ vừa lưu).
  */
+function isNewer(a: object, b: object): boolean {
+  const at = (row: object): number => new Date((row as { updated_at?: string }).updated_at ?? NaN).getTime()
+  return at(a) > at(b)
+}
+
 export function mergeFreshWithDirtyLocal<T extends { id: string }>(
   fresh: T[],
   local: T[],
@@ -46,9 +52,12 @@ export function mergeFreshWithDirtyLocal<T extends { id: string }>(
   for (const row of local) {
     if (isDirty(row)) dirtyById.set(row.id, row)
   }
-  if (dirtyById.size === 0) return fresh
+  const localById = new Map(local.map((row) => [row.id, row]))
   const freshIds = new Set(fresh.map((r) => r.id))
-  const merged = fresh.map((row) => dirtyById.get(row.id) ?? row)
+  const merged = fresh.map((row) => {
+    const mine = localById.get(row.id)
+    return mine && (dirtyById.has(row.id) || isNewer(mine, row)) ? mine : row
+  })
   for (const row of local) {
     if (dirtyById.has(row.id) && !freshIds.has(row.id)) merged.push(row)
   }

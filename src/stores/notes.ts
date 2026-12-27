@@ -465,14 +465,17 @@ export const useNotesStore = defineStore('notes', () => {
       if (!k) throw new Error('Folder locked')
       if (payload.title !== undefined) {
         payload.title = await encryptField(payload.title, k)
+      } else if (!isEncryptedEnvelope(prev.title)) {
+        // U40: service lấy trường thiếu từ RAM (bản rõ) để gửi kèm → phải gửi sẵn bản mã hóa.
+        payload.title = await encryptField(prev.title, k)
       }
     }
 
     let acctUpd: { key: CryptoKey; kid: string } | null = null
     if (!folder?.is_secure) {
       acctUpd = requireAccountKey()
-      if (acctUpd && payload.title !== undefined) {
-        payload.title = await encryptFieldV2(payload.title, acctUpd.key, acctUpd.kid)
+      if (acctUpd && (payload.title !== undefined || !isEncryptedEnvelope(prev.title))) {
+        payload.title = await encryptFieldV2(payload.title ?? prev.title, acctUpd.key, acctUpd.kid)
       }
     }
     const holdLocal = !folder?.is_secure && holdWritesLocal()
@@ -580,6 +583,9 @@ export const useNotesStore = defineStore('notes', () => {
       if (payload.content !== undefined) {
         payload.content = await encryptField(payload.content, k)
       }
+      // U40: như tên ghi chú — nhãn rỗng gửi dạng rõ làm hàng "nửa mã hóa", mở khóa lại thì hiện toàn ký tự mã hóa.
+      if (payload.label === undefined && !isEncryptedEnvelope(prev.label)) payload.label = await encryptField(prev.label, k)
+      if (payload.content === undefined && !isEncryptedEnvelope(prev.content)) payload.content = await encryptField(prev.content, k)
     }
 
     let acctUpd: { key: CryptoKey; kid: string } | null = null
@@ -592,6 +598,8 @@ export const useNotesStore = defineStore('notes', () => {
         if (payload.content !== undefined) {
           payload.content = await encryptFieldV2(payload.content, acctUpd.key, acctUpd.kid)
         }
+        if (payload.label === undefined && !isEncryptedEnvelope(prev.label)) payload.label = await encryptFieldV2(prev.label, acctUpd.key, acctUpd.kid)
+        if (payload.content === undefined && !isEncryptedEnvelope(prev.content)) payload.content = await encryptFieldV2(prev.content, acctUpd.key, acctUpd.kid)
       }
     }
 
@@ -728,7 +736,8 @@ export const useNotesStore = defineStore('notes', () => {
       stored = { ...row, label: '', content: '' }
     }
     bodies.value = [...bodies.value, stored]
-    if (!acct || keyStillHeld(acct.key)) activeBodyId.value = stored.id
+    // U40: máy chủ chậm, người dùng đã mở ghi chú khác → không đổi phần đang mở sang phần của ghi chú cũ.
+    if (activeNoteId.value === noteId && (!acct || keyStillHeld(acct.key))) activeBodyId.value = stored.id
     await persistCache()
     if (createdOffline) scheduleAutoSync('body-create-offline')
     return stored
@@ -777,6 +786,8 @@ export const useNotesStore = defineStore('notes', () => {
   }
 
   async function scheduleDeleteNote(id: string): Promise<void> {
+    // U40: xóa ngay sau khi gõ → lưu nốt trước, để Hoàn tác trả lại đủ chữ.
+    if (activeNoteId.value === id) await flushEditor()
     const noteIndex = notes.value.findIndex((n) => n.id === id)
     const note = noteIndex === -1 ? null : {
       ...notes.value[noteIndex],
@@ -845,10 +856,10 @@ export const useNotesStore = defineStore('notes', () => {
         }
         // Đã khóa thì không mở lại ghi chú trong editor (chỉ còn envelope).
         if (!restoringWhileLocked()) {
-          if (activeNoteId.value === null && prevActiveNoteId === id) {
+          if (activeNoteId.value === null && newNote.value === null && prevActiveNoteId === id) {
             activeNoteId.value = prevActiveNoteId
           }
-          if (activeBodyId.value === null && prevActiveBodyId) {
+          if (activeBodyId.value === null && newNote.value === null && prevActiveBodyId) {
             activeBodyId.value = prevActiveBodyId
           }
         }
@@ -868,10 +879,10 @@ export const useNotesStore = defineStore('notes', () => {
             restoreSearchResultSnapshot(n, searchResultIndex)
           }
           if (!restoringWhileLocked()) {
-            if (activeNoteId.value === null && prevActiveNoteId === id) {
+            if (activeNoteId.value === null && newNote.value === null && prevActiveNoteId === id) {
               activeNoteId.value = prevActiveNoteId
             }
-            if (activeBodyId.value === null && prevActiveBodyId) {
+            if (activeBodyId.value === null && newNote.value === null && prevActiveBodyId) {
               activeBodyId.value = prevActiveBodyId
             }
           }

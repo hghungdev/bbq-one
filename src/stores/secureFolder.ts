@@ -93,7 +93,10 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
         const ids = new Set(saltChangedIds.value)
         ids.add(folderId)
         saltChangedIds.value = ids
-        void useNotesStore().loadAll()
+        const notes = useNotesStore()
+        // U40: mật khẩu vừa đổi ở máy khác → đóng ghi chú đang mở, không để bản rõ trên màn hình.
+        if (notes.activeNote?.folder_id === folderId || notes.newNote?.folderId === folderId) notes.selectNote(null)
+        void notes.loadAll()
       }
     },
   )
@@ -192,14 +195,12 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
         const b = notes.bodies[j]
         const note = notes.notes.find((x) => x.id === b.note_id)
         if (note?.folder_id !== folderId) continue
-        if (
-          !isEncryptedEnvelope(b.label) ||
-          !isEncryptedEnvelope(b.content)
-        ) {
-          continue
-        }
-        const label = await decryptField(b.label, key)
-        const content = await decryptField(b.content, key)
+        // U40: từng trường một — hàng do bản ≤ 2.5.0 lưu có nhãn rỗng KHÔNG mã hóa, trước đây bị bỏ qua cả nội dung.
+        const sealedLabel = isEncryptedEnvelope(b.label)
+        const sealedContent = isEncryptedEnvelope(b.content)
+        if (!sealedLabel && !sealedContent) continue
+        const label = sealedLabel ? await decryptField(b.label, key) : b.label
+        const content = sealedContent ? await decryptField(b.content, key) : b.content
         notes.bodies[j] = { ...b, label, content }
       }
     }
