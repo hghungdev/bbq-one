@@ -116,7 +116,7 @@ function seedBody(id, noteId, content) {
 function makeQuery(tableName) {
   const ops = []
   const q = {}
-  for (const m of ['select', 'order', 'eq', 'gte', 'lte', 'in', 'textSearch', 'update', 'insert', 'single']) {
+  for (const m of ['select', 'limit', 'order', 'eq', 'gte', 'lte', 'in', 'textSearch', 'update', 'insert', 'single']) {
     q[m] = (...args) => {
       ops.push([m, args])
       return q
@@ -144,7 +144,7 @@ function execute(tableName, ops) {
     if (!row) return { data: null, error: { code: 'PGRST116', message: 'no rows' } }
     return { data: { ...row }, error: null }
   }
-  return { data: [...table.values()].map((r) => ({ ...r })), error: null }
+  return { data: [...table.values()].filter((r) => ops.every(([m, x]) => m !== 'eq' || r[x[0]] === x[1])).map((r) => ({ ...r })), error: null } // U44: lọc theo eq
 }
 
 const RPC_TABLE = {

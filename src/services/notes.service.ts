@@ -85,13 +85,15 @@ export const notesService = {
             .single()
           // U44: lưu nội dung làm máy chủ đổi giờ của ghi chú theo, cùng một giao dịch nên hai giờ bằng nhau → không phải máy khác sửa.
           let retry = !freshErr && !!fresh
+          if (!options?.retryOnConflictWithServerState && freshErr && freshErr.code !== 'PGRST116') throw freshErr // mạng rớt giữa chừng: thử lại sau
           if (retry && !options?.retryOnConflictWithServerState) {
-            const { data: touched } = await supabase
+            const { data: touched, error: touchedErr } = await supabase
               .from('note_bodies')
               .select('id')
               .eq('note_id', id)
               .eq('updated_at', fresh.updated_at)
               .limit(1)
+            if (touchedErr) throw touchedErr
             retry = Array.isArray(touched) && touched.length > 0
           }
           if (retry) {

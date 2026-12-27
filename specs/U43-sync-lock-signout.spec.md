@@ -11,6 +11,10 @@ Lượt soi độc lập lần bốn (bản `9173c1d`). Ba lỗi đầu có từ
 
 Nhỏ: hộp "Chuyển thư mục" đóng được khi máy chủ treo; đổi tên rồi chuyển ngay chờ lưu tên tối đa 15 giây; ghi chú vừa xóa trong lúc đang tải không hiện lại; khóa thư mục giữa lúc lưu rồi mất mạng → giữ bản đã mã hóa.
 
+**Lượt soi lần năm:** cửa sổ thứ hai theo đăng xuất (`followSignOut` khi cờ đăng nhập đổi và kho phiên chung đã trống); lượt tải bắt đầu trước khi đăng xuất thì bỏ (`signOuts`); phiên hết hạn + máy chủ treo: đăng xuất tối đa 8 giây; lọc hàng đã xóa bằng Set (5.000 ghi chú không đứng).
+
+**U44 — xung đột nhầm (thấy trên máy chủ thật):** trigger `note_bodies_touch_note` đổi giờ của ghi chú mỗi lần lưu nội dung → đổi tên lúc mất mạng bị coi là thua. Nay hỏi lại: giờ của ghi chú trùng giờ của một phần nội dung → không phải xung đột, gửi lại. Mạng rớt lúc hỏi → để lần sau. Giới hạn: máy kia đổi tên rồi lưu nội dung ngay sau đó thì bản của mình thắng.
+
 **Còn lại, cần Sir quyết:** đang có mạng mà màn hình chưa kịp nhận bản máy khác → gõ thì bản gõ sau thắng (chủ ý từ trước, `retryOnConflictWithServerState`). Từ khóa tìm kiếm gửi lên máy chủ dạng đọc được, kể cả tài khoản bật mã hóa.
 
 Kiểm: `U43-sync-lock-signout.test.mjs`; `e2e/u40.mjs` (`ONLY=conflict,signOuts`): bản `9173c1d` 0 / 4, bản sửa 4 / 4.

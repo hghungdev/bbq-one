@@ -91,6 +91,7 @@ function mount(name, { lang = 'vi', crypto: cryptoModule = C } = {}) {
     '@/components/tools/RandomPasswordPanel.vue': {}, '@/components/tools/SitePasswordPanel.vue': {},
     '@/stores/uiLang': { useLangStore: () => ({ t }) },
     '@/utils/clipboard': clipboard,
+    '@/services/clipboardClear.service': { requestClipboardClearCancel: async () => {} },
     '@/utils/passwordStrength': load('src/utils/passwordStrength.ts'),
     '@/utils/textCrypto': cryptoModule,
     '@/utils/randomPassword': load('src/utils/randomPassword.ts'),

@@ -510,7 +510,7 @@ check(
   'W5 mất session: lockAccountNow TRƯỚC clearStatus, clearStatus chỉ khi vẫn chưa đăng nhập lại',
   watchBlock.indexOf('lockAccountNow(') !== -1 &&
     watchBlock.indexOf('lockAccountNow(') < watchBlock.indexOf('account.clearStatus()') &&
-    /if \(!isAuthenticated\.value\) account\.clearStatus\(\)/.test(watchBlock),
+    /if \(isAuthenticated\.value\) return\s+secure\.lockAll\(\)\s+account\.clearStatus\(\)/.test(watchBlock), // U43
   watchBlock.replace(/\s+/g, ' ').slice(0, 200),
 )
 const logoutBody = extractFn(appSrc, 'onLogout') ?? ''

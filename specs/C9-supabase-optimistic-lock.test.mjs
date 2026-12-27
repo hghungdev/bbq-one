@@ -145,7 +145,7 @@ check(
 )
 check(
   'C9.7 sync.service syncDirtyNotesFromList truyền { row: n } / { row: b }',
-  syncSrc.includes('{ row: b }') && syncSrc.includes('{ row: n }') && syncSrc.includes('{ row: ev }'),
+  syncSrc.includes('{ row: b }') && syncSrc.includes('{ row: n, retryIfTouchedByBody: true }') && syncSrc.includes('{ row: ev }'),
   'sync push chưa truyền row baseline',
 )
 
