@@ -13,6 +13,7 @@ import { notesService } from './notes.service'
 import { isAuthenticated, getCurrentUserId } from './localFirst/authMode'
 import { isPushAllowedFor } from './localFirst/dataOwner.service'
 import { isSyncConflictError, stashConflictBackup } from '@/utils/syncConflict'
+import { CALENDAR_CACHE_LOCK, NOTES_CACHE_LOCK, withWebLock } from '@/utils/webLock'
 
 export function isNoteDirty(n: Note): boolean {
   if (!n.synced_at) return true
@@ -31,21 +32,37 @@ export function isRowDirty(row: { updated_at: string; synced_at?: string | null 
 }
 
 /**
+ * Kho sau một lượt đẩy: bản vừa tải về, trừ những hàng chưa đẩy được (`pushed` còn dirty).
+ * R5: hàng nào trên đĩa đã đổi so với lúc BẮT ĐẦU đẩy (`start`: id → giờ sửa) là người dùng vừa sửa / thêm / xóa trong lúc đó → theo đĩa, không so
+ * giờ máy này với giờ máy chủ. U43: hàng không đổi (vừa đẩy xong, hoặc vừa thua xung đột) → theo bản máy chủ.
+ */
+export function mergeAfterPush<T extends { id: string; updated_at: string; synced_at?: string | null }>(fresh: T[], pushed: T[], disk: T[], start: ReadonlyMap<string, string>): T[] {
+  const onDisk = new Map(disk.map((r) => [r.id, r]))
+  const changed = (r: T | undefined): r is T => !!r && start.get(r.id) !== r.updated_at
+  const merged = mergeFreshWithDirtyLocal(fresh, pushed, isRowDirty)
+  const out = merged
+    .filter((r) => onDisk.has(r.id) || !start.has(r.id))
+    .map((r) => {
+      const mine = onDisk.get(r.id)
+      return changed(mine) ? mine : r
+    })
+  const seen = new Set(merged.map((r) => r.id))
+  for (const r of disk) if (!seen.has(r.id) && changed(r)) out.push(r)
+  return out
+}
+
+/** U40: giờ sửa từng hàng tại một thời điểm — để biết sau đó hàng nào vừa đổi. */
+export function stampsOf(rows: readonly { id: string; updated_at: string }[]): Map<string, string> {
+  return new Map(rows.map((r) => [r.id, r.updated_at]))
+}
+
+/**
  * Trộn dữ liệu fetch được (server, hoặc local-first store khi anonymous) với state hiện tại:
  * - row local DIRTY thắng row fresh cùng id (edit offline chưa push không bị đè)
  * - row local DIRTY không còn trong fresh vẫn được GIỮ (chờ push lại — bắt buộc cho scenario C
  *   khi fresh là mảng rỗng của anonymous mode)
  * - row local sạch → fresh thắng (giữ nguyên hành vi pull hiện tại)
  */
-/**
- * U43: hàng trên đĩa y hệt hàng vừa đẩy xong hoặc vừa thua xung đột trong lượt này (cùng giờ sửa) → coi là đã đồng bộ. Trước đây nó thắng bản
- * máy chủ, kẹt "chưa đồng bộ" mãi, và lần gõ sau đè lên chữ của máy khác. Người dùng sửa tiếp trong lúc đẩy → giờ sửa khác → vẫn giữ.
- */
-export function settleStored<T extends { id: string; updated_at: string; synced_at?: string | null }>(stored: T[], pushed: Map<string, string>, after: T[]): T[] {
-  const settled = new Set(after.filter((r) => pushed.has(r.id) && !isRowDirty(r)).map((r) => r.id))
-  return stored.map((r) => (settled.has(r.id) && pushed.get(r.id) === r.updated_at ? { ...r, synced_at: r.updated_at } : r))
-}
-
 export function mergeFreshWithDirtyLocal<T extends { id: string }>(
   fresh: T[],
   local: T[],
@@ -162,8 +179,10 @@ export const syncService = {
               tags: n.tags,
               synced_at: ts,
             },
-            { row: n, retryIfTouchedByBody: true },
+            { row: n, background: true },
           )
+          // R1: máy chủ đã có bản mới hơn của chính máy này → nhận bản đó.
+          if (savedNote.title !== title) n.title = savedNote.title
           n.updated_at = savedNote.updated_at
           n.synced_at = savedNote.synced_at
           count++
@@ -202,8 +221,9 @@ export const syncService = {
               content,
               synced_at: ts,
             },
-            { row: b },
+            { row: b, background: true },
           )
+          if (savedBody.label !== label || savedBody.content !== content) Object.assign(b, { label: savedBody.label, content: savedBody.content })
           b.updated_at = savedBody.updated_at
           b.synced_at = savedBody.synced_at
           count++
@@ -239,7 +259,7 @@ export const syncService = {
             color: ev.color,
             synced_at: ts,
           },
-          { row: ev },
+          { row: ev, background: true },
         )
         ev.updated_at = saved.updated_at
         ev.synced_at = saved.synced_at
@@ -291,7 +311,7 @@ export const syncService = {
     const noteBodies = Array.isArray(bodiesRaw) ? (bodiesRaw as NoteBody[]) : []
     const calendarEvents = Array.isArray(calRaw) ? (calRaw as CalendarEvent[]) : []
 
-    const pushed = new Map([...notes, ...noteBodies, ...calendarEvents].filter(isRowDirty).map((r) => [r.id, r.updated_at]))
+    const start = stampsOf([...notes, ...noteBodies, ...calendarEvents])
     let count = 0
     if (notes.length > 0) {
       // Không xác định được trạng thái → fail-closed: bỏ qua row plaintext, row đã mã hóa vẫn push.
@@ -319,35 +339,19 @@ export const syncService = {
         calendarEventsService.getAll(),
       ])
       // N5: snapshot đầu-sync đã cũ — đọc lại đĩa để không đè edit UI vừa persist trong lúc push.
-      const disk = await chrome.storage.local.get([
-        NOTES_CACHE_KEY,
-        NOTE_BODIES_CACHE_KEY,
-        CALENDAR_EVENTS_CACHE_KEY,
-      ])
-      const diskNotes = Array.isArray(disk[NOTES_CACHE_KEY]) ? (disk[NOTES_CACHE_KEY] as Note[]) : []
-      const diskBodies = Array.isArray(disk[NOTE_BODIES_CACHE_KEY])
-        ? (disk[NOTE_BODIES_CACHE_KEY] as NoteBody[])
-        : []
-      const diskCal = Array.isArray(disk[CALENDAR_EVENTS_CACHE_KEY])
-        ? (disk[CALENDAR_EVENTS_CACHE_KEY] as CalendarEvent[])
-        : []
-      await chrome.storage.local.set({
-        [NOTES_CACHE_KEY]: mergeSnapshotWithStored(
-          mergeFreshWithDirtyLocal(freshNotes, notes, isRowDirty),
-          settleStored(diskNotes, pushed, notes),
-          isRowDirty,
-        ),
-        [NOTE_BODIES_CACHE_KEY]: mergeSnapshotWithStored(
-          mergeFreshWithDirtyLocal(freshBodies, noteBodies, isRowDirty),
-          settleStored(diskBodies, pushed, noteBodies),
-          isRowDirty,
-        ),
-        [CALENDAR_EVENTS_CACHE_KEY]: mergeSnapshotWithStored(
-          mergeFreshWithDirtyLocal(freshCalendar, calendarEvents, isRowDirty),
-          settleStored(diskCal, pushed, calendarEvents),
-          isRowDirty,
-        ),
+      const settle = async <T extends Note | NoteBody | CalendarEvent>(key: string, fresh: T[], rows: T[]): Promise<void> => {
+        const disk = (await chrome.storage.local.get(key))[key]
+        // Đăng xuất / đổi tài khoản trong lúc đang đẩy → kho giờ là của người khác, không ghi vào.
+        if (!(await isAuthenticated()) || !(await isPushAllowedFor(userId))) return
+        await chrome.storage.local.set({
+          [key]: Array.isArray(disk) ? mergeAfterPush(fresh, rows, disk as T[], start) : mergeFreshWithDirtyLocal(fresh, rows, isRowDirty),
+        })
+      }
+      await withWebLock(NOTES_CACHE_LOCK, async () => {
+        await settle(NOTES_CACHE_KEY, freshNotes, notes)
+        await settle(NOTE_BODIES_CACHE_KEY, freshBodies, noteBodies)
       })
+      await withWebLock(CALENDAR_CACHE_LOCK, () => settle(CALENDAR_EVENTS_CACHE_KEY, freshCalendar, calendarEvents))
     } catch {
       /* offline */
     }

@@ -149,9 +149,14 @@
     return maybeRestoreNoteDraft()
   }
 
+  /** Ghi chú về tới nơi là áp nháp ngay (R2: ghi chú vừa tạo không hiện trống trong lúc chờ lịch / thư mục). */
+  async function loadStores(): Promise<void> {
+    await Promise.all([folders.loadAll(), notes.loadAll().then(maybeRestoreNoteDraft), calendarEvents.loadAll()])
+  }
+
   /** Tải lại cả ba kho rồi áp nốt nháp còn chờ. */
   async function reloadStores(): Promise<void> {
-    await Promise.all([folders.loadAll(), notes.loadAll(), calendarEvents.loadAll()])
+    await loadStores()
     notesLoaded = notes.loadError ? 'failed' : 'yes'
     await maybeRestoreNoteDraft()
   }
@@ -174,7 +179,7 @@
     await flushOrphanedPendingDeleteCommits('respect-expiry')
     // Push dirty rows + entry local-first LÊN cloud trước, rồi mới pull — tránh pull đè offline edits.
     await runBackgroundAutoSync('pre-pull')
-    await Promise.all([folders.loadAll(), notes.loadAll(), calendarEvents.loadAll()])
+    await loadStores()
     // Row có entry pending-delete chưa hết hạn: server chưa xóa nên pull mang nó về lại —
     // ẩn khỏi state để không "hồi sinh" trong UI (context sở hữu undo window tự quyết số phận nó).
     await suppressUnexpiredPendingDeletes()
@@ -356,6 +361,8 @@
       notes.hydrateFromCache(),
       calendarEvents.hydrateFromCache(),
     ])
+    // R2: chữ lần mở trước chưa kịp gửi → hiện ngay, trước khi người dùng kịp gõ tiếp vào bản cũ.
+    await maybeRestoreNoteDraft()
     dataReady.value = true
     // X2: mở để làm việc khác (gợi ý thanh địa chỉ, khôi phục, nhập mã 2 bước) → lần này không chắn bằng màn chào.
     // Đọc route TRƯỚC applyOmniboxRoute (hàm đó xóa query).
@@ -374,8 +381,7 @@
     // Không có ai đăng nhập → không được còn trạng thái/DEK account trong session.
     if (auth.initialized && !isAuthenticated.value) await clearAccountSession()
     await refreshAccountCryptoStatus()
-    // S2C1.5: draft là plaintext — chỉ áp SAU khi biết account có mã hóa không (và đã restore /
-    // mở khóa nếu có). Còn khóa → updateBody từ chối, draft giữ nguyên, áp lại sau khi mở khóa.
+    // S2C1.5: nháp còn chờ (bản mã, ghi chú chưa tạo xong) → thử lại khi đã biết account có mã hóa không. Còn khóa → giữ nguyên, áp sau khi mở khóa.
     await maybeRestoreNoteDraft()
     // S2C1.6: popup/tab mở lâu — hỏi lại trạng thái mã hóa định kỳ (bật ở máy khác; lần kiểm tra
     // trước lỗi → ghi đang giữ ở máy sẽ được đẩy khi biết trạng thái).
@@ -550,7 +556,7 @@
 
   async function onLogout(): Promise<void> {
     await notes.flushEditor(15_000)
-    if (notes.editorHoldsDraft() || (await readNoteDrafts()).length > 0) signOutLosesText.value = true
+    if (notes.editorHoldsDraft() || (await readNoteDrafts(undefined, true)).length > 0) signOutLosesText.value = true
     else await signOutNow()
   }
 
@@ -667,12 +673,7 @@
   /** Lần lượt từng lượt: gọi lúc lượt trước còn chạy thì chờ rồi chạy tiếp (lần sau biết nhiều hơn: đã tải xong, đã mở khóa). */
   let draftRestoring: Promise<void> = Promise.resolve()
   function maybeRestoreNoteDraft(): Promise<void> {
-    draftRestoring = draftRestoring.then(async () => {
-      // S2C1.6: draft có thể là plaintext — chưa biết account có mã hóa không thì CHƯA áp (áp lúc này sẽ ghi
-      // rõ xuống đĩa). Giữ nguyên draft; áp khi biết trạng thái / mở khóa.
-      if (isAuthenticated.value && !account.fetched) return
-      await restoreNoteDrafts(notesLoaded)
-    }).catch((e: unknown) => console.error('[BBQOne] Note draft restore failed:', e))
+    draftRestoring = draftRestoring.then(() => restoreNoteDrafts(notesLoaded)).catch((e: unknown) => console.error('[BBQOne] Note draft restore failed:', e))
     return draftRestoring
   }
 
@@ -754,12 +755,12 @@
         await notes.updateNote(rowId, {
           title: String(entry.row.title ?? ''),
           tags: Array.isArray(entry.row.tags) ? (entry.row.tags as string[]) : [],
-        })
+        }, String(entry.row.title ?? ''))
       } else if (entry.kind === 'note_body') {
         await notes.updateBody(rowId, {
           label: String(entry.row.label ?? ''),
           content: String(entry.row.content ?? ''),
-        })
+        }, String(entry.row.content ?? ''))
       } else {
         await calendarEvents.updateEvent(rowId, {
           title: String(entry.row.title ?? ''),
@@ -768,7 +769,8 @@
         })
       }
       await removeConflictBackup(entry.id)
-      conflictBackups.value = conflictBackups.value.filter((e) => e.id !== entry.id)
+      // M2: bản đang có vừa bị thay (đã truyền bản gốc ở trên → store cất lại) hiện luôn trong hộp, đổi ý thì lấy lại được.
+      await maybeShowConflictBackups(showConflictBackups.value)
     } catch (e) {
       console.error('[BBQOne] Conflict backup restore failed:', e)
     }

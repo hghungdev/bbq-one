@@ -49,6 +49,7 @@ export const BBQ_NOTE_DRAFT_SESSION_KEY = 'bbqone_note_editor_draft'
 /** User id sở hữu local data hiện tại (cache + bbqone_local_*). null/absent = anonymous/chưa từng login. */
 export const BBQ_DATA_OWNER_USER_ID_KEY = 'bbqone_data_owner_user_id'
 /** Quarantine data chưa-sync của owner cũ khi user KHÁC đăng nhập: Record<userId, ForeignStash>. */
+export const BBQ_OWN_WRITES_KEY = 'bbqone_own_writes'
 export const BBQ_FOREIGN_STASH_KEY = 'bbqone_foreign_stash_v1'
 
 /** B1: trạng thái sao lưu ra file — công tắc tự động, lần sao lưu gần nhất + dấu SHA-256, ngày đã kiểm, lần khôi phục. */

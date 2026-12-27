@@ -1,5 +1,6 @@
 import { AUTH_SESSION_DEADLINE_KEY, SESSION_LOGIN_TIMEOUT_MS } from '@/constants/auth'
 import { createDetachedAuthClient, supabase } from './supabase'
+import { draftsOfOtherAccounts } from '@/services/noteDraft.service'
 
 /** SEC15: mật khẩu đã đổi nhưng không nhận được phiên mới (mạng rớt đúng lúc) — phiên cũ đã bị thu hồi. */
 export const PASSWORD_CHANGED_RELOGIN = 'Đã đổi mật khẩu. Hãy đăng nhập lại bằng mật khẩu mới.'
@@ -62,10 +63,13 @@ export const authService = {
   },
 
   async logout(): Promise<void> {
+    // M4: hỏi trước khi signOut — sau đó cửa sổ đã quên mình là ai.
+    const waiting = await draftsOfOtherAccounts().catch(() => ({}))
     // U43: phiên hết hạn + máy chủ treo thì signOut còn chờ làm mới phiên → không chờ quá 8 giây; phiên trên máy bị xóa ngay dưới đây.
     await Promise.race([supabase.auth.signOut().catch(() => undefined), new Promise((r) => setTimeout(r, 8_000))])
     await clearLoginDeadline()
     await chrome.storage.session.clear()
+    if (Object.keys(waiting).length > 0) await chrome.storage.session.set(waiting)
     /* Không gọi local.clear(): hành vi cũ xóa hết cache offline trong local. Chỉ gỡ key auth legacy (sb-*) nếu còn. */
     const all = await chrome.storage.local.get(null)
     const legacy = Object.keys(all).filter(

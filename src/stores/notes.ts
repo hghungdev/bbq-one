@@ -19,7 +19,7 @@ import { isNetworkError, isSessionGoneError } from '@/utils/networkErrors'
 import { isSyncConflictError, nextLocalUpdatedAt, stashConflictBackup } from '@/utils/syncConflict'
 import { scheduleAutoSync } from '@/services/autoSync.service'
 import { isOnline } from '@/services/networkReachability.service'
-import { isRowDirty, mergeFreshWithDirtyLocal, mergeSnapshotWithStored } from '@/services/sync.service'
+import { isRowDirty, mergeFreshWithDirtyLocal, mergeSnapshotWithStored, stampsOf } from '@/services/sync.service'
 import { useUndoToastStore } from '@/stores/undoToast'
 import { useLangStore } from '@/stores/uiLang'
 import { safeCacheWrite } from '@/utils/cacheWrite'
@@ -28,14 +28,11 @@ import { indexBodiesByNote } from '@/utils/noteBodyIndex'
 import { filterNotesByText } from '@/utils/noteSearch'
 import { sameRows } from '@/utils/rowsEqual'
 import { textCovers } from '@/utils/text'
+import { NOTES_CACHE_LOCK, withWebLock } from '@/utils/webLock'
 import type { DraftRef } from '@/services/noteDraft.service'
 
 const NETWORK_LOAD_MS = 12_000
 
-/** U40: dấu thời gian từng hàng lúc BẮT ĐẦU tải. */
-function stampsOf(rows: readonly { id: string; updated_at: string }[]): Map<string, string> {
-  return new Map(rows.map((r) => [r.id, r.updated_at]))
-}
 /**
  * U40: hàng được tạo hoặc lưu xong TRONG LÚC lượt tải còn chạy → bản tải về là bản chụp cũ, không được đè lên hay làm biến mất. Cố ý không
  * so "bản nào mới hơn": bản thua khi xung đột cũng có giờ mới hơn mà vẫn phải nhường bản của máy chủ.
@@ -217,11 +214,44 @@ export const useNotesStore = defineStore('notes', () => {
     return run
   }
 
+  /** Bản của từng hàng mà cửa sổ này đọc / ghi ở kho lần gần nhất: giờ sửa + chữ. */
+  const lastOnDisk = new Map<string, { at: string; text: string }>()
+  function rememberDisk(noteRows: readonly Note[], bodyRows: readonly NoteBody[]): void {
+    for (const n of noteRows) lastOnDisk.set(n.id, { at: n.updated_at, text: n.title })
+    for (const b of bodyRows) lastOnDisk.set(b.id, { at: b.updated_at, text: b.content })
+  }
+
+  /**
+   * R1: cửa sổ khác vừa ghi vào kho một bản mà cửa sổ này chưa từng thấy, và lượt ghi sắp tới sẽ thay nó → cất lại nếu có chữ riêng. Nhờ vậy mọi bản
+   * bị thay ngay trên máy này đều đã được thấy hoặc đã được cất, đồng bộ nền mới dám coi bản do máy này gửi trước đó là "của mình, cũ hơn".
+   */
+  async function keepReplacedOnDisk(kind: 'note' | 'note_body', mine: readonly (Note | NoteBody)[], disk: readonly (Note | NoteBody)[]): Promise<void> {
+    const text = (r: Note | NoteBody): string => ('title' in r ? r.title : r.content)
+    const byId = new Map(mine.map((r) => [r.id, r]))
+    for (const theirs of disk) {
+      const own = byId.get(theirs.id)
+      const known = lastOnDisk.get(theirs.id)
+      if (!own || !known || theirs.updated_at === own.updated_at || theirs.updated_at === known.at) continue
+      if (!isRowDirty(own) && !isRowDirty(theirs)) continue
+      // Cùng luật với mergeSnapshotWithStored: bản trên đĩa chưa đồng bộ và mới hơn thì thắng.
+      const diskWins = isRowDirty(theirs) && new Date(theirs.updated_at) > new Date(own.updated_at)
+      if (diskWins && own.updated_at === known.at) continue
+      const [gone, stays] = diskWins ? [own, theirs] : [theirs, own]
+      const folderId = 'title' in gone ? gone.folder_id : notes.value.find((n) => n.id === gone.note_id)?.folder_id ?? null
+      const next = await openText(folderId, text(stays)).catch(() => text(stays))
+      await keepOverwritten(kind, { ...gone }, folderId, next, [known.text])
+    }
+  }
+
   /** `alreadyExclusive`: CHỈ sealThenReloadExclusive (đang giữ hàng đợi) — tránh tự chờ chính mình. */
   async function persistCache(alreadyExclusive = false): Promise<void> {
     if (alreadyExclusive !== true) {
       return runPersistExclusive(() => persistCache(true))
     }
+    return withWebLock(NOTES_CACHE_LOCK, writeCache)
+  }
+
+  async function writeCache(): Promise<void> {
     // N5: đọc-merge-ghi — không đè mất edit mà context khác (popup/tab/SW) vừa persist.
     const stored = await chrome.storage.local.get([NOTES_CACHE_KEY, NOTE_BODIES_CACHE_KEY])
     const diskNotes = Array.isArray(stored[NOTES_CACHE_KEY])
@@ -230,6 +260,8 @@ export const useNotesStore = defineStore('notes', () => {
     const diskBodies = Array.isArray(stored[NOTE_BODIES_CACHE_KEY])
       ? (stored[NOTE_BODIES_CACHE_KEY] as NoteBody[])
       : []
+    await keepReplacedOnDisk('note', notes.value, diskNotes)
+    await keepReplacedOnDisk('note_body', bodies.value, diskBodies)
     notes.value = mergeSnapshotWithStored(notes.value, diskNotes, isRowDirty, removedIds)
     bodies.value = mergeSnapshotWithStored(bodies.value, diskBodies, isRowDirty, removedIds)
 
@@ -245,9 +277,10 @@ export const useNotesStore = defineStore('notes', () => {
 
     // S1: RAM giữ plaintext để hiển thị; ĐĨA chỉ được nhận envelope.
     const folders = useFoldersStore()
+    const [shownNotes, shownBodies] = [notes.value.slice(), bodies.value.slice()]
     const sealed = await sealSecureRowsForCache({
-      notes: notes.value,
-      bodies: bodies.value,
+      notes: shownNotes,
+      bodies: shownBodies,
       isSecureFolder: folders.isSecureFolder,
       getKey: secure.getKey,
       account: accountKey ? { key: accountKey, kid: account.getDekId() } : null,
@@ -262,6 +295,7 @@ export const useNotesStore = defineStore('notes', () => {
         loadError.value = e instanceof Error ? e.message : 'Cache write failed'
       },
     )
+    rememberDisk(shownNotes, shownBodies)
   }
 
   /**
@@ -275,13 +309,24 @@ export const useNotesStore = defineStore('notes', () => {
         await persistCache(true)
       } finally {
         await dropKey()
-        await hydrateFromCache()
+        await readCache(true)
       }
     })
   }
 
-  /** P5: trả ảnh chụp đĩa (khi cả hai là mảng) — loadAll so để biết có cần ghi lại cache không. */
-  async function hydrateFromCache(): Promise<{ notes: Note[]; bodies: NoteBody[] } | null> {
+  /** R5: đi chung hàng đợi với persistCache — bản vừa sửa còn đang chờ ghi xuống đĩa không bị bản cũ trên đĩa thay. */
+  function hydrateFromCache(): Promise<{ notes: Note[]; bodies: NoteBody[] } | null> {
+    return runPersistExclusive(() => readCache(false))
+  }
+
+  /**
+   * P5: trả ảnh chụp đĩa (khi cả hai là mảng) — loadAll so để biết có cần ghi lại cache không. `replaceAll` (vừa bỏ khóa): RAM chỉ được còn bản trên
+   * đĩa. Ngoài ra hàng nào người dùng vừa sửa / thêm / xóa trong lúc đang đọc thì giữ theo RAM.
+   */
+  async function readCache(replaceAll: boolean): Promise<{ notes: Note[]; bodies: NoteBody[] } | null> {
+    const before = { notes: stampsOf(notes.value), bodies: stampsOf(bodies.value) }
+    const take = <T extends { id: string; updated_at: string }>(disk: T[], ram: T[], stamps: Map<string, string>): T[] =>
+      replaceAll ? disk : mergeFreshWithDirtyLocal(disk.filter((r) => !removedIds.has(r.id)), ram, (r) => changedSince(stamps, r))
     const cached = await chrome.storage.local.get([
       NOTES_CACHE_KEY,
       NOTE_BODIES_CACHE_KEY,
@@ -290,11 +335,12 @@ export const useNotesStore = defineStore('notes', () => {
     const rawBodies = cached[NOTE_BODIES_CACHE_KEY] as NoteBody[] | undefined
     // P5: đĩa y hệt RAM (vd hydrate lần 2 khi mở popup) → giữ mảng RAM, danh sách không tính lại.
     if (Array.isArray(rawNotes) && rawNotes.length > 0 && !sameRows(rawNotes, notes.value)) {
-      notes.value = rawNotes
+      notes.value = take(rawNotes, notes.value, before.notes)
     }
     if (Array.isArray(rawBodies) && rawBodies.length > 0 && !sameRows(rawBodies, bodies.value)) {
-      bodies.value = rawBodies
+      bodies.value = take(rawBodies, bodies.value, before.bodies)
     }
+    rememberDisk(Array.isArray(rawNotes) ? rawNotes : [], Array.isArray(rawBodies) ? rawBodies : [])
     return Array.isArray(rawNotes) && Array.isArray(rawBodies)
       ? { notes: rawNotes, bodies: rawBodies }
       : null
@@ -310,6 +356,7 @@ export const useNotesStore = defineStore('notes', () => {
     clearSearch()
     notes.value = []
     bodies.value = []
+    lastOnDisk.clear()
   }
 
   async function loadAll(signedOut = false): Promise<void> {
@@ -354,18 +401,7 @@ export const useNotesStore = defineStore('notes', () => {
       await persistCache()
     } catch (e) {
       loadError.value = e instanceof Error ? e.message : 'Load notes failed'
-      const cached = await chrome.storage.local.get([
-        NOTES_CACHE_KEY,
-        NOTE_BODIES_CACHE_KEY,
-      ])
-      const rawNotes = cached[NOTES_CACHE_KEY] as Note[] | undefined
-      const rawBodies = cached[NOTE_BODIES_CACHE_KEY] as NoteBody[] | undefined
-      if (Array.isArray(rawNotes) && rawNotes.length > 0) {
-        notes.value = rawNotes
-      }
-      if (Array.isArray(rawBodies) && rawBodies.length > 0) {
-        bodies.value = rawBodies
-      }
+      await hydrateFromCache()
       // S1: cache-reload trong catch cũng nạp envelope từ đĩa → overlay lại.
       await useSecureFolderStore().decryptLoadedSecureRows()
       await useAccountCryptoStore().decryptLoadedAccountRows()
@@ -434,6 +470,7 @@ export const useNotesStore = defineStore('notes', () => {
   ): Promise<void> {
     const field = kind === 'note' ? 'title' : 'content'
     const raw = String(row[field] ?? '')
+    if (raw === next || seen.includes(raw)) return // đang khóa thì so thẳng hai bản mã
     const text = await openText(folderId, raw).catch(() => null)
     if (text !== null && (seen.includes(text) || textCovers(next, text))) return
     const sealed = { ...row }
@@ -452,26 +489,28 @@ export const useNotesStore = defineStore('notes', () => {
    * yên (lưu xong sẽ qua `keepOverwritten`). Giải mã xong mới gán → màn hình không chớp ký tự mã hóa.
    */
   async function adoptFromDisk(disk: { notes?: unknown; bodies?: unknown }): Promise<void> {
-    const wanted = <T extends Note | NoteBody>(mine: T, theirs: T | undefined, sameText: (a: T, b: T) => boolean): theirs is T => {
+    const wanted = <T extends Note | NoteBody>(mine: T, theirs: T | undefined): theirs is T => {
       if (!theirs || theirs.updated_at === mine.updated_at) return false
-      // Bản mình chưa đồng bộ, đĩa có đúng chữ đó và đã đồng bộ → chỉ nhận dấu đã đồng bộ. Giờ máy chủ và giờ máy không so được với nhau.
-      if (isRowDirty(mine) && !isRowDirty(theirs)) return sameText(mine, theirs)
+      // Bản mình chưa đồng bộ, bản trên đĩa đã đồng bộ (giờ máy chủ và giờ máy không so được với nhau): bản mình từng nằm trên đĩa rồi mới bị thay = đã
+      // được gửi, hoặc đã thua và được cất → theo đĩa. Chưa kịp xuống đĩa → giữ.
+      if (isRowDirty(mine) && !isRowDirty(theirs)) return lastOnDisk.get(mine.id)?.at === mine.updated_at
       return new Date(theirs.updated_at) > new Date(mine.updated_at)
     }
     const diskNotes = new Map((Array.isArray(disk.notes) ? (disk.notes as Note[]) : []).map((n) => [n.id, n]))
     const diskBodies = new Map((Array.isArray(disk.bodies) ? (disk.bodies as NoteBody[]) : []).map((b) => [b.id, b]))
     for (const mine of notes.value.slice()) {
       const theirs = diskNotes.get(mine.id)
-      if (!wanted(mine, theirs, (a, b) => a.title === b.title && a.folder_id === b.folder_id)) continue
+      if (!wanted(mine, theirs)) continue
       if (editorHoldsDraft({ kind: 'title', noteId: mine.id })) continue
       const title = isEncryptedEnvelope(mine.title) ? theirs.title : await openText(theirs.folder_id, theirs.title).catch(() => null)
       const i = notes.value.findIndex((n) => n.id === mine.id)
       if (title === null || i === -1 || notes.value[i].updated_at !== mine.updated_at || isEncryptedEnvelope(notes.value[i].title) !== isEncryptedEnvelope(mine.title)) continue
       notes.value[i] = { ...theirs, title }
+      rememberDisk([notes.value[i]], [])
     }
     for (const mine of bodies.value.slice()) {
       const theirs = diskBodies.get(mine.id)
-      if (!wanted(mine, theirs, (a, b) => a.content === b.content && a.label === b.label)) continue
+      if (!wanted(mine, theirs)) continue
       if (editorHoldsDraft({ kind: 'body', noteId: mine.note_id, bodyId: mine.id })) continue
       const folderId = notes.value.find((n) => n.id === mine.note_id)?.folder_id ?? null
       const open = (v: string): Promise<string> => openText(folderId, v)
@@ -482,6 +521,7 @@ export const useNotesStore = defineStore('notes', () => {
       if (text === null || i === -1 || bodies.value[i].updated_at !== mine.updated_at || isEncryptedEnvelope(bodies.value[i].content) !== isEncryptedEnvelope(mine.content)) continue
       if (editorHoldsDraft({ kind: 'body', noteId: mine.note_id, bodyId: mine.id })) continue
       bodies.value[i] = { ...theirs, ...text }
+      rememberDisk([], [bodies.value[i]])
     }
   }
   /** Chờ tối đa `maxMs`: mạng treo không được chặn việc khóa. */
@@ -856,6 +896,21 @@ export const useNotesStore = defineStore('notes', () => {
     }
   }
 
+  /**
+   * R2: nhận chữ mà cửa sổ trước chưa kịp lưu — thành bản sửa chưa gửi trên máy này, KHÔNG chờ mạng: mở ghi chú ra là thấy ngay, gõ tiếp trên đúng bản đó,
+   * đồng bộ gửi sau. Chưa đăng nhập thì kho máy chính là nơi lưu.
+   */
+  async function takeText(kind: 'note' | 'note_body', id: string, text: string): Promise<void> {
+    if (!useAuthStore().isAuthenticated) return kind === 'note' ? updateNote(id, { title: text }) : updateBody(id, { content: text })
+    const rows: (Note | NoteBody)[] = kind === 'note' ? notes.value : bodies.value
+    const i = rows.findIndex((r) => r.id === id)
+    if (i === -1) return
+    rows[i] = { ...rows[i], [kind === 'note' ? 'title' : 'content']: text, updated_at: nextLocalUpdatedAt(rows[i]) }
+    isDirty.value = true
+    await persistCache()
+    scheduleAutoSync('draft')
+  }
+
   async function createBodyForNote(noteId: string, id: string = crypto.randomUUID()): Promise<NoteBody> {
     const folders = useFoldersStore()
     const secure = useSecureFolderStore()
@@ -1182,6 +1237,8 @@ export const useNotesStore = defineStore('notes', () => {
     editorHoldsDraft,
     sealerFor,
     openText,
+    keepOverwritten,
+    takeText,
     adoptFromDisk,
     createNote,
     createBodyForNote,

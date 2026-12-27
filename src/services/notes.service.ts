@@ -5,12 +5,11 @@ import { localNotesService } from '@/services/localFirst/localNotes.service'
 import {
   acceptServerRow,
   insertOnce,
-  isSyncConflictError,
   keepOther,
   type OptimisticUpdateOptions,
   resolveExpectedServerUpdatedAt,
-  throwIfSyncConflict,
 } from '@/utils/syncConflict'
+import { guardedUpdate } from './guardedUpdate'
 import { fetchAllRows } from '@/utils/supabaseFetchAll'
 
 export const notesService = {
@@ -53,32 +52,16 @@ export const notesService = {
   ): Promise<Note> {
     if (await isAuthenticated()) {
       const expected = resolveExpectedServerUpdatedAt(options)
-      const base = options?.row
-      if (expected !== null && base) {
-        const rpcArgs = (expectedUpdatedAt: string, baseRow: typeof base) => ({
-          p_id: id,
-          p_expected_updated_at: expectedUpdatedAt,
-          p_title: updates.title ?? baseRow.title,
-          p_folder_id: updates.folder_id !== undefined ? updates.folder_id : baseRow.folder_id,
-          p_tags: updates.tags ?? baseRow.tags,
-          p_synced_at: updates.synced_at ?? baseRow.synced_at ?? new Date().toISOString(),
-        })
-        let attempt = await supabase.rpc('bbq_update_note_if_current', rpcArgs(expected, base))
-        if (
-          attempt.error
-          && isSyncConflictError(attempt.error)
-          && (options?.retryOnConflictWithServerState || options?.retryIfTouchedByBody)
-        ) {
-          const { data: fresh, error: freshErr } = await supabase
-            .from('notes')
-            .select('*')
-            .eq('id', id)
-            .single()
+      if (expected !== null && options?.row) {
+        return guardedUpdate<Note>({
+          table: 'notes',
+          id,
+          expected,
+          row: options.row as Note,
+          updates,
+          options,
           // U44: lưu nội dung làm máy chủ đổi giờ của ghi chú theo, cùng một giao dịch nên hai giờ bằng nhau → không phải máy khác sửa.
-          let retry = !freshErr && !!fresh
-          if (options?.retryOnConflictWithServerState && freshErr?.code === 'PGRST116') throw freshErr // đã bị xóa ở máy khác
-          if (!options?.retryOnConflictWithServerState && freshErr && freshErr.code !== 'PGRST116') throw freshErr // mạng rớt giữa chừng: thử lại sau
-          if (retry && !options?.retryOnConflictWithServerState) {
+          harmless: async (fresh) => {
             const { data: touched, error: touchedErr } = await supabase
               .from('note_bodies')
               .select('id')
@@ -86,19 +69,9 @@ export const notesService = {
               .eq('updated_at', fresh.updated_at)
               .limit(1)
             if (touchedErr) throw touchedErr
-            retry = Array.isArray(touched) && touched.length > 0
-          }
-          if (retry) {
-            await options?.beforeOverwrite?.(fresh)
-            attempt = await supabase.rpc(
-              'bbq_update_note_if_current',
-              rpcArgs(fresh.updated_at, fresh),
-            )
-          }
-        }
-        throwIfSyncConflict(attempt.error)
-        if (attempt.error) throw attempt.error
-        return acceptServerRow(attempt.data as Note)
+            return Array.isArray(touched) && touched.length > 0
+          },
+        })
       }
       const { data, error } = await supabase
         .from('notes')

@@ -1,6 +1,7 @@
 import {
   BBQ_DATA_OWNER_USER_ID_KEY,
   BBQ_FOREIGN_STASH_KEY,
+  BBQ_OWN_WRITES_KEY,
   BBQ_PENDING_DELETE_COMMITS_KEY,
   BOOKMARKS_CACHE_KEY,
   FOLDERS_CACHE_KEY,
@@ -42,7 +43,20 @@ const ACCOUNT_SCOPED_KEYS = [
   CALENDAR_EVENTS_CACHE_KEY,
   BOOKMARKS_CACHE_KEY,
   BBQ_PENDING_DELETE_COMMITS_KEY,
+  BBQ_OWN_WRITES_KEY,
 ]
+
+const rowsIn = (raw: unknown): Record<string, unknown>[] => (Array.isArray(raw) ? raw : [])
+
+/** R4: ghi chú / sự kiện tạo lúc mất mạng: kho chờ gửi giữ bản lúc vừa tạo, chữ gõ sau chỉ nằm trong cache → lấy theo cache nếu mới hơn. */
+function withCachedEdits<T extends { id: string; updated_at: string }>(rows: T[], cached: unknown, fields: (keyof T & string)[]): T[] {
+  const byId = new Map(rowsIn(cached).map((r) => [r.id, r]))
+  return rows.map((row) => {
+    const newer = byId.get(row.id)
+    if (!newer || new Date(String(newer.updated_at)) <= new Date(row.updated_at)) return row
+    return { ...row, ...Object.fromEntries(['updated_at', ...fields].filter((f) => newer[f] !== undefined).map((f) => [f, newer[f]])) }
+  })
+}
 
 /**
  * QC1: bản sửa của chủ cũ chưa kịp lên máy chủ mà chỉ nằm trong cache (ghi chú đã có trên mây, sửa lúc mất mạng / máy chủ lỗi) → cất vào "Xung đột đồng
@@ -60,7 +74,7 @@ async function keepUnsentEdits(owner: string, alreadyStashed: ReadonlySet<string
   const rowsOf = (key: string): { id: string; note_id?: string; updated_at: string; synced_at?: string | null }[] =>
     (Array.isArray(cached[key]) ? cached[key] : []).filter(
       (r: { id: string; updated_at: string; synced_at?: string | null }) =>
-        !!r.synced_at && new Date(r.updated_at) > new Date(r.synced_at) && !alreadyStashed.has(r.id),
+        (!r.synced_at || new Date(r.updated_at) > new Date(r.synced_at)) && !alreadyStashed.has(r.id),
     )
   const withBody = new Set(rowsOf(NOTE_BODIES_CACHE_KEY).map((b) => b.note_id))
   for (const [key, kind] of kinds) {
@@ -130,18 +144,22 @@ export async function ensureLocalDataOwnership(
     localStore.getArray<LocalBookmark>(LOCAL_STORAGE_KEYS.bookmarks),
     localStore.getArray<LocalCalendarEvent>(LOCAL_STORAGE_KEYS.calendarEvents),
   ])
+  const cached = await chrome.storage.local.get([NOTES_CACHE_KEY, NOTE_BODIES_CACHE_KEY, CALENDAR_EVENTS_CACHE_KEY])
+  const unsent = {
+    notes: withCachedEdits(notSynced(notes), cached[NOTES_CACHE_KEY], ['title', 'folder_id', 'tags']),
+    noteBodies: withCachedEdits(notSynced(noteBodies), cached[NOTE_BODIES_CACHE_KEY], ['label', 'content']),
+    calendarEvents: withCachedEdits(notSynced(calendarEvents), cached[CALENDAR_EVENTS_CACHE_KEY], ['title', 'description', 'event_date', 'is_done', 'position', 'color']),
+  }
   const stashMap = await readStashMap()
   stashMap[owner] = {
     stashedAt: new Date().toISOString(),
-    notes: notSynced(notes),
-    noteBodies: notSynced(noteBodies),
+    ...unsent,
     folders: notSynced(folders),
     bookmarks: notSynced(bookmarks),
-    calendarEvents: notSynced(calendarEvents),
   }
   await chrome.storage.local.set({ [BBQ_FOREIGN_STASH_KEY]: stashMap })
 
-  await keepUnsentEdits(owner, new Set([...notes, ...noteBodies, ...calendarEvents].map((r) => r.id)))
+  await keepUnsentEdits(owner, new Set(Object.values(unsent).flat().map((r) => r.id)))
   // PURGE: local-first store + cache account-scoped + queue (bản xung đột ở lại, có ghi tên chủ)
   await localStore.clearAllLocal()
   await chrome.storage.local.remove(ACCOUNT_SCOPED_KEYS)

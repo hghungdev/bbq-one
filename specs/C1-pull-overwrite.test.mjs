@@ -20,6 +20,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { realModule } from './real-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(ROOT, 'package.json'))
@@ -38,6 +39,8 @@ function loadTsModule(filePath, mocks) {
   const mod = { exports: {} }
   const requireShim = (spec) => {
     if (spec in mocks) return mocks[spec]
+    const real = realModule(spec, requireShim)
+    if (real) return real
     throw new Error(`Unmocked import in ${path.basename(filePath)}: ${spec}`)
   }
   new Function('require', 'module', 'exports', js)(requireShim, mod, mod.exports)
@@ -192,7 +195,7 @@ check(
 const fnStart = appSrc.indexOf('async function refreshStoresFromNetwork')
 const fnBody = fnStart === -1 ? '' : appSrc.slice(fnStart, appSrc.indexOf('}', fnStart) + 1)
 const iPush = fnBody.indexOf('runBackgroundAutoSync(')
-const iPull = fnBody.indexOf('Promise.all')
+const iPull = fnBody.indexOf('loadStores()') // QC2: ba lượt tải gom vào loadStores
 check(
   '2.3 pages/App.vue: refreshStoresFromNetwork PUSH (runBackgroundAutoSync) TRƯỚC pull (Promise.all)',
   fnStart !== -1 && iPush !== -1 && iPull !== -1 && iPush < iPull,

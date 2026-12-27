@@ -17,6 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { realModule } from './real-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(ROOT, 'package.json'))
@@ -38,6 +39,8 @@ function loadTsModule(filePath, mocks = {}) {
   const mod = { exports: {} }
   const requireShim = (spec) => {
     if (spec in mocks) return mocks[spec]
+    const real = realModule(spec, requireShim)
+    if (real) return real
     throw new Error(`Unmocked import in ${path.basename(filePath)}: ${spec}`)
   }
   new Function('require', 'module', 'exports', js)(requireShim, mod, mod.exports)
@@ -185,7 +188,7 @@ if (typeof seal === 'function') {
 // ═════════════════════════════════════════════════════════════════════════════
 console.log('\nW1/W2 — notes.ts persistCache ghi bản đã seal + decrypt lại sau merge')
 const notesSrc = fs.readFileSync(path.join(ROOT, 'src', 'stores', 'notes.ts'), 'utf8')
-const notesPersist = extractFn(notesSrc, 'persistCache')
+const notesPersist = extractFn(notesSrc, 'writeCache')
 
 check(
   'W1 persistCache gọi sealSecureRowsForCache và KHÔNG ghi thẳng notes.value',

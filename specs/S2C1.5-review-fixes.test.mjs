@@ -17,6 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { realModule } from './real-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(ROOT, 'package.json'))
@@ -50,6 +51,8 @@ function loadTs(rel, mocks = {}) {
   const mod = { exports: {} }
   const req = (s) => {
     if (s in mocks) return mocks[s]
+    const real = realModule(s, req)
+    if (real) return real
     throw new Error(`Unmocked import in ${path.basename(rel)}: ${s}`)
   }
   new Function('require', 'module', 'exports', js)(req, mod, mod.exports)
@@ -492,9 +495,10 @@ const svcSrc = fs.readFileSync(path.join(ROOT, 'src', 'services', 'userCrypto.se
 
 const mountBody = appSrc.slice(appSrc.indexOf('onMounted(async'), appSrc.indexOf('onUnmounted('))
 check(
-  'W1 onMounted: refreshAccountCryptoStatus TRƯỚC maybeRestoreNoteDraft; mở khóa xong thử lại draft',
+  // QC2 (đổi có chủ đích): thêm một lượt áp trước khi vẽ, chỉ nhận chữ thường vào ghi chú vốn đang là chữ thường (restoreNoteDrafts `unsure`).
+  'W1 onMounted: biết trạng thái mã hóa rồi áp lại nháp; mở khóa xong thử lại draft',
   mountBody.indexOf('await refreshAccountCryptoStatus()') !== -1 &&
-    mountBody.indexOf('await refreshAccountCryptoStatus()') < mountBody.indexOf('maybeRestoreNoteDraft()') &&
+    mountBody.indexOf('await refreshAccountCryptoStatus()') < mountBody.lastIndexOf('maybeRestoreNoteDraft()') &&
     (extractFn(appSrc, 'onAccountUnlocked') ?? '').includes('maybeRestoreNoteDraft()'),
   'draft vẫn được áp trước khi biết trạng thái mã hóa',
 )

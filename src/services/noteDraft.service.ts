@@ -1,7 +1,7 @@
 import { BBQ_NOTE_DRAFT_SESSION_KEY } from '@/constants/storage'
 
 /**
- * QC1: nháp của mọi thứ chưa lưu xong trong khung soạn, mỗi thứ một khóa riêng (sửa hai ghi chú liên tiếp không đè nháp của nhau):
+ * QC1: nháp của mọi thứ chưa lưu xong trong khung soạn, mỗi thứ của mỗi cửa sổ một khóa riêng (không đè nháp của nhau):
  * - `body`: nội dung một phần · `title`: tên đang sửa · `new`: ghi chú chưa tạo xong (thư mục, tên, nội dung).
  * Thư mục bảo mật / tài khoản mã hóa: `title`, `base`, `content` là BẢN MÃ (NoteEditor mã hóa trước khi ghi).
  */
@@ -45,9 +45,10 @@ function lockOwner(): void {
   void navigator.locks.request(LOCK_PREFIX + DRAFT_OWNER, () => new Promise<void>(() => {})).catch(() => {})
 }
 
-export type DraftRef = Pick<NoteDraft, 'kind' | 'noteId' | 'bodyId'>
+/** Không ghi `owner` = nháp của chính cửa sổ này. */
+export type DraftRef = Pick<NoteDraft, 'kind' | 'noteId' | 'bodyId' | 'owner'>
 function keyOf(d: DraftRef): string {
-  return `${PREFIX}${d.kind}:${d.kind === 'body' ? d.bodyId : d.noteId}`
+  return `${PREFIX}${d.kind}:${d.kind === 'body' ? d.bodyId : d.noteId}:${d.owner ?? DRAFT_OWNER}`
 }
 
 function isValidDraft(raw: unknown): raw is NoteDraft {
@@ -74,7 +75,10 @@ function enqueue(step: () => Promise<void>): Promise<void> {
 /** `make` trả null = lúc này không được ghi (thư mục đang khóa). */
 export function saveNoteDraft(make: NoteDraft | (() => Promise<NoteDraft | null>)): Promise<void> {
   lockOwner()
-  const put = (d: NoteDraft): Promise<void> => chrome.storage.session.set({ [keyOf(d)]: { ...d, owner: DRAFT_OWNER, account: d.account ?? account } })
+  const put = (d: NoteDraft): Promise<void> => {
+    const mine = { ...d, owner: DRAFT_OWNER, account: d.account ?? account }
+    return chrome.storage.session.set({ [keyOf(mine)]: mine })
+  }
   return enqueue(async () => {
     const draft = typeof make === 'function' ? await make() : make
     if (draft) await put(draft)
@@ -91,8 +95,17 @@ export async function clearAllNoteDrafts(): Promise<void> {
   await chrome.storage.session.remove(Object.keys(all).filter((k) => k.startsWith(PREFIX)))
 }
 
-/** Nháp áp được: của cửa sổ đã đóng, hoặc của chính cửa sổ này mà khung soạn không còn giữ (`stillHeld`). `new` trước, rồi theo giờ gõ. */
-export async function readNoteDrafts(stillHeld: (draft: NoteDraft) => boolean = () => false): Promise<NoteDraft[]> {
+/** M4: đăng xuất dọn sạch chrome.storage.session — trừ nháp của tài khoản khác (phiên hết hạn giữa chừng), chúng còn chờ người đó đăng nhập lại. */
+export async function draftsOfOtherAccounts(): Promise<Record<string, unknown>> {
+  const all = await chrome.storage.session.get(null)
+  return Object.fromEntries(Object.entries(all).filter(([key, d]) => key.startsWith(PREFIX) && isValidDraft(d) && !!d.account && !!account && d.account !== account))
+}
+
+/**
+ * Nháp áp được: của cửa sổ đã đóng, hoặc của chính cửa sổ này mà khung soạn không còn giữ (`stillHeld`). `new` trước, rồi theo giờ gõ.
+ * `openWindowsToo`: kể cả của cửa sổ khác còn đang mở (chỉ để hỏi trước khi đăng xuất).
+ */
+export async function readNoteDrafts(stillHeld: (draft: NoteDraft) => boolean = () => false, openWindowsToo = false): Promise<NoteDraft[]> {
   try {
     await queue
     const all = await chrome.storage.session.get(null)
@@ -106,7 +119,7 @@ export async function readNoteDrafts(stillHeld: (draft: NoteDraft) => boolean = 
     const alive = new Set((locks?.held ?? []).map((l) => l.name))
     const order = (d: NoteDraft): string => `${d.kind === 'new' ? 0 : 1}${d.at}`
     return drafts
-      .filter((d) => (d.owner === DRAFT_OWNER ? !stillHeld(d) : !alive.has(LOCK_PREFIX + d.owner)))
+      .filter((d) => (d.owner === DRAFT_OWNER ? !stillHeld(d) : openWindowsToo || !alive.has(LOCK_PREFIX + d.owner)))
       .sort((a, b) => (order(a) < order(b) ? -1 : 1))
   } catch {
     return []

@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { realModule } from './real-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(ROOT, 'package.json'))
@@ -36,6 +37,8 @@ function loadTsModule(filePath, mocks = {}) {
   const mod = { exports: {} }
   const requireShim = (spec) => {
     if (spec in mocks) return mocks[spec]
+    const real = realModule(spec, requireShim)
+    if (real) return real
     throw new Error(`Unmocked import in ${path.basename(filePath)}: ${spec}`)
   }
   new Function('require', 'module', 'exports', js)(requireShim, mod, mod.exports)
@@ -179,7 +182,7 @@ function extractFn(src, fnName) {
 
 console.log('\nW3 — notes.ts persistCache dùng safeCacheWrite')
 const notesSrc = fs.readFileSync(path.join(ROOT, 'src', 'stores', 'notes.ts'), 'utf8')
-const notesPersist = extractFn(notesSrc, 'persistCache')
+const notesPersist = extractFn(notesSrc, 'writeCache')
 check(
   'W3 persistCache(notes) gọi safeCacheWrite, không gọi thẳng chrome.storage.local.set',
   notesPersist !== null &&
@@ -190,7 +193,7 @@ check(
 
 console.log('\nW4 — calendarEvents.ts persistCache dùng safeCacheWrite')
 const calSrc = fs.readFileSync(path.join(ROOT, 'src', 'stores', 'calendarEvents.ts'), 'utf8')
-const calPersist = extractFn(calSrc, 'persistCache')
+const calPersist = extractFn(calSrc, 'writeCache')
 check(
   'W4 persistCache(calendar) gọi safeCacheWrite, không gọi thẳng chrome.storage.local.set',
   calPersist !== null &&

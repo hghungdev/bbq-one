@@ -11,6 +11,11 @@ export async function withWebLock<T>(name: string, fn: () => Promise<T>): Promis
 
 export const PENDING_DELETES_LOCK = 'bbqone-pending-deletes'
 export const CONFLICT_BACKUPS_LOCK = 'bbqone-conflict-backups'
+/** R5: đọc–gộp–ghi kho ghi chú / lịch: cửa sổ và đồng bộ nền không chen vào giữa lượt của nhau (chen vào thì bản ghi sau xóa mất bản ghi trước). */
+export const NOTES_CACHE_LOCK = 'bbqone-notes-cache'
+export const CALENDAR_CACHE_LOCK = 'bbqone-calendar-cache'
+/** R1: sổ các lượt ghi đã gửi (ownWrites.service). */
+export const OWN_WRITES_LOCK = 'bbqone-own-writes'
 
 /** N6/N9: serialize push-sync giữa popup + dashboard-tab + SW (syncInFlight chỉ per-context). */
 export const SYNC_LOCK = 'bbqone-sync'

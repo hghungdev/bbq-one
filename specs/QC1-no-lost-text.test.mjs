@@ -2,136 +2,7 @@
  * QC1 — chữ đã gõ không mất, bản mã hóa khôi phục đọc được, tài khoản khác không thấy (specs/QC1-no-lost-text.spec.md).
  * Chạy: node specs/QC1-no-lost-text.test.mjs — chạy CODE THẬT của các store + dịch vụ với chrome.storage và máy chủ giả trong RAM.
  */
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { createRequire } from 'node:module'
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const req = createRequire(path.join(ROOT, 'package.json'))
-const ts = req('typescript')
-let bad = 0
-const check = (n, ok, d = '') => { if (!ok) bad++; console.log(`  [${ok ? 'PASS' : 'FAIL'}] ${n}${ok ? '' : ` — ${typeof d === 'string' ? d : JSON.stringify(d)}`}`) }
-const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8')
-const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-
-// ── chrome giả ──────────────────────────────────────────────────────────────────────────────────────────────────
-const area = () => {
-  const m = new Map()
-  const pick = (k) => (k === null ? [...m.keys()] : typeof k === 'string' ? [k] : Array.isArray(k) ? k : Object.keys(k)).filter((x) => m.has(x))
-  return {
-    m,
-    get: async (k) => structuredClone(Object.fromEntries(pick(k).map((x) => [x, m.get(x)]))),
-    set: async (o) => { for (const [k, v] of Object.entries(o)) m.set(k, structuredClone(JSON.parse(JSON.stringify(v)))) },
-    remove: async (k) => { for (const x of [k].flat()) m.delete(x) },
-    clear: async () => m.clear(),
-  }
-}
-const local = area(), session = area()
-globalThis.chrome = { storage: { local, session, onChanged: { addListener() {}, removeListener() {} } }, runtime: { sendMessage: async () => {} }, alarms: { create() {}, clear() {} } }
-const locks = new Set()
-Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true, locks: { request: (name, a, b) => { const fn = b ?? a; locks.add(name); return Promise.resolve(fn({ name })) }, query: async () => ({ held: [...locks].map((name) => ({ name })) }) } } })
-
-// ── máy chủ giả: bảng + hai RPC có so giờ như 014_optimistic_update_guard.sql ─────────────────────────────────────
-const srv = { notes: [], note_bodies: [], folders: [], user: 'A', fail: null, log: [] }
-const json = (x) => JSON.parse(JSON.stringify(x)) // như đi qua mạng
-let tick = 0
-const stamp = () => new Date(Date.UTC(2026, 11, 27, 1) + ++tick * 1000).toISOString()
-const NET = { message: 'TypeError: Failed to fetch', code: '', details: '', hint: '' }
-function from(table) {
-  const q = { eq: [], op: 'select' }
-  const run = async (one, maybe) => {
-    const why = srv.fail?.(`${q.op} ${table}`)
-    if (why) return { data: null, error: why }
-    srv.log.push(`${q.op} ${table}`)
-    if (q.op === 'insert' || q.op === 'upsert') {
-      const cur = srv[table].find((r) => r.id === q.row.id)
-      if (cur && q.op === 'insert') return { data: null, error: { code: '23505', message: 'duplicate key' } }
-      if (table === 'notes' && q.row.folder_id && !srv.folders.some((f) => f.id === q.row.folder_id)) return { data: null, error: { code: '23503', message: 'fk' } }
-      const row = { ...cur, ...q.row, updated_at: stamp() }
-      if (cur) Object.assign(cur, row); else srv[table].push(row)
-      return { data: row, error: null }
-    }
-    const hit = srv[table].filter((r) => q.eq.every(([k, v]) => r[k] === v))
-    if (q.op === 'delete') { srv[table] = srv[table].filter((r) => !hit.includes(r)); return { data: [], error: null } }
-    if (q.op === 'update') for (const r of hit) Object.assign(r, q.row, { updated_at: stamp() })
-    if (one && hit.length === 0) return maybe ? { data: null, error: null } : { data: null, error: { code: 'PGRST116', message: '0 rows' } }
-    return { data: structuredClone(one ? hit[0] : hit), error: null }
-  }
-  const b = {
-    select: () => b, order: () => b, limit: () => b, range: () => b, in: () => b, textSearch: () => { srv.log.push(`search ${table}`); return b },
-    eq: (k, v) => { q.eq.push([k, v]); return b },
-    insert: (row) => { q.op = 'insert'; q.row = json(row); return b }, upsert: (row) => { q.op = 'upsert'; q.row = json(row); return b },
-    update: (row) => { q.op = 'update'; q.row = json(row); return b }, delete: () => { q.op = 'delete'; return b },
-    single: () => run(true), maybeSingle: () => run(true, true), then: (a, c) => run(false).then(a, c),
-  }
-  return b
-}
-const supabase = {
-  from,
-  rpc: async (name, raw) => {
-    const a = json(raw)
-    const why = srv.fail?.(`rpc ${name}`)
-    if (why) return { data: null, error: why }
-    const table = name.includes('body') ? 'note_bodies' : 'notes'
-    const row = srv[table].find((r) => r.id === a.p_id)
-    if (!row || row.updated_at !== a.p_expected_updated_at) return { data: null, error: { code: 'P0001', message: 'BBQ_CONFLICT' } }
-    for (const k of ['title', 'folder_id', 'tags', 'label', 'content']) if (`p_${k}` in a) row[k] = a[`p_${k}`]
-    row.updated_at = stamp()
-    if (table === 'note_bodies') { const n = srv.notes.find((x) => x.id === row.note_id); if (n) n.updated_at = row.updated_at }
-    return { data: structuredClone(row), error: null }
-  },
-  auth: { getSession: async () => ({ data: { session: srv.user ? { user: { id: srv.user } } : null }, error: null }), getUser: async () => ({ data: { user: srv.user ? { id: srv.user } : null }, error: null }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
-}
-
-/** Mỗi lần gọi = một cửa sổ mới (module nạp lại từ đầu, chung chrome.storage). */
-function openWindow() {
-  const cache = new Map()
-  const mocks = {
-    '@/services/supabase': { supabase }, './supabase': { supabase },
-    '@/services/mfa.service': { mfaService: { isPending: async () => false } },
-    '@/services/supabaseAuthRecovery.service': { recoverSupabaseAuthFromStaleSession: async () => {} },
-    '@/services/bookmarkAutoBackup.service': { bootstrapBookmarkBaseline: async () => {} },
-    '@/services/autoSync.service': { scheduleAutoSync: () => {} },
-    '@/services/calendarBannerDismiss.service': { clearUpcomingBannerDismiss: async () => {} },
-    '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },
-    '@/stores/undoToast': { useUndoToastStore: () => ({ items: [] }) },
-  }
-  const load = (file) => {
-    if (cache.has(file)) return cache.get(file).exports
-    const js = ts.transpileModule(read(file), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
-    const mod = { exports: {} }
-    cache.set(file, mod)
-    new Function('require', 'module', 'exports', js)((s) => {
-      if (s in mocks) return mocks[s]
-      if (s.startsWith('@/')) { const p = `src/${s.slice(2)}`; return load(fs.existsSync(path.join(ROOT, `${p}.ts`)) ? `${p}.ts` : `${p}/index.ts`) }
-      if (s.startsWith('.')) return load(`${path.posix.join(path.posix.dirname(file), s)}.ts`)
-      return req(s)
-    }, mod, mod.exports)
-    return mod.exports
-  }
-  req('pinia').setActivePinia(req('pinia').createPinia())
-  const st = (n, f) => load(`src/stores/${n}.ts`)[f]()
-  const w = { load, notes: st('notes', 'useNotesStore'), folders: st('folders', 'useFoldersStore'), secure: st('secureFolder', 'useSecureFolderStore'), account: st('accountCrypto', 'useAccountCryptoStore'), auth: st('auth', 'useAuthStore'), drafts: load('src/services/noteDraft.service.ts'), restore: load('src/composables/restoreNoteDrafts.ts').restoreNoteDrafts, conflict: load('src/utils/syncConflict.ts'), crypto: load('src/utils/secureCrypto.ts') }
-  w.signIn = (id) => { srv.user = id; w.auth.session = id ? { user: { id } } : null; w.auth.user = id ? { id } : null; w.account.fetched = !!id; w.drafts.setDraftAccount(id ?? ''); local.m.set('bbq_auth_logged_in', !!id); if (id) local.m.set('bbqone_data_owner_user_id', id) }
-  return w
-}
-const T = '2026-12-01T00:00:00.000Z'
-const folder = (o = {}) => ({ id: 'F', user_id: 'A', name: 'Việc', position: 0, is_secure: false, secure_salt: null, pbkdf2_iterations: 600000, secure_verifier_enc: null, created_at: T, updated_at: T, ...o })
-async function reset({ signedIn = 'A', secure = null } = {}) {
-  local.m.clear(); session.m.clear(); locks.clear(); srv.fail = null; srv.log = []
-  srv.folders = [folder(secure ?? {})]
-  srv.notes = ['A', 'B'].map((x) => ({ id: `n${x}`, user_id: 'A', folder_id: 'F', title: `Tên ${x}`, tags: [], created_at: T, updated_at: T, synced_at: T }))
-  srv.note_bodies = ['A', 'B'].map((x) => ({ id: `b${x}`, user_id: 'A', note_id: `n${x}`, label: '', content: `<p>gốc ${x}</p>`, position: 0, created_at: T, updated_at: T, synced_at: T }))
-  const w = openWindow()
-  w.signIn(signedIn)
-  if (!signedIn) for (const [k, v] of [['folders', srv.folders], ['notes', srv.notes], ['note_bodies', srv.note_bodies]]) local.m.set(`bbqone_local_${k}`, v.map((r) => ({ ...r, synced_at: null, __synced: false })))
-  await w.folders.loadAll(); await w.notes.loadAll()
-  return w
-}
-const body = (w, id) => w.notes.bodies.find((b) => b.id === id)?.content
-const kept = async (w) => (await w.conflict.listConflictBackups()).map((e) => `${e.lost}:${e.row.content ?? e.row.title}`)
-const section = async (title, fn) => { console.log(`\n${title}`); try { await fn() } catch (e) { check(`${title.split('—')[0].trim()} chạy được`, false, e.stack?.split('\n').slice(0, 3).join(' ')) } }
+import { NET, T, body, check, folder, kept, local, locks, openWindow, read, reset, result, section, session, srv, stamp, ts, wait } from './notes-lib.mjs'
 
 const C = openWindow().crypto
 const key = (pw) => C.deriveKeyFromPassword(pw, new Uint8Array(16), 1000)
@@ -210,13 +81,13 @@ await section('Q1 — nháp khi popup đóng sớm', async () => {
   locks.clear() // popup đóng
   await v.restore('no')
   check('Q1.7 mở lại, chưa tải xong: nội dung và tên áp ngay, ghi chú mới còn chờ', body(v, 'bA') === '<p>gốc A thêm</p>' && v.notes.notes.find((n) => n.id === 'nB').title === 'Tên B mới' && !v.notes.notes.some((n) => n.id === 'nM'))
-  await v.restore('yes'); await v.restore('yes')
+  await v.restore('yes'); await v.restore('yes'); await v.sync.syncFromCache()
   check('Q1.8 tải xong: tạo ghi chú mới đủ tên + nội dung, đúng một bản; hết nháp', srv.notes.filter((n) => n.title === 'Mua sữa cho bé').length === 1 && srv.note_bodies.find((b) => b.id === 'bM')?.content === '<p>hai hộp</p>' && [...session.m.keys()].length === 0, [srv.notes.map((n) => n.title), [...session.m.keys()]])
   // máy chủ kịp nhận tên gõ dở trước khi popup chết
   v = await reset()
   srv.notes.push({ id: 'nM', user_id: 'A', folder_id: 'F', title: 'Mua s', tags: [], created_at: T, updated_at: stamp() })
   await v.drafts.saveNoteDraft({ kind: 'new', noteId: 'nM', bodyId: 'bM', folderId: 'F', title: 'Mua sữa', content: '<p>hai hộp</p>', at: at(4) })
-  locks.clear(); await v.notes.loadAll(); await v.restore('yes')
+  locks.clear(); await v.notes.loadAll(); await v.restore('yes'); await v.sync.syncFromCache()
   check('Q1.9 máy chủ có tên cụt: điền nốt tên + nội dung, không thêm ghi chú', srv.notes.filter((n) => /^Mua/.test(n.title)).map((n) => n.title).join() === 'Mua sữa' && srv.note_bodies.find((b) => b.id === 'bM')?.content === '<p>hai hộp</p>')
   // thứ tự ghi / xóa
   v = await reset()
@@ -297,8 +168,8 @@ console.log('\nGiao diện')
 const ed = read('src/components/notes/NoteEditor.vue'), app = read('src/pages/App.vue')
 check('Q2 mở ghi chú không làm sạch, không tự lưu; khi dán thì xét thuộc tính thật', !/noteHtmlNeedsPlainSanitize|sanitizeHtmlToNoteContent/.test(ed) && /querySelector\('\[style\], font, style/.test(read('src/utils/pastePlainText.ts')))
 check('Q1.16 cửa sổ ẩn → ghi nháp TRƯỚC rồi mới gửi', /async function flushSave\(\): Promise<void> \{\s*writeDrafts\(\)/.test(ed))
-check('Q4.6 đăng xuất còn chữ chưa lưu được → hỏi trước', /editorHoldsDraft\(\) \|\| \(await readNoteDrafts\(\)\)\.length > 0\) signOutLosesText\.value = true\s*else await signOutNow\(\)/.test(app))
+check('Q4.6 đăng xuất còn chữ chưa lưu được → hỏi trước', /editorHoldsDraft\(\) \|\| \(await readNoteDrafts\(undefined, true\)\)\.length > 0\) signOutLosesText\.value = true\s*else await signOutNow\(\)/.test(app))
 check('N3, N9 không có yêu cầu nào không giới hạn', /global: \{ fetch: fetchWithLimits \}/.test(read('src/services/supabase.ts')))
 check('SQL mẫu không còn mật khẩu viết sẵn', !/v_password|INSERT INTO auth\.users/.test(read('supabase/bbqone_setup.sql')))
-console.log(bad ? `\n❌ ${bad} lỗi` : '\n✅ PASS — mọi case đạt. QC1 đúng spec.')
-process.exit(bad ? 1 : 0)
+console.log(result.bad ? `\n❌ ${result.bad} lỗi` : '\n✅ PASS — mọi case đạt. QC1 đúng spec.')
+process.exit(result.bad ? 1 : 0)

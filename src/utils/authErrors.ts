@@ -3,7 +3,7 @@ import type { I18nKey } from '@/i18n/en'
 /** Hai lỗi đăng nhập thường gặp; null = lỗi khác (hiện nguyên thông báo của máy chủ). */
 export type AuthErrorKind = 'credentials' | 'network'
 
-const NETWORK_HINTS = ['failed to fetch', 'networkerror', 'network request failed', 'load failed']
+const NETWORK_HINTS = ['failed to fetch', 'networkerror', 'network request failed', 'load failed', 'timed out', 'timeout']
 
 function rawMessage(error: unknown): string {
   if (typeof error === 'string') return error

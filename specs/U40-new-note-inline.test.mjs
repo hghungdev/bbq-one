@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { realModule } from './real-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(ROOT, 'package.json'))
@@ -33,6 +34,8 @@ function load(rel, mocks = {}) {
   const mod = { exports: {} }
   const req = (s) => {
     if (s in mocks) return mocks[s]
+    const real = realModule(s, req)
+    if (real) return real
     throw new Error(`Unmocked import in ${path.basename(rel)}: ${s}`)
   }
   new Function('require', 'module', 'exports', js)(req, mod, mod.exports)
@@ -126,7 +129,7 @@ try {
   const sent = calls.filter((c) => c[0].startsWith('update')).map((c) => c[2])
   check('U40.22 thư mục bảo mật: lưu nội dung gửi kèm nhãn ĐÃ mã hóa, đổi thẻ / chuyển gửi kèm tên ĐÃ mã hóa (trước đây bản rõ từ RAM)', sent[0]?.content === 'enc(chữ)' && sent[0]?.label === 'enc()' && sent[1]?.title === 'enc(Kín)', JSON.stringify(sent))
   const st = read('src', 'stores', 'notes.ts')
-  const js2 = ts.transpileModule(st.slice(st.indexOf('function stampsOf'), st.indexOf('/**', st.indexOf('function changedSince'))) + '\nexports.f = [stampsOf, changedSince]', { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+  const js2 = ts.transpileModule(read('src', 'services', 'sync.service.ts').match(/export function stampsOf[\s\S]*?\n\}\n/)[0].replace('export ', '') + st.slice(st.indexOf('function changedSince'), st.indexOf('/**', st.indexOf('function changedSince'))) + '\nexports.f = [stampsOf, changedSince]', { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
   const m = { exports: {} }
   new Function('exports', js2)(m.exports)
   const [stamps, changed] = m.exports.f

@@ -10,6 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { realModule } from './real-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(ROOT, 'package.json'))
@@ -35,6 +36,8 @@ function loadTs(rel, mocks = {}) {
   const mod = { exports: {} }
   const req = (s) => {
     if (s in mocks) return mocks[s]
+    const real = realModule(s, req)
+    if (real) return real
     throw new Error(`Unmocked import in ${path.basename(rel)}: ${s}`)
   }
   new Function('require', 'module', 'exports', js)(req, mod, mod.exports)

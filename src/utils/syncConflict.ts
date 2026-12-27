@@ -1,6 +1,7 @@
 /** Supabase RPC optimistic lock (migration 014) — client helpers. */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { BBQ_AUTH_LOGGED_IN_KEY, BBQ_DATA_OWNER_USER_ID_KEY } from '@/constants/storage'
+import { textCovers } from '@/utils/text'
 import { CONFLICT_BACKUPS_LOCK, withWebLock } from '@/utils/webLock'
 
 export const C9_OPTIMISTIC_RPC_ENABLED = true
@@ -84,7 +85,7 @@ export function nextLocalUpdatedAt(row: { updated_at: string; synced_at?: string
 }
 
 export const BBQ_CONFLICT_BACKUPS_KEY = 'bbqone_conflict_backups'
-const CONFLICT_BACKUPS_MAX = 20
+const CONFLICT_BACKUPS_MAX = 50
 
 export type ConflictBackupKind = 'note' | 'note_body' | 'calendar'
 
@@ -176,20 +177,23 @@ export async function removeConflictBackup(id: string): Promise<void> {
   }
 }
 
-/**
- * Bản bị thay thế (thua bản máy chủ khi đồng bộ nền, hoặc bản nơi khác bị ghi đè) — giữ lại để không mất dữ liệu im lặng.
- * Dedupe theo (kind, row.id, bên thua): cùng row nhiều lần chỉ giữ bản MỚI NHẤT.
- */
+/** R1: cùng một hàng thì bản cất trước chỉ được bỏ khi bản mới chứa trọn chữ của nó — xung đột lần hai không được xóa chữ của lần đầu. */
+const TEXT_FIELDS = ['title', 'label', 'content', 'description']
+function replacesBackup(next: Record<string, unknown>, old: Record<string, unknown>): boolean {
+  return TEXT_FIELDS.every((f) => textCovers(String(next[f] ?? ''), String(old[f] ?? '')))
+}
+
+/** Bản bị thay thế (thua bản máy chủ khi đồng bộ nền, hoặc bản nơi khác bị ghi đè) — giữ lại để không mất dữ liệu im lặng. */
 export async function stashConflictBackup(kind: ConflictBackupKind, row: unknown, lost: 'mine' | 'theirs' = 'mine', owner?: string): Promise<void> {
   try {
     await withWebLock(CONFLICT_BACKUPS_LOCK, async () => {
       const list = await readAllConflictBackups()
-      const rowId = (row as { id?: unknown })?.id
-      const deduped = list.filter((e) => !(e.kind === kind && e.row?.id === rowId && (e.lost ?? 'mine') === lost))
+      const next = row as Record<string, unknown>
+      const deduped = list.filter((e) => !(e.kind === kind && e.row.id === next.id && (e.lost ?? 'mine') === lost && replacesBackup(next, e.row)))
       deduped.unshift({
         id: crypto.randomUUID(),
         kind,
-        row: row as Record<string, unknown>,
+        row: next,
         at: new Date().toISOString(),
         lost,
         owner: owner ?? (await currentOwner()),
@@ -212,8 +216,8 @@ export type OptimisticUpdateOptions = {
   retryOnConflictWithServerState?: boolean
   /** Q3: bản trên máy chủ (hoặc kho máy) khác bản mình biết và sắp bị ghi đè — nơi gọi cất lại nếu cần. */
   beforeOverwrite?: (fresh: Record<string, unknown>) => Promise<void>
-  /** U44: chỉ thử lại khi giờ của ghi chú trên máy chủ đổi do LƯU NỘI DUNG (trigger `note_bodies_touch_note`), không phải do sửa tên / thư mục / thẻ. */
-  retryIfTouchedByBody?: boolean
+  /** R1: đồng bộ nền — chỉ ghi đè bản trên máy chủ khi bản đó do chính máy này gửi (hoặc giờ đổi vì lý do vô hại); xem guardedUpdate. */
+  background?: boolean
 }
 
 /** Q3, chưa đăng nhập: hàng trong kho máy đã bị cửa sổ khác sửa sau lần mình đọc → báo trước khi ghi đè. */

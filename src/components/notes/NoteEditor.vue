@@ -50,7 +50,11 @@ const bodySaves = createSaveQueue({
     else bodyBases.delete(id)
   },
   onSaved: (id) => {
-    if (!holdsBody(id)) void clearNoteDraft({ kind: 'body', noteId: '', bodyId: id })
+    // R3: còn chữ mới hơn bản vừa lưu → ghi lại nháp, để nó biết mình viết tiếp từ bản này.
+    const next = bodySaves.unsaved(id)
+    if (id === heldId && heldDirty) writeDrafts()
+    else if (next !== undefined) keepBodyDraft(id, next)
+    else void clearNoteDraft({ kind: 'body', noteId: '', bodyId: id })
     afterSaved()
   },
   onError: onSaveError, // N10: mọi lỗi lưu đi qua onAutosaveFailed — không có unhandled rejection
@@ -62,7 +66,10 @@ const titleSaves = createSaveQueue({
     else titleBases.delete(id)
   },
   onSaved: (id) => {
-    if (!holdsTitle(id)) void clearNoteDraft({ kind: 'title', noteId: id })
+    const next = titleSaves.unsaved(id)
+    if (id === titleNoteId && titleTimer !== null) writeDrafts()
+    else if (next !== undefined) keepTitleDraft(id, next)
+    else void clearNoteDraft({ kind: 'title', noteId: id })
     afterSaved()
   },
   onError: onSaveError,
@@ -147,8 +154,10 @@ function keepDraft(ref: DraftRef, folderId: string | null, fields: (seal: Seal) 
 function keepBodyDraft(id: string, content: string): void {
   const body = notesStore.bodies.find((b) => b.id === id)
   if (!body) return
-  const baselineUpdatedAt = body.updated_at
-  keepDraft({ kind: 'body', noteId: body.note_id, bodyId: id }, folderOfBody(id), async (seal) => ({ content: await seal(content), baselineUpdatedAt }))
+  // R3: bản trong kho đã bị nơi khác thay trong lúc đang gõ → chữ này không viết tiếp từ bản đó, đừng ghi mốc của nó.
+  const base = bodyBases.get(id)
+  const seen: Record<string, string> = base === undefined || base === body.content ? { baselineUpdatedAt: body.updated_at } : {}
+  keepDraft({ kind: 'body', noteId: body.note_id, bodyId: id }, folderOfBody(id), async (seal) => ({ content: await seal(content), ...seen }))
 }
 
 function keepTitleDraft(id: string, title: string): void {

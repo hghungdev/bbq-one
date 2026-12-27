@@ -5,12 +5,11 @@ import { localNoteBodiesService } from '@/services/localFirst/localNotes.service
 import {
   acceptServerRow,
   insertOnce,
-  isSyncConflictError,
   keepOther,
   type OptimisticUpdateOptions,
   resolveExpectedServerUpdatedAt,
-  throwIfSyncConflict,
 } from '@/utils/syncConflict'
+import { guardedUpdate } from './guardedUpdate'
 import { fetchAllRows } from '@/utils/supabaseFetchAll'
 
 export const noteBodiesService = {
@@ -71,39 +70,8 @@ export const noteBodiesService = {
   ): Promise<NoteBody> {
     if (await isAuthenticated()) {
       const expected = resolveExpectedServerUpdatedAt(options)
-      const base = options?.row
-      if (expected !== null && base) {
-        const rpcArgs = (expectedUpdatedAt: string, baseRow: typeof base) => ({
-          p_id: id,
-          p_expected_updated_at: expectedUpdatedAt,
-          p_label: updates.label ?? baseRow.label,
-          p_content: updates.content ?? baseRow.content,
-          p_synced_at: updates.synced_at ?? baseRow.synced_at ?? new Date().toISOString(),
-        })
-        let attempt = await supabase.rpc('bbq_update_note_body_if_current', rpcArgs(expected, base))
-        if (
-          attempt.error
-          && isSyncConflictError(attempt.error)
-          && options?.retryOnConflictWithServerState
-        ) {
-          const { data: fresh, error: freshErr } = await supabase
-            .from('note_bodies')
-            .select('*')
-            .eq('id', id)
-            .single()
-          // Hàng không còn: để nơi gọi biết là "đã bị xóa ở máy khác", không phải xung đột.
-          if (freshErr?.code === 'PGRST116') throw freshErr
-          if (!freshErr && fresh) {
-            await options.beforeOverwrite?.(fresh)
-            attempt = await supabase.rpc(
-              'bbq_update_note_body_if_current',
-              rpcArgs(fresh.updated_at, fresh),
-            )
-          }
-        }
-        throwIfSyncConflict(attempt.error)
-        if (attempt.error) throw attempt.error
-        return acceptServerRow(attempt.data as NoteBody)
+      if (expected !== null && options?.row) {
+        return guardedUpdate<NoteBody>({ table: 'note_bodies', id, expected, row: options.row as NoteBody, updates, options })
       }
       const { data, error } = await supabase
         .from('note_bodies')

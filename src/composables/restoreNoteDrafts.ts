@@ -1,19 +1,25 @@
 import { clearNoteDraft, readNoteDrafts, shouldApplyDraft, type NoteDraft } from '@/services/noteDraft.service'
+import { wroteBefore } from '@/services/guardedUpdate'
+import { sentByWindow } from '@/services/ownWrites.service'
 import { useAccountCryptoStore } from '@/stores/accountCrypto'
+import { useAuthStore } from '@/stores/auth'
 import { useFoldersStore } from '@/stores/folders'
 import { useNotesStore } from '@/stores/notes'
 import { useSecureFolderStore } from '@/stores/secureFolder'
+import type { Note, NoteBody } from '@/types'
+import { isEncryptedEnvelope } from '@/utils/secureCrypto'
 import { stashConflictBackup } from '@/utils/syncConflict'
 import { textCovers } from '@/utils/text'
 
 /**
- * `no` = chưa tải lần nào từ lúc mở · `failed` = đã thử mà không tải được (mất mạng, máy chủ lỗi) · `yes` = danh sách đang có là đủ, mới.
+ * `no` = chưa tải lần nào từ lúc mở (lúc này không gọi máy chủ) · `failed` = đã thử mà không tải được (mất mạng, máy chủ lỗi) · `yes` = danh sách đang
+ * có là đủ, mới.
  */
 export type NotesLoaded = 'no' | 'failed' | 'yes'
 
 /**
  * QC1: áp lại chữ mà cửa sổ trước chưa kịp lưu (popup bị đóng, máy chủ lỗi, thư mục bị khóa). Nháp nào chưa áp được (còn khóa, chưa tải xong) thì để
- * nguyên cho lần sau.
+ * nguyên cho lần sau. R2: chữ của ghi chú đã có thì nhận ngay trên máy, không chờ mạng.
  */
 export async function restoreNoteDrafts(loaded: NotesLoaded): Promise<void> {
   const notes = useNotesStore()
@@ -39,6 +45,10 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
   const folderId = note?.folder_id ?? d.folderId ?? null
   if (folderId && useSecureFolderStore().isFolderLocked(folderId)) return false
   if (!folders.isSecureFolder(folderId) && account.isEnabled() && !account.isUnlocked()) return false
+  // S2C1.6: chưa biết account có mã hóa không → chỉ nhận chữ thường vào ghi chú vốn đang nằm trên máy dạng chữ thường; còn lại đợi biết đã.
+  const unsure = useAuthStore().isAuthenticated && !account.fetched
+  if (unsure && (!note || isEncryptedEnvelope(d.content ?? d.title ?? ''))) return false
+  if (note && isEncryptedEnvelope(note.title)) return false
   const open = (text = ''): Promise<string> => notes.openText(folderId, text)
 
   if (d.kind === 'new') {
@@ -50,18 +60,19 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
       if (!folders.folders.some((f) => f.id === folderId)) return loaded === 'yes'
       // Lượt trước có thể vừa kịp tạo trên máy chủ với tên gõ dở → nhận lại đúng hàng đó rồi sửa tên.
       const made = await notes.createNote(folderId, title, () => false, { note: d.noteId, body: d.bodyId! })
-      if (made.title !== title) await notes.updateNote(made.id, { title })
+      if (made.title !== title) await notes.takeText('note', made.id, title)
     } else {
       // Đã lên được máy chủ một phần. Có nơi khác viết tiếp vào đó rồi thì không đụng, chỉ cất bản của mình.
       const written = notes.bodiesForNote(d.noteId).find((b) => !textCovers(content, b.content))
       if (written) {
-        await keepMine(written, folderId, content)
+        await keepMine('note_body', written, folderId, content)
         return true
       }
-      if (note.title !== title) await notes.updateNote(d.noteId, { title })
+      if (loaded === 'no' && !notes.bodies.some((b) => b.id === d.bodyId)) return false
+      if (note.title !== title) await notes.takeText('note', d.noteId, title)
     }
     if (!notes.bodies.some((b) => b.id === d.bodyId)) await notes.createBodyForNote(d.noteId, d.bodyId)
-    if (content !== '') await notes.updateBody(d.bodyId!, { content })
+    if (content !== '') await notes.takeText('note_body', d.bodyId!, content)
     return true
   }
 
@@ -70,23 +81,39 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
 
   if (d.kind === 'title') {
     const title = (await open(d.title)).trim()
-    // Tên đã được nơi khác đổi → tôn trọng bản đó.
-    if (title !== '' && title !== note.title && (await open(d.base)) === note.title) await notes.updateNote(note.id, { title })
+    if (title === '' || title === note.title) return true
+    // Tên đã được nơi khác đổi → tôn trọng bản đó, cất tên gõ dở. Tên mà chính cửa sổ kia vừa gửi thì không phải nơi khác.
+    if ((await open(d.base)) === note.title || (await sentBefore('notes', note, d))) await notes.takeText('note', note.id, title)
+    else await keepMine('note', note, folderId, title)
     return true
   }
 
   const body = notes.bodies.find((b) => b.id === d.bodyId)
   if (!body) return loaded === 'yes'
+  if (isEncryptedEnvelope(body.content)) return false
   const content = await open(d.content)
   if (content === body.content) return true
-  if (shouldApplyDraft(d, body)) await notes.updateBody(body.id, { content })
-  else if (!textCovers(body.content, content)) await keepMine(body, folderId, content)
+  // Nháp viết tiếp từ đúng bản đang có, hoặc từ bản mà cửa sổ kia vừa gửi đi, hoặc đã gồm đủ chữ của nó.
+  const continues = d.baselineUpdatedAt === body.updated_at || textCovers(content, body.content) || (await sentBefore('note_bodies', body, d))
+  if (!continues && !shouldApplyDraft(d, body)) {
+    if (!textCovers(body.content, content)) await keepMine('note_body', body, folderId, content)
+    return true
+  }
+  // R3: nháp gõ sau nhưng chưa từng thấy bản này (máy khác vừa viết) → cất bản đó rồi mới thay.
+  if (!continues) await notes.keepOverwritten('note_body', { ...body }, folderId, content, [])
+  await notes.takeText('note_body', body.id, content)
   return true
 }
 
+/** Nháp luôn mới hơn mọi thứ cửa sổ của nó đã gửi (ghi nháp trước, gửi sau; gửi xong thì xóa). */
+async function sentBefore(table: 'notes' | 'note_bodies', row: Note | NoteBody, d: NoteDraft): Promise<boolean> {
+  return sentByWindow(await wroteBefore(table, row.id, row), d.owner)
+}
+
 /** Bản trong kho mới hơn nháp → giữ bản đó, cất chữ của nháp vào "Xung đột đồng bộ". */
-async function keepMine(body: { id: string; label: string }, folderId: string | null, content: string): Promise<void> {
+async function keepMine(kind: 'note' | 'note_body', row: Note | NoteBody, folderId: string | null, text: string): Promise<void> {
   const seal = useNotesStore().sealerFor(folderId)
-  if (!seal || content === '') return
-  await stashConflictBackup('note_body', { ...body, label: await seal(body.label), content: await seal(content) })
+  if (!seal || text === '') return
+  const sealed = 'title' in row ? { ...row, title: await seal(text) } : { ...row, label: await seal(row.label), content: await seal(text) }
+  await stashConflictBackup(kind, sealed)
 }

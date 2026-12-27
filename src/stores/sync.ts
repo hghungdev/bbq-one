@@ -90,6 +90,8 @@ export const useSyncStore = defineStore('sync', () => {
       )
       // N7b: calendar cũng phải sync tay được — trước đây chỉ notes.
       await syncService.syncDirtyCalendarEventsFromList(calendarEvents.events)
+      // R1: ghi dấu "đã đồng bộ" xuống kho trước khi nạp lại, không thì các hàng vừa đẩy lại thành chưa đồng bộ.
+      await Promise.all([notes.persistCache(), calendarEvents.persistCache()])
       await Promise.all([notes.loadAll(), calendarEvents.loadAll()])
       markSynced()
     } catch (e) {

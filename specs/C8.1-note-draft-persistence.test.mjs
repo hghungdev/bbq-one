@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { realModule } from './real-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(ROOT, 'package.json'))
@@ -28,6 +29,8 @@ function loadTsModule(filePath, mocks) {
   const mod = { exports: {} }
   const requireShim = (spec) => {
     if (spec in mocks) return mocks[spec]
+    const real = realModule(spec, requireShim)
+    if (real) return real
     throw new Error(`Unmocked import in ${path.basename(filePath)}: ${spec}`)
   }
   new Function('require', 'module', 'exports', js)(requireShim, mod, mod.exports)
@@ -102,7 +105,8 @@ if (fs.existsSync(SERVICE_PATH)) {
       `read = ${JSON.stringify(roundtrip)}`,
     )
 
-    sessionStore.set(`${constantsReal.BBQ_NOTE_DRAFT_SESSION_KEY}:body:b1`, {
+    sessionStore.clear()
+    sessionStore.set(`${constantsReal.BBQ_NOTE_DRAFT_SESSION_KEY}:body:b1:cua-so`, {
       bogus: true,
     })
     check(

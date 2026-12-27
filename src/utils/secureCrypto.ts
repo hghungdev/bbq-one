@@ -167,15 +167,28 @@ export function wrappedEnvelope(value: string): string | null {
   return WRAPPED_ENVELOPE_RE.exec(value)?.[1] ?? null
 }
 
-/** Giải mã một trường; gặp bản mã bị bọc `<p>` (kể cả sau khi giải một lớp) thì gỡ và giải tiếp. Lớp bọc không mở được → giữ nguyên. */
+/** M1: bản mã nằm lẫn trong nội dung (khôi phục hỏng ở bản ≤ 2.5.0 rồi gõ thêm vào), kèm thẻ `<p>` sát hai bên nếu có. */
+const EMBEDDED_ENVELOPE_RE = /(<p>)?(retronote:1:[A-Za-z0-9+/]+={0,2}:[A-Za-z0-9+/]+={0,2})(<\/p>)?/g
+
+/**
+ * Giải mã một trường; bên trong còn bản mã bị bọc `<p>` hoặc lẫn với chữ gõ thêm (kể cả sau khi giải một lớp) thì giải tiếp tại chỗ. Bản mã không mở
+ * được bằng khóa này → giữ nguyên.
+ */
 export async function openSealedText(value: string, key: CryptoKey): Promise<string> {
   let text = isEncryptedEnvelope(value) ? await decryptField(value, key) : value
-  for (let inner = wrappedEnvelope(text); inner !== null; inner = wrappedEnvelope(text)) {
-    try {
-      text = await decryptField(inner, key)
-    } catch {
-      return text
+  for (let layer = 0; layer < 5 && text.includes(ENVELOPE_PREFIX); layer++) {
+    let out = ''
+    let from = 0
+    for (const m of text.matchAll(EMBEDDED_ENVELOPE_RE)) {
+      const inner = await decryptField(m[2], key).catch(() => null)
+      if (inner === null) continue
+      const [open, close] = [m[1] !== undefined, m[3] !== undefined]
+      // Gỡ cả cặp <p>; chỉ có một bên thì đóng / mở lại đoạn để chữ gõ thêm thành đoạn riêng.
+      out += text.slice(from, m.index) + (open || m.index === 0 ? '' : '</p>') + inner + (close || m.index + m[0].length === text.length ? '' : '<p>')
+      from = m.index + m[0].length
     }
+    if (from === 0) return text
+    text = out + text.slice(from)
   }
   return text
 }

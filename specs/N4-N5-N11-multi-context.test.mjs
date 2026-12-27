@@ -16,6 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { realModule } from './real-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(ROOT, 'package.json'))
@@ -36,6 +37,8 @@ function loadTsModule(filePath, mocks = {}) {
   const mod = { exports: {} }
   const requireShim = (spec) => {
     if (spec in mocks) return mocks[spec]
+    const real = realModule(spec, requireShim)
+    if (real) return real
     throw new Error(`Unmocked import in ${path.basename(filePath)}: ${spec}`)
   }
   new Function('require', 'module', 'exports', js)(requireShim, mod, mod.exports)
@@ -278,7 +281,7 @@ check(
     const i = appSrc.indexOf('async function refreshStoresFromNetwork')
     if (i === -1) return false
     const body = appSrc.slice(i, appSrc.indexOf('\n  }', i))
-    const a = body.indexOf('Promise.all')
+    const a = body.indexOf('loadStores()')
     const s = body.indexOf('suppressUnexpiredPendingDeletes')
     return a !== -1 && s !== -1 && s > a
   })(),
@@ -313,14 +316,14 @@ function fnBody(src, name) {
   return ''
 }
 check('W-N5.1 notes.ts persistCache dùng mergeSnapshotWithStored',
-  fnBody(notesSrc, 'persistCache').includes('mergeSnapshotWithStored('),
+  fnBody(notesSrc, 'writeCache').includes('mergeSnapshotWithStored('),
   'persistCache notes vẫn ghi đè toàn mảng')
 check('W-N5.2 calendarEvents.ts persistCache dùng mergeSnapshotWithStored',
-  fnBody(calSrc, 'persistCache').includes('mergeSnapshotWithStored('),
+  fnBody(calSrc, 'writeCache').includes('mergeSnapshotWithStored('),
   'persistCache calendar vẫn ghi đè toàn mảng')
-check('W-N5.3 sync.service.ts syncFromCache merge với đĩa trước khi set (≥4 lần xuất hiện)',
-  (syncSrc.match(/mergeSnapshotWithStored/g) ?? []).length >= 4,
-  `count=${(syncSrc.match(/mergeSnapshotWithStored/g) ?? []).length} — SW vẫn đè cache bằng snapshot đầu-sync`)
+check('W-N5.3 sync.service.ts syncFromCache đọc lại đĩa rồi gộp trước khi set, cho cả ba kho (QC2: mergeAfterPush)',
+  /get\(key\)\)\[key\][\s\S]{0,420}mergeAfterPush\(fresh, rows, disk as T\[\], start\)/.test(syncSrc) && (syncSrc.match(/settle\((NOTES|NOTE_BODIES|CALENDAR_EVENTS)_CACHE_KEY/g) ?? []).length === 3,
+  'SW vẫn đè cache bằng snapshot đầu-sync')
 
 check('W-N11.1 pendingDeleteCommit: register/unregister/flush bọc withWebLock (≥3)',
   (pdcSrc.match(/withWebLock\(/g) ?? []).length >= 3,

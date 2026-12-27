@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { realModule } from './real-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(ROOT, 'package.json'))
@@ -20,6 +21,8 @@ function loadTsModule(filePath, mocks) {
   const mod = { exports: {} }
   const requireShim = (spec) => {
     if (spec in mocks) return mocks[spec]
+    const real = realModule(spec, requireShim)
+    if (real) return real
     throw new Error(`Unmocked import in ${path.basename(filePath)}: ${spec}`)
   }
   new Function('require', 'module', 'exports', js)(requireShim, mod, mod.exports)
@@ -140,12 +143,12 @@ const syncSrc = fs.readFileSync(path.join(ROOT, 'src', 'services', 'sync.service
 
 check(
   'C9.6 notes.service.ts có bbq_update_note_if_current',
-  notesSrc.includes("rpc('bbq_update_note_if_current'"),
+  /guardedUpdate<Note>\(\{\s*table: 'notes'/.test(notesSrc) && fs.readFileSync(path.join(ROOT, 'src', 'services', 'guardedUpdate.ts'), 'utf8').includes("rpc: 'bbq_update_note_if_current'"),
   'thiếu RPC notes',
 )
 check(
   'C9.7 sync.service syncDirtyNotesFromList truyền { row: n } / { row: b }',
-  syncSrc.includes('{ row: b }') && syncSrc.includes('{ row: n, retryIfTouchedByBody: true }') && syncSrc.includes('{ row: ev }'),
+  ['n', 'b', 'ev'].every((r) => syncSrc.includes(`{ row: ${r}, background: true }`)),
   'sync push chưa truyền row baseline',
 )
 

@@ -21,6 +21,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { realModule } from './real-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(ROOT, 'package.json'))
@@ -54,6 +55,8 @@ function loadTs(rel, mocks = {}) {
   const mod = { exports: {} }
   const req = (s) => {
     if (s in mocks) return mocks[s]
+    const real = realModule(s, req)
+    if (real) return real
     throw new Error(`Unmocked import in ${path.basename(rel)}: ${s}`)
   }
   new Function('require', 'module', 'exports', js)(req, mod, mod.exports)
@@ -480,8 +483,9 @@ const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'pages', 'App.vue'), 'utf8
 const setupModalSrc = fs.readFileSync(path.join(ROOT, 'src', 'components', 'account', 'AccountEncryptionSetupModal.vue'), 'utf8')
 const draftBody = extractFn(appSrc, 'maybeRestoreNoteDraft') ?? ''
 check(
-  'W1 maybeRestoreNoteDraft bỏ qua khi đã đăng nhập mà chưa biết trạng thái (draft là plaintext)',
-  /isAuthenticated\.value && !account\.fetched\) return/.test(draftBody),
+  // QC2 (đổi có chủ đích): chữ thường vào ghi chú vốn đang là chữ thường trên máy thì hiện ngay; bản mã và ghi chú mới vẫn đợi. Hành vi: QC2 R2.5.
+  'W1 chưa biết trạng thái mã hóa → ghi chú mới và nháp bản mã không được áp',
+  draftBody.includes('restoreNoteDrafts(notesLoaded)') && /const unsure = useAuthStore\(\)\.isAuthenticated && !account\.fetched\s*if \(unsure && \(!note \|\| isEncryptedEnvelope\(d\.content \?\? d\.title \?\? ''\)\)\) return false/.test(fs.readFileSync(path.join(ROOT, 'src', 'composables', 'restoreNoteDrafts.ts'), 'utf8')),
   draftBody.replace(/\s+/g, ' ').slice(0, 140),
 )
 check(

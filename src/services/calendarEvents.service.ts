@@ -10,11 +10,10 @@ import type {
 import {
   acceptServerRow,
   insertOnce,
-  isSyncConflictError,
   type OptimisticUpdateOptions,
   resolveExpectedServerUpdatedAt,
-  throwIfSyncConflict,
 } from '@/utils/syncConflict'
+import { guardedUpdate } from './guardedUpdate'
 import { fetchAllRows } from '@/utils/supabaseFetchAll'
 
 export const calendarEventsService = {
@@ -98,43 +97,8 @@ export const calendarEventsService = {
   ): Promise<CalendarEvent> {
     if (await isAuthenticated()) {
       const expected = resolveExpectedServerUpdatedAt(options)
-      const base = options?.row
-      if (expected !== null && base) {
-        const rpcArgs = (expectedUpdatedAt: string, baseRow: CalendarEvent) => ({
-          p_id: id,
-          p_expected_updated_at: expectedUpdatedAt,
-          p_title: updates.title ?? baseRow.title,
-          p_description: updates.description ?? baseRow.description,
-          p_event_date: updates.event_date ?? baseRow.event_date,
-          p_is_done: updates.is_done ?? baseRow.is_done,
-          p_position: updates.position ?? baseRow.position,
-          p_color: updates.color !== undefined ? updates.color : baseRow.color,
-          p_synced_at: updates.synced_at ?? baseRow.synced_at ?? new Date().toISOString(),
-        })
-        let attempt = await supabase.rpc(
-          'bbq_update_calendar_event_if_current',
-          rpcArgs(expected, base),
-        )
-        if (
-          attempt.error
-          && isSyncConflictError(attempt.error)
-          && options?.retryOnConflictWithServerState
-        ) {
-          const { data: fresh, error: freshErr } = await supabase
-            .from('calendar_events')
-            .select('*')
-            .eq('id', id)
-            .single()
-          if (!freshErr && fresh) {
-            attempt = await supabase.rpc(
-              'bbq_update_calendar_event_if_current',
-              rpcArgs(fresh.updated_at, fresh as CalendarEvent),
-            )
-          }
-        }
-        throwIfSyncConflict(attempt.error)
-        if (attempt.error) throw attempt.error
-        return acceptServerRow(attempt.data) as CalendarEvent
+      if (expected !== null && options?.row) {
+        return guardedUpdate<CalendarEvent>({ table: 'calendar_events', id, expected, row: options.row, updates, options })
       }
       const { data, error } = await supabase
         .from('calendar_events')

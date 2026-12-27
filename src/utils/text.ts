@@ -9,9 +9,19 @@ export function spaceBlockBoundaries(html: string): string {
 }
 
 const bareText = (html: string): string => spaceBlockBoundaries(html).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()
-/** Q3: mọi chữ của bản cũ đã nằm liền mạch trong bản mới → ghi đè không mất gì. */
+const BLOCK_END_RE = /<\/(?:p|div|li|pre|blockquote|h[1-6]|tr|td|th)\s*>|<br\s*\/?>/i
+/** Q3: từng đoạn của bản cũ đều còn nguyên, đúng thứ tự, trong bản mới (chèn thêm đoạn ở giữa cũng được) → ghi đè không mất chữ nào. */
 export function textCovers(next: string, old: string): boolean {
-  return bareText(next).includes(bareText(old))
+  const all = bareText(next)
+  let from = 0
+  for (const block of old.split(BLOCK_END_RE)) {
+    const text = bareText(block)
+    if (text === '') continue
+    const at = all.indexOf(text, from)
+    if (at === -1) return false
+    from = at + text.length
+  }
+  return true
 }
 
 let inertDoc: Document | null = null

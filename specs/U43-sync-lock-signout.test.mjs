@@ -11,12 +11,13 @@ const run = (code, args = {}) => { const m = {}; new Function('exports', ...Obje
 const cut = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error(`thiếu ${a}`); return s.slice(i, j) }
 try {
   const sync = read('services', 'sync.service.ts')
-  const { settleStored, isRowDirty } = run(cut(sync, 'export function isRowDirty', '/**') + cut(sync, 'export function settleStored', 'export function mergeFreshWithDirtyLocal'))
+  // QC2 (đổi có chủ đích): settleStored + mergeSnapshotWithStored gộp thành mergeAfterPush — cùng kết quả, không còn so giờ máy với giờ máy chủ.
+  const { mergeAfterPush, isRowDirty } = run(cut(sync, 'export function isRowDirty', '/**') + cut(sync, 'export function mergeAfterPush', '/**') + cut(sync, 'export function mergeFreshWithDirtyLocal', '/**'))
   const r = (id, u, s) => ({ id, updated_at: `2026-01-0${u}T00:00:00Z`, synced_at: s ? `2026-01-0${s}T00:00:00Z` : null })
-  const pushed = new Map(['thua', 'suaTiep', 'loi'].map((id) => [id, r(id, 5).updated_at]))
-  const out = settleStored([r('thua', 5, 1), r('suaTiep', 6, 1), r('loi', 5, 1), r('moi', 5)], pushed, [r('thua', 5, 5), r('suaTiep', 5, 5), r('loi', 5, 1)])
+  const start = new Map(['thua', 'suaTiep', 'loi'].map((id) => [id, r(id, 5).updated_at]))
+  const out = mergeAfterPush([r('thua', 9, 9), r('suaTiep', 9, 9), r('loi', 9, 9)], [r('thua', 5, 5), r('suaTiep', 5, 5), r('loi', 5, 1)], [r('thua', 5, 1), r('suaTiep', 6, 1), r('loi', 5, 1), r('moi', 5)], start)
   check('U43.1 bản thua xung đột hết "chưa đồng bộ"; sửa tiếp trong lúc đẩy, đẩy lỗi, hàng mới tạo thì vẫn giữ', out.map(isRowDirty).join() === 'false,true,true,true', out.map(isRowDirty).join())
-  check('U43.2 áp cho cả ghi chú, nội dung, lịch', (sync.match(/settleStored\((diskNotes|diskBodies|diskCal), pushed, /g) ?? []).length === 3)
+  check('U43.2 áp cho cả ghi chú, nội dung, lịch', (sync.match(/settle\((NOTES|NOTE_BODIES|CALENDAR_EVENTS)_CACHE_KEY/g) ?? []).length === 3)
   const calls = []
   // QC1 (đổi có chủ đích): mọi yêu cầu đều có hạn chờ, đăng xuất vẫn là 5 giây.
   const { fetchWithLimits: f } = run(cut(read('services', 'supabase.ts'), 'const LOGOUT_MS', 'export const supabase'), { fetch: async () => ({ status: 200 }), setTimeout: (_, ms) => { calls.push(ms) }, clearTimeout: () => {} })

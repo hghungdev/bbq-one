@@ -15,7 +15,8 @@ import { isOnline } from '@/services/networkReachability.service'
 import { isNetworkError } from '@/utils/networkErrors'
 import { isRowMissingOnServerError, isSyncConflictError, nextLocalUpdatedAt } from '@/utils/syncConflict'
 import { scheduleAutoSync } from '@/services/autoSync.service'
-import { isCalendarEventDirty, mergeFreshWithDirtyLocal, mergeSnapshotWithStored } from '@/services/sync.service'
+import { isCalendarEventDirty, mergeFreshWithDirtyLocal, mergeSnapshotWithStored, stampsOf } from '@/services/sync.service'
+import { CALENDAR_CACHE_LOCK, withWebLock } from '@/utils/webLock'
 import { useUndoToastStore } from '@/stores/undoToast'
 import { useLangStore } from '@/stores/uiLang'
 import { readCachedArray, safeCacheWrite } from '@/utils/cacheWrite'
@@ -97,7 +98,11 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
   /** C16: id sự kiện context này cố ý xóa — persistCache không kéo về từ đĩa; khôi phục thì gỡ ra. */
   const removedIds = new Set<string>()
 
-  async function persistCache(): Promise<void> {
+  function persistCache(): Promise<void> {
+    return withWebLock(CALENDAR_CACHE_LOCK, writeCache)
+  }
+
+  async function writeCache(): Promise<void> {
     const stored = await chrome.storage.local.get(CALENDAR_EVENTS_CACHE_KEY)
     const disk = readCachedArray<CalendarEvent>(stored[CALENDAR_EVENTS_CACHE_KEY]) ?? []
     events.value = mergeSnapshotWithStored(events.value, disk, isCalendarEventDirty, removedIds)
@@ -111,12 +116,16 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
    * dạng mảng, C11).
    */
   async function hydrateFromCache(): Promise<CalendarEvent[] | null> {
-    const cached = await chrome.storage.local.get(CALENDAR_EVENTS_CACHE_KEY)
+    const before = stampsOf(events.value)
+    const cached = await withWebLock(CALENDAR_CACHE_LOCK, () => chrome.storage.local.get(CALENDAR_EVENTS_CACHE_KEY))
     const stored: unknown = cached[CALENDAR_EVENTS_CACHE_KEY]
     const raw = readCachedArray<CalendarEvent>(stored)
     if (raw && raw.length > 0) {
       const normalized = withNormalizedDates(raw)
-      if (!sameRows(normalized, events.value)) events.value = normalized
+      // R5: sự kiện vừa sửa / thêm / xóa trong lúc đang đọc đĩa → giữ theo RAM.
+      if (!sameRows(normalized, events.value)) {
+        events.value = mergeFreshWithDirtyLocal(normalized.filter((e) => !removedIds.has(e.id)), events.value, (e) => before.get(e.id) !== e.updated_at)
+      }
     }
     return Array.isArray(stored) ? (stored as CalendarEvent[]) : null
   }
@@ -137,7 +146,7 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
     try {
       const disk = await hydrateFromCache()
       if (!isOnline() && !signedOut) return
-      const before = new Set(events.value.map((e) => e.id))
+      const before = stampsOf(events.value)
       const fresh = await withTimeout(
         calendarEventsService.getAll(),
         NETWORK_LOAD_MS,
@@ -150,7 +159,7 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
       const merged = mergeFreshWithDirtyLocal(
         withNormalizedDates(fresh.filter((e) => !before.has(e.id) || here.has(e.id))),
         events.value,
-        isCalendarEventDirty,
+        (e) => isCalendarEventDirty(e) || before.get(e.id) !== e.updated_at,
       )
       // P5: không có gì mới (RAM lẫn đĩa đã đúng) → không gán lại, không ghi lại cache.
       if (disk && sameRows(merged, events.value) && sameRows(merged, disk)) return
@@ -159,9 +168,7 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
     } catch (e) {
       loadError.value = e instanceof Error ? e.message : 'Load calendar failed'
       // Fall back to cache
-      const cached = await chrome.storage.local.get(CALENDAR_EVENTS_CACHE_KEY)
-      const raw = readCachedArray<CalendarEvent>(cached[CALENDAR_EVENTS_CACHE_KEY])
-      if (raw) events.value = withNormalizedDates(raw)
+      await hydrateFromCache()
     }
   }
 
@@ -234,34 +241,33 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
   }
 
   async function updateEvent(id: string, updates: CalendarEventUpdateInput): Promise<void> {
-    const idx = events.value.findIndex((e) => e.id === id)
-    if (idx < 0) return
+    const row = events.value.find((e) => e.id === id)
+    if (!row) return
+    // Danh sách có thể đổi trong lúc chờ máy chủ → thay đúng sự kiện theo id, không theo vị trí cũ.
+    const put = (next: CalendarEvent): void => {
+      events.value = events.value.map((e) => (e.id === id ? next : e))
+    }
     try {
       const updated = await calendarEventsService.update(id, updates, {
-        row: events.value[idx],
+        row,
         retryOnConflictWithServerState: true,
       })
-      const next = events.value.slice()
-      next[idx] = { ...updated, event_date: normalizeLocalDateKey(updated.event_date) }
-      events.value = next
+      put({ ...updated, event_date: normalizeLocalDateKey(updated.event_date) })
       await persistCache()
     } catch (e) {
       if (isSyncConflictError(e)) throw e
       // Sự kiện tạo lúc mất mạng / máy chủ lỗi còn chờ đẩy: máy chủ báo "không có hàng" → cũng sửa trên máy, đẩy sau.
-      const notPushedYet = !events.value[idx]?.synced_at && isRowMissingOnServerError(e)
+      const notPushedYet = !row.synced_at && isRowMissingOnServerError(e)
       if (isOnline() && !isNetworkError(e) && !notPushedYet) throw e
       // Offline: cập nhật Pinia + cache với updated_at mới; syncFromCache push sau
       // qua dirty-detection (calendar event có cột synced_at trong DB).
-      const next = events.value.slice()
-      const cur = next[idx]
-      const ts = nextLocalUpdatedAt(cur)
-      next[idx] = {
+      const cur = events.value.find((e) => e.id === id) ?? row
+      put({
         ...cur,
         ...updates,
         event_date: normalizeLocalDateKey(updates.event_date ?? cur.event_date),
-        updated_at: ts,
-      }
-      events.value = next
+        updated_at: nextLocalUpdatedAt(cur),
+      })
       await persistCache()
       scheduleAutoSync('calendar-update-offline')
     }

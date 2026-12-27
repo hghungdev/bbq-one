@@ -20,6 +20,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { realModule } from './real-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(ROOT, 'package.json'))
@@ -33,6 +34,8 @@ function loadTsModule(filePath, mocks) {
   const mod = { exports: {} }
   const requireShim = (spec) => {
     if (spec in mocks) return mocks[spec]
+    const real = realModule(spec, requireShim)
+    if (real) return real
     throw new Error(`Unmocked import in ${path.basename(filePath)}: ${spec}`)
   }
   new Function('require', 'module', 'exports', js)(requireShim, mod, mod.exports)
@@ -324,11 +327,11 @@ check(
 if (hasManager) {
   clearStash()
   await syncConflict.stashConflictBackup('note', { id: 'dup', title: 'v1' })
-  await syncConflict.stashConflictBackup('note', { id: 'dup', title: 'v2' })
+  await syncConflict.stashConflictBackup('note', { id: 'dup', title: 'v1 v2' })
   const deduped = await syncConflict.listConflictBackups()
   check(
-    'T3 dedupe theo (kind, row.id): 2 lần stash cùng row → 1 entry, giữ bản mới nhất',
-    deduped.length === 1 && deduped[0].row.title === 'v2' && typeof deduped[0].id === 'string',
+    'T3 dedupe theo (kind, row.id): 2 lần stash cùng row → 1 entry, giữ bản mới nhất (QC2: chỉ khi bản mới chứa trọn chữ bản cũ)',
+    deduped.length === 1 && deduped[0].row.title === 'v1 v2' && typeof deduped[0].id === 'string',
     `list = ${JSON.stringify(deduped)}`,
   )
 

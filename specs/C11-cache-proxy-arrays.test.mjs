@@ -14,6 +14,7 @@ import path from 'node:path'
 import { types } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { realModule } from './real-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(ROOT, 'package.json'))
@@ -34,6 +35,8 @@ function loadTs(rel, mocks = {}) {
   const mod = { exports: {} }
   const req = (s) => {
     if (s in mocks) return mocks[s]
+    const real = realModule(s, req)
+    if (real) return real
     throw new Error(`Unmocked import in ${path.basename(rel)}: ${s}`)
   }
   new Function('require', 'module', 'exports', js)(req, mod, mod.exports)
@@ -268,7 +271,7 @@ const calSrc = fs.readFileSync(path.join(ROOT, 'src', 'stores', 'calendarEvents.
 const folSrc = fs.readFileSync(path.join(ROOT, 'src', 'stores', 'folders.ts'), 'utf8')
 check(
   'C11.8 mọi chỗ đọc cache trong 2 store dùng readCachedArray (không còn Array.isArray thô)',
-  (calSrc.match(/readCachedArray</g) ?? []).length >= 3 &&
+  (calSrc.match(/readCachedArray</g) ?? []).length >= 2 /* QC2: nhánh lỗi mạng dùng lại hydrateFromCache */ &&
     (folSrc.match(/readCachedArray</g) ?? []).length >= 2 &&
     !/Array\.isArray\((raw|stored\[)/.test(calSrc) &&
     !/Array\.isArray\(raw\)/.test(folSrc),
