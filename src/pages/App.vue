@@ -151,7 +151,7 @@
 
   /** Ghi chú về tới nơi là áp nháp ngay (R2: ghi chú vừa tạo không hiện trống trong lúc chờ lịch / thư mục). */
   async function loadStores(): Promise<void> {
-    await Promise.all([folders.loadAll(), notes.loadAll().then(maybeRestoreNoteDraft), calendarEvents.loadAll()])
+    await Promise.all([folders.loadAll(), notes.loadAll().then(() => maybeRestoreNoteDraft()), calendarEvents.loadAll()])
   }
 
   /** Tải lại cả ba kho rồi áp nốt nháp còn chờ. */
@@ -362,7 +362,7 @@
       calendarEvents.hydrateFromCache(),
     ])
     // R2: chữ lần mở trước chưa kịp gửi → hiện ngay, trước khi người dùng kịp gõ tiếp vào bản cũ.
-    await maybeRestoreNoteDraft()
+    await maybeRestoreNoteDraft(false) // gửi đi ở lượt đồng bộ ngay dưới (refreshStoresFromNetwork)
     dataReady.value = true
     // X2: mở để làm việc khác (gợi ý thanh địa chỉ, khôi phục, nhập mã 2 bước) → lần này không chắn bằng màn chào.
     // Đọc route TRƯỚC applyOmniboxRoute (hàm đó xóa query).
@@ -672,8 +672,10 @@
 
   /** Lần lượt từng lượt: gọi lúc lượt trước còn chạy thì chờ rồi chạy tiếp (lần sau biết nhiều hơn: đã tải xong, đã mở khóa). */
   let draftRestoring: Promise<void> = Promise.resolve()
-  function maybeRestoreNoteDraft(): Promise<void> {
-    draftRestoring = draftRestoring.then(() => restoreNoteDrafts(notesLoaded)).catch((e: unknown) => console.error('[BBQOne] Note draft restore failed:', e))
+  function maybeRestoreNoteDraft(send = true): Promise<void> {
+    draftRestoring = draftRestoring.then(async () => {
+      if ((await restoreNoteDrafts(notesLoaded)) && send) void runBackgroundAutoSync('draft')
+    }).catch((e: unknown) => console.error('[BBQOne] Note draft restore failed:', e))
     return draftRestoring
   }
 

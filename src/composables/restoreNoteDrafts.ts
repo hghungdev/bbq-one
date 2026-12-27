@@ -19,21 +19,25 @@ export type NotesLoaded = 'no' | 'failed' | 'yes'
 
 /**
  * QC1: áp lại chữ mà cửa sổ trước chưa kịp lưu (popup bị đóng, máy chủ lỗi, thư mục bị khóa). Nháp nào chưa áp được (còn khóa, chưa tải xong) thì để
- * nguyên cho lần sau. R2: chữ của ghi chú đã có thì nhận ngay trên máy, không chờ mạng.
+ * nguyên cho lần sau. R2: chữ của ghi chú đã có thì nhận ngay trên máy, không chờ mạng. Trả true = vừa nhận được gì đó, nên gửi đi luôn.
  */
-export async function restoreNoteDrafts(loaded: NotesLoaded): Promise<void> {
+export async function restoreNoteDrafts(loaded: NotesLoaded): Promise<boolean> {
   const notes = useNotesStore()
   const drafts = await readNoteDrafts(notes.editorHoldsDraft)
-  if (drafts.length === 0) return
+  if (drafts.length === 0) return false
+  let done = false
   await useSecureFolderStore().decryptLoadedSecureRows()
   await useAccountCryptoStore().decryptLoadedAccountRows()
   for (const draft of drafts) {
     try {
-      if (await applyDraft(draft, loaded)) await clearNoteDraft(draft)
+      if (!(await applyDraft(draft, loaded))) continue
+      await clearNoteDraft(draft)
+      done = true
     } catch (e) {
       console.warn('[BBQOne] Note draft kept for later:', e)
     }
   }
+  return done
 }
 
 /** true = xong với nháp này (đã áp, hoặc không còn gì để áp) → xóa được. */

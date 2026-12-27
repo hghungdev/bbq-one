@@ -207,7 +207,7 @@ check('W-N10.3 KHÔNG clearNoteDraft trong khối catch nào',
   'draft — nơi duy nhất giữ keystroke khi save chết — bị xóa trong catch')
 
 check('W-N12 scheduleDraftWrite ghi baselineUpdatedAt',
-  /baselineUpdatedAt = body\.updated_at/.test(editorSrc) && /content: await seal\(content\), baselineUpdatedAt/.test(editorSrc),
+  /baselineUpdatedAt: body\.updated_at/.test(editorSrc) && /content: await seal\(content\), \.\.\.seen/.test(editorSrc),
   'draft không mang baseline → shouldApplyDraft vẫn phụ thuộc đồng hồ chéo')
 
 check('W-N13.1 webLock.ts export OFFSCREEN_CLIPBOARD_LOCK',

@@ -1,7 +1,9 @@
 import { supabase } from '@/services/supabase'
 import { getCurrentUserId } from './authMode'
 import { isPushAllowedFor } from './dataOwner.service'
+import { readCachedRows, withCachedEdits } from './cachedEdits'
 import { localStore } from './localStore.service'
+import { rememberRow, type GuardedTable } from '@/services/guardedUpdate'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import type {
   LocalNote,
@@ -55,9 +57,11 @@ export async function prepareSyncWithConflictCheck(): Promise<ConflictReport> {
  * - Khi partial failure: giữ lại các entry lỗi, clear những entry thành công
  *
  * @param strategy 'use-local' (default) = local overwrites cloud | 'use-cloud' = clear local | 'cancel' = no-op
+ * @param chosen người dùng vừa tự chọn "giữ bản trên máy này" trong hộp hỏi lúc đăng nhập → ghi đè thẳng
  */
 export async function pushLocalToCloud(
   strategy: SyncStrategy = 'use-local',
+  chosen = false,
 ): Promise<SyncResult> {
   const emptyResult = {
     pushedNotes: 0,
@@ -107,6 +111,22 @@ export async function pushLocalToCloud(
     durationMs: 0,
   }
 
+  /**
+   * R6: hàng còn nằm trong kho chờ gửi có thể đã lên máy chủ rồi (lượt trước mất trả lời) và được viết tiếp. Cache biết điều đó:
+   * - cache đã có mốc của máy chủ → xong từ trước, chỉ còn dọn (`null`);
+   * - cache có, chưa có mốc → gửi bản mới nhất, nhưng chỉ THÊM; máy chủ đã có hàng này thì để syncFromCache so sổ rồi mới ghi;
+   * - cache không có (khôi phục khi đổi tài khoản), hoặc người dùng vừa chọn → ghi đè như trước.
+   */
+  const cached = await readCachedRows()
+  const send = async (table: GuardedTable, row: { id: string; updated_at: string }): Promise<void> => {
+    await rememberRow(table, row)
+    const { error } = await supabase
+      .from(table)
+      .upsert({ ...row, user_id: userId }, { onConflict: 'id', ignoreDuplicates: !chosen && cached.has(row.id) })
+    if (error) throw error
+  }
+  const alreadyThere = (id: string): boolean => !chosen && !!cached.get(id)?.synced_at
+
   // Track IDs thành công để mark synced hoặc clear sau
   const syncedFolderIds = new Set<string>()
   const syncedNoteIds = new Set<string>()
@@ -145,12 +165,12 @@ export async function pushLocalToCloud(
   /** Note bị giữ lại (account khóa) — body của nó cũng phải chờ (FK note_id). */
   const heldNoteIds = new Set<string>()
   for (const note of notes) {
-    if (note.__synced) {
+    if (note.__synced || alreadyThere(note.id)) {
       syncedNoteIds.add(note.id)
       continue
     }
     try {
-      const { __synced: _s, ...rest } = note
+      const { __synced: _s, ...rest } = withCachedEdits(note, cached.get(note.id))
       const sealed = await sealLocalRowForAccount(
         rest,
         ['title'],
@@ -162,10 +182,7 @@ export async function pushLocalToCloud(
         result.heldForEncryption = (result.heldForEncryption ?? 0) + 1
         continue
       }
-      const { error } = await supabase
-        .from('notes')
-        .upsert({ ...sealed, user_id: userId }, { onConflict: 'id' })
-      if (error) throw error
+      await send('notes', sealed)
       result.pushedNotes++
       syncedNoteIds.add(note.id)
     } catch (e) {
@@ -180,7 +197,7 @@ export async function pushLocalToCloud(
   // 3. Note bodies
   const bodies = await localStore.getArray<LocalNoteBody>(LOCAL_STORAGE_KEYS.noteBodies)
   for (const body of bodies) {
-    if (body.__synced) {
+    if (body.__synced || alreadyThere(body.id)) {
       syncedBodyIds.add(body.id)
       continue
     }
@@ -189,7 +206,7 @@ export async function pushLocalToCloud(
       continue
     }
     try {
-      const { __synced: _s, ...rest } = body
+      const { __synced: _s, ...rest } = withCachedEdits(body, cached.get(body.id))
       const sealed = await sealLocalRowForAccount(
         rest,
         ['label', 'content'],
@@ -200,10 +217,7 @@ export async function pushLocalToCloud(
         result.heldForEncryption = (result.heldForEncryption ?? 0) + 1
         continue
       }
-      const { error } = await supabase
-        .from('note_bodies')
-        .upsert({ ...sealed, user_id: userId }, { onConflict: 'id' })
-      if (error) throw error
+      await send('note_bodies', sealed)
       result.pushedNoteBodies++
       syncedBodyIds.add(body.id)
     } catch (e) {
@@ -247,16 +261,13 @@ export async function pushLocalToCloud(
     LOCAL_STORAGE_KEYS.calendarEvents,
   )
   for (const ev of calendarEvents) {
-    if (ev.__synced) {
+    if (ev.__synced || alreadyThere(ev.id)) {
       syncedCalendarIds.add(ev.id)
       continue
     }
     try {
-      const { __synced: _s, ...rest } = ev
-      const { error } = await supabase
-        .from('calendar_events')
-        .upsert({ ...rest, user_id: userId }, { onConflict: 'id' })
-      if (error) throw error
+      const { __synced: _s, ...rest } = withCachedEdits(ev, cached.get(ev.id))
+      await send('calendar_events', rest)
       result.pushedCalendarEvents++
       syncedCalendarIds.add(ev.id)
     } catch (e) {

@@ -24,7 +24,7 @@ export function makeRest(uid) {
     const body = req.postData() ? JSON.parse(req.postData()) : null
     const refuse = api.refuse?.(m, t) // { status, code } → máy chủ từ chối / trục trặc
     if (refuse) return send({ code: refuse.code ?? 'XX000', message: 'máy chủ thử từ chối' }, refuse.status)
-    if (m === 'POST' && !t.startsWith('rpc/') && t in db && !/merge-duplicates/.test(req.headers().prefer ?? '') && [body].flat().some((b) => b.id && db[t].some((x) => x.id === b.id))) return send({ code: '23505', message: 'duplicate key' }, 409)
+    if (m === 'POST' && !t.startsWith('rpc/') && t in db && !/(merge|ignore)-duplicates/.test(req.headers().prefer ?? '') && [body].flat().some((b) => b.id && db[t].some((x) => x.id === b.id))) return send({ code: '23505', message: 'duplicate key' }, 409)
     if (t.startsWith('rpc/bbq_update_note')) {
       if (api.updateDelay) await wait(api.updateDelay)
       const row = db[t.includes('body') ? 'note_bodies' : 'notes'].find((r) => r.id === body.p_id)
@@ -41,7 +41,8 @@ export function makeRest(uid) {
     if (m === 'POST') {
       if (api.delay) await wait(api.delay)
       if (api.fail > 0 && (!api.failTable || api.failTable === t)) { api.fail--; return send({ code: '23514', message: 'máy chủ từ chối' }, 400) }
-      const rows = [body].flat().map((b) => ({ id: b.id ?? crypto.randomUUID(), user_id: uid, position: 0, label: '', content: '', tags: [], created_at: stamp(), ...b, updated_at: stamp(), synced_at: stamp() }))
+      const skip = /ignore-duplicates/.test(req.headers().prefer ?? '') // ON CONFLICT DO NOTHING
+      const rows = [body].flat().filter((b) => !(skip && db[t].some((x) => x.id === b.id))).map((b) => ({ id: b.id ?? crypto.randomUUID(), user_id: uid, position: 0, label: '', content: '', tags: [], created_at: stamp(), ...b, updated_at: stamp(), synced_at: stamp() }))
       for (const r of rows) { const i = db[t].findIndex((x) => x.id === r.id); if (i >= 0) db[t][i] = r; else db[t].push(r); if (t === 'note_bodies') touch(r) }
       api.log.push(`insert ${t} ${rows.map((r) => r.title ?? '').join()}`)
       return send(one ? rows[0] : rows, 201)

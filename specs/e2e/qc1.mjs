@@ -98,7 +98,12 @@ async function otherDevice(lang, theme) {
     const dlg = await p.locator('[aria-modal=true]').allInnerTexts()
     ok(`[${lang} ${theme}] Hai máy: bản máy kia bị đè được cất, đang gõ thì không bị làm phiền, mở lại mới báo`, quiet === 0 && srv.content === '<p>alpha của máy này</p>' && dlg.length === 1 && /alpha chữ của máy kia/.test(dlg[0]), JSON.stringify([quiet, srv.content, dlg]))
     await p.locator('.conflict-backups-item .ds-icon-action--accent').click(); await wait(1500)
-    ok(`[${lang} ${theme}] … bấm khôi phục lấy lại được`, srv.content === '<p>alpha chữ của máy kia</p>' && (await p.locator('[aria-modal=true]').count()) === 0, srv.content)
+    // QC2 (M2): bản vừa bị thay hiện luôn trong hộp, đổi ý thì lấy lại được; bỏ nó đi thì hộp đóng.
+    const left = (await p.locator('[aria-modal=true]').allInnerTexts()).join()
+    await shot(p, `doi-ban-${lang}-${theme}`)
+    ok(`[${lang} ${theme}] … bấm khôi phục lấy lại được, bản vừa bị thay vẫn còn trong hộp`, srv.content === '<p>alpha chữ của máy kia</p>' && /alpha của máy này/.test(left) && !/máy kia/.test(left), JSON.stringify([srv.content, left]))
+    await p.locator('.conflict-backups-item button').last().click(); await wait(600)
+    ok(`[${lang} ${theme}] … bỏ bản đó thì hộp đóng`, (await p.locator('[aria-modal=true]').count()) === 0)
   } finally { await s.close() }
 }
 

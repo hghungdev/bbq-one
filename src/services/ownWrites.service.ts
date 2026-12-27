@@ -14,9 +14,14 @@ export interface OwnWrite {
   at: string
   /** Cửa sổ đã gửi. */
   by: string
+  /** Lúc gửi (ms). */
+  sent: number
 }
 const PER_ROW = 6
-const MAX = 200
+/** Luôn giữ chừng này lượt mới nhất; trong ngày thì giữ nhiều hơn — lần đăng nhập đầu có thể đẩy một lúc cả nghìn ghi chú. */
+const KEEP = 200
+const KEEP_TODAY = 3000
+const DAY_MS = 86_400_000
 
 const tagOf = (owner: string): string => owner.slice(0, 8)
 
@@ -38,10 +43,10 @@ export async function rememberWrite(id: string, values: readonly unknown[], at: 
     await withWebLock(OWN_WRITES_LOCK, async () => {
       const book = await readBook()
       const again = book.find((w) => w.id === id && w.print === print)
-      const entry: OwnWrite = { id, print, at: again && new Date(again.at) > new Date(at) ? again.at : at, by: tagOf(DRAFT_OWNER) }
+      const entry: OwnWrite = { id, print, at: again && new Date(again.at) > new Date(at) ? again.at : at, by: tagOf(DRAFT_OWNER), sent: Date.now() }
       let ofRow = 0
       const next = [entry, ...book.filter((w) => w !== again)].filter((w) => w.id !== id || ++ofRow <= PER_ROW)
-      await chrome.storage.local.set({ [BBQ_OWN_WRITES_KEY]: next.slice(0, MAX) })
+      await chrome.storage.local.set({ [BBQ_OWN_WRITES_KEY]: next.filter((w, i) => i < KEEP || (i < KEEP_TODAY && entry.sent - w.sent < DAY_MS)) })
     })
   } catch (e) {
     console.warn('[BBQOne] Own-write book not updated:', e)

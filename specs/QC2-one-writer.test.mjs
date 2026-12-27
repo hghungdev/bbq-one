@@ -179,6 +179,39 @@ await section('R5 — gõ trong lúc đang đồng bộ', async () => {
   check('R5.4 đổi tài khoản giữa lúc đang đồng bộ: ghi chú của A không bị ghi vào kho của B', !local.m.has('note_bodies_cache') && !local.m.has('notes_cache'))
 })
 
+await section('R6 — ghi chú tạo lúc mạng lỗi được gửi lại nhiều lần', async () => {
+  const push = async (w) => { await w.load('src/utils/accountSession.ts').writeAccountStatus('A', null); await w.load('src/services/localFirst/syncEngine.service.ts').pushLocalToCloud('use-local'); await w.sync.syncFromCache() }
+  const make = async (text) => { const w = await reset(); srv.fail = () => NET; await w.notes.createNote('F', 'Mới', () => true, { note: 'nM', body: 'bM' }); await wait(5); await w.notes.updateBody('bM', { content: text }); srv.fail = null; return w }
+  let w = await make('<p>k16</p>')
+  srv.lose = (op) => op === 'upsert note_bodies' // máy chủ nhận, mất trả lời → mục còn nằm trong kho chờ gửi
+  await push(w); srv.lose = null
+  const first = onServer('bM')
+  w = await reopen(); await w.notes.loadAll(); await w.notes.updateBody('bM', { content: '<p>k16 k19</p>' }, '<p>k16</p>')
+  await push(w); await push(w)
+  check('R6.1 gửi lại không đưa bản lúc vừa tạo đè lên chữ đã lưu', first === '<p>k16</p>' && onServer('bM') === '<p>k16 k19</p>' && (await kept(w)).length === 0, [first, onServer('bM'), await kept(w)])
+  check('R6.2 kho chờ gửi đã dọn, đúng một ghi chú', (local.m.get('bbqone_local_note_bodies') ?? []).length === 0 && srv.notes.filter((n) => n.title === 'Mới').length === 1)
+
+  w = await make('<p>k16</p>'); srv.lose = (op) => /upsert/.test(op); srv.fail = (op) => /^(select|rpc|update)/.test(op) && NET; await push(w); srv.lose = srv.fail = null
+  other('bM', '<p>MÁY-KIA viết tiếp</p>'); await push(w)
+  check('R6.3 … mà máy khác đã viết vào ghi chú đó: chữ của cả hai đều còn', onServer('bM') === '<p>MÁY-KIA viết tiếp</p>' && (await kept(w)).join() === 'mine:<p>k16</p>', [onServer('bM'), await kept(w)])
+
+  w = await make('<p>k16</p>'); local.m.set('bbqone_local_notes', []); local.m.set('bbqone_local_note_bodies', []) // kho chờ gửi mất mục này
+  await push(w); await push(w); await push(w)
+  check('R6.4 ghi chú chỉ còn trong cache, chưa từng lên máy chủ: tự xếp lại để gửi, không kẹt mãi trên máy', onServer('bM') === '<p>k16</p>', onServer('bM'))
+})
+
+await section('R6 — đăng nhập lần đầu, đẩy một lúc nhiều ghi chú vào tài khoản mã hóa', async () => {
+  const w = await reset(); srv.fail = () => NET
+  const K = await C.deriveKeyFromPassword('mk', new Uint8Array(16), 1000), N = 230
+  for (let i = 0; i < N; i++) await w.notes.createNote('F', `t${i}`, () => false, { note: `x${i}`, body: `y${i}` })
+  srv.fail = null
+  // đẩy dạng mã hóa: mỗi lần mã hóa ra một chuỗi khác → chỉ có sổ mới biết hàng trên máy chủ là của mình
+  const { rememberRow } = w.load('src/services/guardedUpdate.ts')
+  for (const [t, rows] of [['notes', local.m.get('bbqone_local_notes')], ['note_bodies', local.m.get('bbqone_local_note_bodies')]]) for (const r of rows) { const q = { ...r }; for (const f of ['title', 'label', 'content']) if (f in q) q[f] = await C.encryptFieldV2(q[f], K, 'k1'); await rememberRow(t, q); srv[t].push({ ...q, user_id: 'A', updated_at: stamp() }) }
+  await w.sync.syncFromCache(async () => ({ key: K, kid: 'k1' }))
+  check('R6.5 230 ghi chú (460 hàng): không hàng nào bị báo xung đột', (await w.conflict.listConflictBackups()).length === 0, (await w.conflict.listConflictBackups()).length)
+})
+
 await section('Lỗi nhỏ M1–M6', async () => {
   const K = await C.deriveKeyFromPassword('mk', new Uint8Array(16), 1000), env = await C.encryptField('<p>két sắt</p>', K)
   const open = (v) => C.openSealedText(v, K)
@@ -202,7 +235,7 @@ await section('Lỗi nhỏ M1–M6', async () => {
 
 console.log('\nNối dây')
 const app = read('src/pages/App.vue')
-check('R2 áp nháp trước khi vẽ danh sách ghi chú', /await maybeRestoreNoteDraft\(\)\s*dataReady\.value = true/.test(app))
+check('R2 áp nháp trước khi vẽ danh sách ghi chú', /await maybeRestoreNoteDraft\(false\)[^\n]*\n\s*dataReady\.value = true/.test(app))
 check('R3 nháp chỉ ghi mốc của bản mà chữ đang gõ thật sự viết tiếp từ đó', /base === undefined \|\| base === body\.content \? \{ baselineUpdatedAt: body\.updated_at \} : \{\}/.test(read('src/components/notes/NoteEditor.vue')))
 check('R1 mọi lượt đẩy nền đều qua guardedUpdate { background: true }', (read('src/services/sync.service.ts').match(/background: true/g) ?? []).length === 3 && ['notes', 'noteBodies', 'calendarEvents'].every((f) => /guardedUpdate</.test(read(`src/services/${f}.service.ts`))))
 console.log(result.bad ? `\n❌ ${result.bad} lỗi` : '\n✅ PASS — mọi case đạt. QC2 đúng spec.')

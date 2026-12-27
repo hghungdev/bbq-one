@@ -23,6 +23,7 @@ import PostLoginSyncToast from '@/components/sync/PostLoginSyncToast.vue'
 import SyncConflictDialog from '@/components/sync/SyncConflictDialog.vue'
 import type { SyncResult } from '@/types/localFirst'
 import { BBQ_DATA_OWNER_USER_ID_KEY } from '@/constants/storage'
+import { SYNC_LOCK, withWebLock } from '@/utils/webLock'
 import { useFoldersStore } from '@/stores/folders'
 import { useNotesStore } from '@/stores/notes'
 import { useCalendarEventsStore } from '@/stores/calendarEvents'
@@ -73,7 +74,7 @@ async function handleConflictResolve(strategy: SyncStrategy): Promise<void> {
   }
 
   try {
-    const result = await pushLocalToCloud(strategy)
+    const result = await withWebLock(SYNC_LOCK, () => pushLocalToCloud(strategy, true))
     syncResult.value = result
     await reloadAfterSync()
     toastVisible.value = true
@@ -87,7 +88,7 @@ async function handleConflictResolve(strategy: SyncStrategy): Promise<void> {
 async function finishPushLocalSync(): Promise<void> {
   const report = await prepareSyncWithConflictCheck()
   if (report.totalConflicts === 0) {
-    const result = await pushLocalToCloud('use-local')
+    const result = await withWebLock(SYNC_LOCK, () => pushLocalToCloud('use-local'))
     syncResult.value = result
     await reloadAfterSync()
     toastVisible.value = true
@@ -134,7 +135,7 @@ async function runSyncFlow(): Promise<void> {
     } catch (e) {
       console.error('[BBQOne] Sync pre-flight failed:', e)
       try {
-        const result = await pushLocalToCloud('use-local')
+        const result = await withWebLock(SYNC_LOCK, () => pushLocalToCloud('use-local'))
         syncResult.value = result
         await reloadAfterSync()
         toastVisible.value = true

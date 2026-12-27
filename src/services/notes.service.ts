@@ -4,12 +4,11 @@ import { getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMod
 import { localNotesService } from '@/services/localFirst/localNotes.service'
 import {
   acceptServerRow,
-  insertOnce,
   keepOther,
   type OptimisticUpdateOptions,
   resolveExpectedServerUpdatedAt,
 } from '@/utils/syncConflict'
-import { guardedUpdate } from './guardedUpdate'
+import { createRow, guardedUpdate } from './guardedUpdate'
 import { fetchAllRows } from '@/utils/supabaseFetchAll'
 
 export const notesService = {
@@ -37,7 +36,7 @@ export const notesService = {
     if (await isAuthenticated()) {
       const userId = await getCurrentUserId()
       const { id, title, folder_id, tags } = note
-      return acceptServerRow(await insertOnce<Note>(supabase, 'notes', { ...(id ? { id } : {}), title, folder_id, tags, user_id: userId }))
+      return createRow<Note>('notes', { ...(id ? { id } : {}), title, folder_id, tags, user_id: userId })
     }
 
     // Local mode
@@ -52,7 +51,7 @@ export const notesService = {
   ): Promise<Note> {
     if (await isAuthenticated()) {
       const expected = resolveExpectedServerUpdatedAt(options)
-      if (expected !== null && options?.row) {
+      if (options?.row && (expected !== null || options.background)) {
         return guardedUpdate<Note>({
           table: 'notes',
           id,

@@ -12,16 +12,31 @@ const ts = createRequire(path.join(ROOT, 'package.json'))('typescript')
 const REAL = {
   '@/utils/text': 'utils/text',
   '@/utils/webLock': 'utils/webLock',
+  '@/utils/syncConflict': 'utils/syncConflict',
   './guardedUpdate': 'services/guardedUpdate',
   '@/services/guardedUpdate': 'services/guardedUpdate',
   './ownWrites.service': 'services/ownWrites.service',
   '@/services/ownWrites.service': 'services/ownWrites.service',
   '@/services/noteDraft.service': 'services/noteDraft.service',
+  './cachedEdits': 'services/localFirst/cachedEdits',
+  './localFirst/cachedEdits': 'services/localFirst/cachedEdits',
+  './localStore.service': 'services/localFirst/localStore.service',
+  './localFirst/localStore.service': 'services/localFirst/localStore.service',
+  '@/types/localFirst': 'types/localFirst',
 }
 const loaded = new WeakMap()
+function nested(s, req) {
+  if (s.startsWith('@/constants/')) return realModule(s, req)
+  try {
+    return req(s)
+  } catch (e) {
+    if (s === './supabase') return req('@/services/supabase') // file test giả nó dưới tên này
+    throw e
+  }
+}
 
 export function realModule(spec, req) {
-  const constants = spec === '@/constants/storage' && 'constants/storage'
+  const constants = /^@\/constants\/(storage|calendar)$/.test(spec) && spec.slice(2)
   const rel = constants || REAL[spec]
   if (!rel) return null
   const mine = loaded.get(req) ?? new Map()
@@ -30,7 +45,7 @@ export function realModule(spec, req) {
     const js = ts.transpileModule(fs.readFileSync(path.join(ROOT, 'src', `${rel}.ts`), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
     const mod = { exports: {} }
     mine.set(rel, mod)
-    new Function('require', 'module', 'exports', js)((s) => (s === '@/constants/storage' ? realModule(s, req) : req(s)), mod, mod.exports)
+    new Function('require', 'module', 'exports', js)((s) => nested(s, req), mod, mod.exports)
   }
   return mine.get(rel).exports
 }

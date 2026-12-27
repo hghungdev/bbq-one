@@ -177,10 +177,11 @@ export async function removeConflictBackup(id: string): Promise<void> {
   }
 }
 
-/** R1: cùng một hàng thì bản cất trước chỉ được bỏ khi bản mới chứa trọn chữ của nó — xung đột lần hai không được xóa chữ của lần đầu. */
+/** Mọi chữ của `old` đều còn trong `next`. */
 const TEXT_FIELDS = ['title', 'label', 'content', 'description']
-function replacesBackup(next: Record<string, unknown>, old: Record<string, unknown>): boolean {
-  return TEXT_FIELDS.every((f) => textCovers(String(next[f] ?? ''), String(old[f] ?? '')))
+export function coversRow(next: object, old: object): boolean {
+  const text = (row: object, f: string): string => String((row as Record<string, unknown>)[f] ?? '')
+  return TEXT_FIELDS.every((f) => textCovers(text(next, f), text(old, f)))
 }
 
 /** Bản bị thay thế (thua bản máy chủ khi đồng bộ nền, hoặc bản nơi khác bị ghi đè) — giữ lại để không mất dữ liệu im lặng. */
@@ -189,7 +190,8 @@ export async function stashConflictBackup(kind: ConflictBackupKind, row: unknown
     await withWebLock(CONFLICT_BACKUPS_LOCK, async () => {
       const list = await readAllConflictBackups()
       const next = row as Record<string, unknown>
-      const deduped = list.filter((e) => !(e.kind === kind && e.row.id === next.id && (e.lost ?? 'mine') === lost && replacesBackup(next, e.row)))
+      // R1: bản cất trước của cùng hàng chỉ được bỏ khi bản mới chứa trọn chữ của nó — xung đột lần hai không được xóa chữ của lần đầu.
+      const deduped = list.filter((e) => !(e.kind === kind && e.row.id === next.id && (e.lost ?? 'mine') === lost && coversRow(next, e.row)))
       deduped.unshift({
         id: crypto.randomUUID(),
         kind,

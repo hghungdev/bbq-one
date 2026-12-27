@@ -47,6 +47,7 @@ function from(table) {
       const cur = srv[table].find((r) => r.id === q.row.id)
       if (cur && q.op === 'insert') return { data: null, error: { code: '23505', message: 'duplicate key' } }
       if (table === 'notes' && q.row.folder_id && !srv.folders.some((f) => f.id === q.row.folder_id)) return { data: null, error: { code: '23503', message: 'fk' } }
+      if (cur && q.skip) return { data: [], error: null } // ON CONFLICT DO NOTHING
       const row = { ...cur, ...q.row, updated_at: stamp() }
       if (cur) Object.assign(cur, row); else srv[table].push(row)
       if (srv.lose?.(`${q.op} ${table}`)) return { data: null, error: NET }
@@ -61,7 +62,7 @@ function from(table) {
   const b = {
     select: () => b, order: () => b, limit: () => b, range: () => b, in: () => b, textSearch: () => { srv.log.push(`search ${table}`); return b },
     eq: (k, v) => { q.eq.push([k, v]); return b },
-    insert: (row) => { q.op = 'insert'; q.row = json(row); return b }, upsert: (row) => { q.op = 'upsert'; q.row = json(row); return b },
+    insert: (row) => { q.op = 'insert'; q.row = json(row); return b }, upsert: (row, o) => { q.op = 'upsert'; q.row = json(row); q.skip = o?.ignoreDuplicates; return b },
     update: (row) => { q.op = 'update'; q.row = json(row); return b }, delete: () => { q.op = 'delete'; return b },
     single: () => run(true), maybeSingle: () => run(true, true), then: (a, c) => run(false).then(a, c),
   }

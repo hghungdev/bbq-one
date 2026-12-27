@@ -9,11 +9,10 @@ import type {
 } from '@/types/calendar'
 import {
   acceptServerRow,
-  insertOnce,
   type OptimisticUpdateOptions,
   resolveExpectedServerUpdatedAt,
 } from '@/utils/syncConflict'
-import { guardedUpdate } from './guardedUpdate'
+import { createRow, guardedUpdate } from './guardedUpdate'
 import { fetchAllRows } from '@/utils/supabaseFetchAll'
 
 export const calendarEventsService = {
@@ -72,19 +71,18 @@ export const calendarEventsService = {
       if ((count ?? 0) >= CALENDAR_MAX_EVENTS_PER_DAY) {
         throw new Error('MAX_EVENTS_PER_DAY')
       }
-      return acceptServerRow(
-        await insertOnce<CalendarEvent>(supabase, 'calendar_events', {
-          ...(input.id ? { id: input.id } : {}),
-          event_date: input.event_date,
-          title: input.title,
-          description: input.description ?? '',
-          position: input.position ?? 0,
-          color: input.color ?? null,
-          // F3: chỉ gửi khi có — sự kiện đơn vẫn tạo được dù server chưa chạy migration 018.
-          ...(input.series_id ? { series_id: input.series_id } : {}),
-          user_id: user.id,
-        }),
-      )
+      return createRow<CalendarEvent>('calendar_events', {
+        ...(input.id ? { id: input.id } : {}),
+        event_date: input.event_date,
+        title: input.title,
+        description: input.description ?? '',
+        position: input.position ?? 0,
+        color: input.color ?? null,
+        is_done: false,
+        // F3: chỉ gửi khi có — sự kiện đơn vẫn tạo được dù server chưa chạy migration 018.
+        ...(input.series_id ? { series_id: input.series_id } : {}),
+        user_id: user.id,
+      })
     }
     const local = await localCalendarEventsService.create(input)
     return { ...local, user_id: '' } as CalendarEvent
@@ -97,7 +95,7 @@ export const calendarEventsService = {
   ): Promise<CalendarEvent> {
     if (await isAuthenticated()) {
       const expected = resolveExpectedServerUpdatedAt(options)
-      if (expected !== null && options?.row) {
+      if (options?.row && (expected !== null || options.background)) {
         return guardedUpdate<CalendarEvent>({ table: 'calendar_events', id, expected, row: options.row, updates, options })
       }
       const { data, error } = await supabase

@@ -12,7 +12,10 @@ import { noteBodiesService } from './noteBodies.service'
 import { notesService } from './notes.service'
 import { isAuthenticated, getCurrentUserId } from './localFirst/authMode'
 import { isPushAllowedFor } from './localFirst/dataOwner.service'
-import { isSyncConflictError, stashConflictBackup } from '@/utils/syncConflict'
+import { isRowMissingOnServerError, isSyncConflictError, stashConflictBackup } from '@/utils/syncConflict'
+import { readCachedRows } from './localFirst/cachedEdits'
+import { localStore } from './localFirst/localStore.service'
+import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import { CALENDAR_CACHE_LOCK, NOTES_CACHE_LOCK, withWebLock } from '@/utils/webLock'
 
 export function isNoteDirty(n: Note): boolean {
@@ -123,6 +126,13 @@ function bodiesForNoteSorted(all: NoteBody[], noteId: string): NoteBody[] {
     .sort((a, b) => a.position - b.position)
 }
 
+/** R6: hàng tạo trên máy này, máy chủ chưa từng có → cập nhật không được; xếp (lại) vào kho chờ gửi để lượt sau thêm mới, không kẹt mãi trên máy. */
+async function requeueIfNew<T extends Note | NoteBody | CalendarEvent>(key: string, row: T, e: unknown): Promise<void> {
+  if (row.synced_at || !isRowMissingOnServerError(e)) return
+  // Vừa bị xóa trong lúc đang đẩy thì cache không còn nó → đừng làm nó sống lại.
+  if ((await readCachedRows()).has(row.id)) await localStore.pushItem(key, { ...row, user_id: undefined, __synced: false })
+}
+
 export const syncService = {
   /** Push dirty notes + bodies; getKey trả về null khi locked (SW không có key). */
   async syncDirtyNotesFromList(
@@ -193,7 +203,8 @@ export const syncService = {
             n.synced_at = n.updated_at
             count++
           } else {
-            continue
+            await requeueIfNew(LOCAL_STORAGE_KEYS.notes, { ...n, title }, e)
+            if (!isRowMissingOnServerError(e)) continue
           }
         }
       }
@@ -234,6 +245,7 @@ export const syncService = {
             count++
             continue
           }
+          await requeueIfNew(LOCAL_STORAGE_KEYS.noteBodies, { ...b, label, content }, e)
           break
         }
       }
@@ -270,6 +282,7 @@ export const syncService = {
           ev.synced_at = ev.updated_at
           count++
         }
+        else await requeueIfNew(LOCAL_STORAGE_KEYS.calendarEvents, ev, e)
         /* network / lỗi khác: skip, retry lần sau */
       }
     }

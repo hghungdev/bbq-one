@@ -10,6 +10,7 @@ import {
 } from '@/constants/storage'
 import { CALENDAR_EVENTS_CACHE_KEY } from '@/constants/calendar'
 import { claimConflictBackups, stashConflictBackup, type ConflictBackupKind } from '@/utils/syncConflict'
+import { readCachedRows, withCachedEdits } from './cachedEdits'
 import { localStore } from './localStore.service'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import type {
@@ -45,18 +46,6 @@ const ACCOUNT_SCOPED_KEYS = [
   BBQ_PENDING_DELETE_COMMITS_KEY,
   BBQ_OWN_WRITES_KEY,
 ]
-
-const rowsIn = (raw: unknown): Record<string, unknown>[] => (Array.isArray(raw) ? raw : [])
-
-/** R4: ghi chú / sự kiện tạo lúc mất mạng: kho chờ gửi giữ bản lúc vừa tạo, chữ gõ sau chỉ nằm trong cache → lấy theo cache nếu mới hơn. */
-function withCachedEdits<T extends { id: string; updated_at: string }>(rows: T[], cached: unknown, fields: (keyof T & string)[]): T[] {
-  const byId = new Map(rowsIn(cached).map((r) => [r.id, r]))
-  return rows.map((row) => {
-    const newer = byId.get(row.id)
-    if (!newer || new Date(String(newer.updated_at)) <= new Date(row.updated_at)) return row
-    return { ...row, ...Object.fromEntries(['updated_at', ...fields].filter((f) => newer[f] !== undefined).map((f) => [f, newer[f]])) }
-  })
-}
 
 /**
  * QC1: bản sửa của chủ cũ chưa kịp lên máy chủ mà chỉ nằm trong cache (ghi chú đã có trên mây, sửa lúc mất mạng / máy chủ lỗi) → cất vào "Xung đột đồng
@@ -144,12 +133,10 @@ export async function ensureLocalDataOwnership(
     localStore.getArray<LocalBookmark>(LOCAL_STORAGE_KEYS.bookmarks),
     localStore.getArray<LocalCalendarEvent>(LOCAL_STORAGE_KEYS.calendarEvents),
   ])
-  const cached = await chrome.storage.local.get([NOTES_CACHE_KEY, NOTE_BODIES_CACHE_KEY, CALENDAR_EVENTS_CACHE_KEY])
-  const unsent = {
-    notes: withCachedEdits(notSynced(notes), cached[NOTES_CACHE_KEY], ['title', 'folder_id', 'tags']),
-    noteBodies: withCachedEdits(notSynced(noteBodies), cached[NOTE_BODIES_CACHE_KEY], ['label', 'content']),
-    calendarEvents: withCachedEdits(notSynced(calendarEvents), cached[CALENDAR_EVENTS_CACHE_KEY], ['title', 'description', 'event_date', 'is_done', 'position', 'color']),
-  }
+  // R4: chữ gõ sau khi tạo lúc mất mạng chỉ nằm trong cache.
+  const cached = await readCachedRows()
+  const latest = <T extends { id: string; updated_at: string; __synced?: boolean }>(rows: T[]): T[] => notSynced(rows).map((r) => withCachedEdits(r, cached.get(r.id)))
+  const unsent = { notes: latest(notes), noteBodies: latest(noteBodies), calendarEvents: latest(calendarEvents) }
   const stashMap = await readStashMap()
   stashMap[owner] = {
     stashedAt: new Date().toISOString(),

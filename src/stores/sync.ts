@@ -11,6 +11,7 @@ import { useCalendarEventsStore } from '@/stores/calendarEvents'
 import { hasLocalFirstPending } from '@/services/autoSync.service'
 import { pushLocalToCloud } from '@/services/localFirst/syncEngine.service'
 import { getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMode'
+import { SYNC_LOCK, withWebLock } from '@/utils/webLock'
 import { isPushAllowedFor } from '@/services/localFirst/dataOwner.service'
 
 export const useSyncStore = defineStore('sync', () => {
@@ -63,33 +64,36 @@ export const useSyncStore = defineStore('sync', () => {
         markError('Local data belongs to another account — reopen the app to finish account switch.')
         return
       }
-      // N7b: note/event TẠO offline nằm trong bbqone_local_* — phải push, không thì badge "synced" là giả.
-      if ((await isAuthenticated()) && (await hasLocalFirstPending())) {
-        const pushResult = await pushLocalToCloud('use-local')
-        // N3.1: partial fail không được phép thành "synced" xanh.
-        if (pushResult.errors.length > 0) {
-          throw new Error(`Sync incomplete: ${pushResult.errors.length} item(s) failed`)
+      // Nối đuôi với đồng bộ nền: hai lượt đẩy chạy song song thì lượt cũ tới sau có thể đè lượt mới.
+      await withWebLock(SYNC_LOCK, async () => {
+        // N7b: note/event TẠO offline nằm trong bbqone_local_* — phải push, không thì badge "synced" là giả.
+        if ((await isAuthenticated()) && (await hasLocalFirstPending())) {
+          const pushResult = await pushLocalToCloud('use-local')
+          // N3.1: partial fail không được phép thành "synced" xanh.
+          if (pushResult.errors.length > 0) {
+            throw new Error(`Sync incomplete: ${pushResult.errors.length} item(s) failed`)
+          }
         }
-      }
-      const account = useAccountCryptoStore()
-      // S2C1.4: chưa biết account có mã hóa không (hoặc chỉ biết qua bản session) → hỏi lại;
-      // vẫn không biết → fail-closed: bỏ qua row plaintext thay vì đẩy dạng rõ lên server.
-      if (!account.fetched || account.stale || account.statusAgeMs() > 60_000) {
-        await account.refreshStatus().catch(() => {})
-      }
-      await syncService.syncDirtyNotesFromList(
-        notes.notes,
-        notes.bodies,
-        folders.folders,
-        (id) => secure.getKey(id),
-        !account.fetched
-          ? { key: null, kid: account.getDekId() }
-          : account.isEnabled()
-            ? { key: account.getContentKey(), kid: account.getDekId() }
-            : null,
-      )
-      // N7b: calendar cũng phải sync tay được — trước đây chỉ notes.
-      await syncService.syncDirtyCalendarEventsFromList(calendarEvents.events)
+        const account = useAccountCryptoStore()
+        // S2C1.4: chưa biết account có mã hóa không (hoặc chỉ biết qua bản session) → hỏi lại;
+        // vẫn không biết → fail-closed: bỏ qua row plaintext thay vì đẩy dạng rõ lên server.
+        if (!account.fetched || account.stale || account.statusAgeMs() > 60_000) {
+          await account.refreshStatus().catch(() => {})
+        }
+        await syncService.syncDirtyNotesFromList(
+          notes.notes,
+          notes.bodies,
+          folders.folders,
+          (id) => secure.getKey(id),
+          !account.fetched
+            ? { key: null, kid: account.getDekId() }
+            : account.isEnabled()
+              ? { key: account.getContentKey(), kid: account.getDekId() }
+              : null,
+        )
+        // N7b: calendar cũng phải sync tay được — trước đây chỉ notes.
+        await syncService.syncDirtyCalendarEventsFromList(calendarEvents.events)
+      })
       // R1: ghi dấu "đã đồng bộ" xuống kho trước khi nạp lại, không thì các hàng vừa đẩy lại thành chưa đồng bộ.
       await Promise.all([notes.persistCache(), calendarEvents.persistCache()])
       await Promise.all([notes.loadAll(), calendarEvents.loadAll()])

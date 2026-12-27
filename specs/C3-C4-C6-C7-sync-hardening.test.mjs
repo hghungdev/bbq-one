@@ -209,6 +209,7 @@ const syncEngine = loadTsModule(
 
 clearAllLocalCalled = false
 setArrayAfterPush = false
+globalThis.chrome ??= { storage: { local: { get: async () => ({}), set: async () => {} } } } // QC2: pushLocalToCloud đọc cache trước khi gửi
 await syncEngine.pushLocalToCloud('use-local')
 
 check(
