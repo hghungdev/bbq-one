@@ -190,7 +190,8 @@ async function form() {
     await page.locator('.cal-month-nav__icon-btn').nth(1).click()
     await wait(500)
     await page.locator('[data-cal-date="2027-01-31"]').first().click()
-    await page.locator('.cal-modal .ds-icon-action--accent').click()
+    await page.waitForSelector('.cal-form') // U39: ngày trống mở thẳng form
+    await wait(200)
     await press('Enter')
     const err = await page.locator('.cal-form__error').innerText()
     await shot(page, 'loi-trong')
@@ -240,7 +241,7 @@ async function form() {
 /** L2: ngày lễ dương lịch — hiện đúng ngày, không lẫn vào dữ liệu; lễ âm lịch không hiện. */
 async function holidays(lang) {
   // 24/12/2026 (đã qua) có 3 việc chưa xong, 01/05/2027 có 2
-  const extra = [ev(30, '2026-12-24', 'Mua quà'), ev(31, '2026-12-24', 'Đặt bàn'), ev(32, '2026-12-24', 'Gọi mẹ'), ev(33, '2027-05-01', 'Đi biển'), ev(34, '2027-05-01', 'Đặt vé')]
+  const extra = [ev(30, '2026-12-24', 'Mua quà'), ev(31, '2026-12-24', 'Đặt bàn'), ev(32, '2026-12-24', 'Gọi mẹ'), ev(33, '2027-05-01', 'Đi biển'), ev(34, '2027-05-01', 'Đặt vé'), ev(35, '2027-09-29', 'Khám răng')]
   const s = await open({ lang, seed: { bbqone_local_calendar_events: extra } })
   try {
     const page = await s.newPage()
@@ -296,13 +297,66 @@ async function holidays(lang) {
     // Tết 06/02, Giỗ Tổ 16/04, Đoan Ngọ 09/06, Trung Thu 15/09
     ok(`[${lang}] L2: lễ ÂM lịch không hiện (Tết, Giỗ Tổ, Trung Thu)`, ['2027-02-06', '2027-04-16', '2027-06-09', '2027-09-15'].every((d) => seen[d] && seen[d].n === '') && seen['2027-04-16'].l === '10', JSON.stringify(['2027-02-06', '2027-04-16', '2027-09-15'].map((d) => seen[d])))
     const kept = Object.values((await s.sw.evaluate(() => chrome.storage.local.get('bbqone_local_calendar_events'))).bbqone_local_calendar_events)
-    ok(`[${lang}] L2: không ngày lễ nào bị ghi vào dữ liệu`, kept.length === 5, `${kept.length} sự kiện`)
+    ok(`[${lang}] L2: không ngày lễ nào bị ghi vào dữ liệu`, kept.length === 6, `${kept.length} sự kiện`)
     ok(`[lễ ${lang}] không lỗi console`, s.errors.length === 0, s.errors.slice(0, 2).join(' | '))
   } finally { await s.close() }
 }
 
+/** U39: bấm ngày trống → form luôn; ngày có sự kiện → danh sách. */
+async function emptyDay(lang) {
+  const s = await open({ lang })
+  try {
+    const page = await s.newPage()
+    const cell = (k) => page.locator(`[data-cal-date="${k}"]`).first()
+    const state = async () => { await wait(250); return page.evaluate(() => ({ form: !!document.querySelector('.cal-form'), list: !!document.querySelector('.cal-modal__body'), rows: document.querySelectorAll('.cal-modal__row').length, back: !!document.querySelector('.cal-modal__back'), focus: !!document.activeElement?.classList.contains('cal-form__title') })) }
+    // ghi lại mọi thứ từng vẽ: danh sách rỗng không được nháy lên trước form
+    await page.evaluate(() => { window.__emptySeen = 0; new MutationObserver(() => { if (document.querySelector('.cal-modal__empty')) window.__emptySeen++ }).observe(document.body, { childList: true, subtree: true }) })
+    await cell('2026-12-30').click()
+    const a = await state()
+    await shot(page, `ngay-trong-${lang}`)
+    ok(`[${lang}] U39: ngày trống → form ngay, con trỏ ở ô tên, không ‹, không nháy danh sách rỗng`, a.form && !a.list && !a.back && a.focus && (await page.evaluate(() => window.__emptySeen)) === 0, JSON.stringify(a))
+    await page.keyboard.type('Cà phê với Lan')
+    await page.keyboard.press('Enter')
+    const b = await state()
+    await page.keyboard.press('Escape')
+    await wait(200)
+    await cell('2026-12-30').click()
+    const c = await state()
+    ok(`[${lang}] U39: gõ tên + Enter là lưu; bấm lại ngày đó → danh sách như cũ`, b.list && b.rows === 1 && c.list && !c.form && c.rows === 1, JSON.stringify({ b, c }))
+    await page.locator('.cal-modal .ds-icon-action--accent').click()
+    const d = await state()
+    await page.locator('.cal-modal__back').click()
+    const e = await state()
+    ok(`[${lang}] U39: ngày có sự kiện, bấm ＋ → form có ‹, ‹ về danh sách`, d.form && d.back && e.list && e.rows === 1, JSON.stringify({ d, e }))
+    // xóa sự kiện duy nhất → ở lại danh sách rỗng; đóng rồi bấm lại → form
+    await page.locator('.cal-modal__row').hover()
+    await page.locator('.cal-modal__row .ds-icon-action--danger').click()
+    await wait(350)
+    await page.keyboard.press('Enter')
+    await wait(400)
+    if (await page.locator('.cal-modal__row').count()) await page.locator('.bbqone-overlay button').filter({ hasText: /^(Xóa|Delete)/ }).last().click()
+    const f = await state()
+    await page.keyboard.press('Escape')
+    await wait(300)
+    await cell('2026-12-30').click()
+    const g = await state()
+    await page.keyboard.press('Escape')
+    await wait(200)
+    ok(`[${lang}] U39: xóa sự kiện cuối → ở lại danh sách rỗng (form không tự bật); đóng, bấm lại → form`, f.list && !f.form && f.rows === 0 && g.form && !g.back, JSON.stringify({ f, g }))
+    // ngày chỉ có tên lễ (01/01) → form; ngày đã qua và trống → không mở
+    await cell('2027-01-01').click()
+    const h = await state()
+    await page.keyboard.press('Escape')
+    await wait(200)
+    await cell('2026-12-22').click()
+    await wait(250)
+    ok(`[${lang}] U39: ngày chỉ có tên lễ → form; ngày đã qua và trống → không mở gì`, h.form && h.focus && (await page.locator('.cal-modal').count()) === 0, JSON.stringify(h))
+    ok(`[trống ${lang}] không lỗi console`, s.errors.length === 0, s.errors.slice(0, 2).join(' | '))
+  } finally { await s.close() }
+}
+
 // Chạy song song từng nhóm để cả kịch bản dưới một phút.
-const jobs = [() => look('vi', 'light'), () => look('vi', 'dark'), () => look('en', 'light'), () => look('en', 'dark'), () => keyDay('light'), () => keyDay('dark'), toggle, noFlash, form, () => holidays('vi'), () => holidays('en')]
+const jobs = [() => look('vi', 'light'), () => look('vi', 'dark'), () => look('en', 'light'), () => look('en', 'dark'), () => keyDay('light'), () => keyDay('dark'), toggle, noFlash, form, () => holidays('vi'), () => holidays('en'), () => emptyDay('vi'), () => emptyDay('en')]
 const run = async () => { while (jobs.length) { const j = jobs.shift(); try { await j() } catch (e) { ok(`kịch bản dừng giữa chừng: ${e.message.split('\n')[0]}`, false) } } }
 await Promise.all([run(), run(), run()])
 console.log(`\n${results.filter(Boolean).length} / ${results.length} đạt`)

@@ -38,8 +38,8 @@ for (const p of INPUT) {
 
 const ev = tpl('components', 'calendar', 'CalendarEventModal.vue')
 check(
-  'U19.ev Sửa / Sự kiện mới: nút ‹ về danh sách ngày ở đầu tiêu đề (v-if="showForm", cancelForm)',
-  /<button[^>]*v-if="showForm"[^>]*@click="cancelForm"[^>]*>\s*<AppIcon name="chevron-left"/.test(ev.replace(/\n\s*/g, ' ')),
+  'U19.ev Sửa / Sự kiện mới: nút ‹ về danh sách ngày ở đầu tiêu đề (v-if="showForm …", cancelForm)',
+  /<button[^>]*v-if="showForm && dayEvents\.length > 0"[^>]*@click="cancelForm"[^>]*>\s*<AppIcon name="chevron-left"/.test(ev.replace(/\n\s*/g, ' ')),
   'chưa có ‹',
 )
 const acct = tpl('components', 'account', 'AccountEncryptionSetupModal.vue').replace(/\n\s*/g, ' ')
