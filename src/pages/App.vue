@@ -215,9 +215,13 @@
 
   function onGlobalKeydown(e: KeyboardEvent): void {
     if (e.key === 'F2') {
-      if (isTypingInEditorOrInput(e.target)) return
+      // U40: thư mục trống mở sẵn dòng tên — chưa gõ gì thì F2 vẫn là đổi tên thư mục.
+      const blankTitle = notes.newNote !== null && e.target instanceof HTMLInputElement && e.target.matches('.note-editor__title') && e.target.value === ''
+      if (!blankTitle && isTypingInEditorOrInput(e.target)) return
       e.preventDefault()
-      if (notes.activeNoteId) {
+      // U42: vừa bấm vào thư mục (ghi chú đầu tự mở) → F2 vẫn là đổi tên thư mục.
+      const onFolder = e.target instanceof HTMLElement && e.target.closest('.folder-item') !== null
+      if (notes.activeNoteId && !onFolder) {
         renamingNoteId.value = notes.activeNoteId
         renamingFolderId.value = null
         return

@@ -97,16 +97,22 @@ const displayedNotes = computed(() => {
   return list
 })
 
+/** Có ghi chú đầu danh sách và đã giải mã (vừa mở khóa thư mục thì tên còn là bản mã hóa trong chốc lát). */
+const firstReadable = computed(() => {
+  const first = displayedNotes.value[0]
+  return first !== undefined && !isEncryptedEnvelope(first.title)
+})
+
 /**
  * U42: vào thư mục là thấy ngay ghi chú đầu danh sách — bớt một lần bấm. Chỉ khi đang ở tab Ghi chú (không nạp trình tô màu lúc
  * mở popup ở tab Lịch); không giành chỗ của ghi chú đang mở hay dòng tên đang nhập.
  */
 watch(
-  () => [props.active, folders.activeFolderId, displayedNotes.value.length > 0, searching.value] as const,
-  ([active, folderId, hasNotes, isSearching]) => {
-    if (!active || !folderId || !hasNotes || isSearching || notes.activeNoteId || notes.newNote) return
-    const first = displayedNotes.value[0]
-    if (!isEncryptedEnvelope(first.title)) notes.selectNote(first.id)
+  // Từng nguồn riêng: gộp thành một mảng trong một hàm thì lần nào cũng bị coi là "đổi" → mở lại ghi chú vừa bị đóng khi khóa.
+  [() => props.active, () => folders.activeFolderId, firstReadable, searching],
+  ([active, folderId, readable, isSearching]) => {
+    if (!active || !folderId || !readable || isSearching || notes.activeNoteId || notes.newNote) return
+    notes.selectNote(displayedNotes.value[0].id)
   },
   { immediate: true },
 )

@@ -329,6 +329,17 @@ export const useNotesStore = defineStore('notes', () => {
     activeBodyId.value = null
   }
 
+  /** U40: NoteEditor đăng ký cách lưu mọi thứ đang gõ → nơi khác (khóa thư mục) gọi được trước khi bỏ khóa. */
+  let editorFlush: (() => Promise<void>) | null = null
+  function setEditorFlush(fn: (() => Promise<void>) | null): void {
+    editorFlush = fn
+  }
+  /** Chờ tối đa `maxMs`: mạng treo không được chặn việc khóa. */
+  async function flushEditor(maxMs = 3000): Promise<void> {
+    if (!editorFlush) return
+    await Promise.race([editorFlush().catch(() => {}), new Promise((resolve) => setTimeout(resolve, maxMs))])
+  }
+
   /**
    * `select` (U40): gọi khi ghi chú đã có trong RAM; trả false = người dùng đã chuyển đi chỗ khác → không giật họ về ghi chú mới.
    */
@@ -364,6 +375,7 @@ export const useNotesStore = defineStore('notes', () => {
     let note: Note
     let bodyRow: NoteBody
     let createdOffline = false
+    let halfMadeId: string | null = null
     try {
       if (holdLocal) throw HOLD_LOCAL
       note = await notesService.create({
@@ -371,12 +383,15 @@ export const useNotesStore = defineStore('notes', () => {
         folder_id: folderId,
         tags: [],
       })
+      halfMadeId = note.id
       bodyRow = await noteBodiesService.create(note.id, {
         label: bodyLabel,
         content: bodyContent,
         position: 0,
       })
     } catch (e) {
+      // U40: ghi chú đã tạo mà phần nội dung bị từ chối → gỡ đi, không thì mỗi lần thử lại thêm một ghi chú trùng.
+      if (halfMadeId) await notesService.delete(halfMadeId).catch(() => {})
       // Offline / network fail: ghi vào LocalFirst storage để autoSync push sau.
       // KHÔNG mất dữ liệu user vừa tạo.
       if (e !== HOLD_LOCAL && isOnline() && !isNetworkError(e)) throw e
@@ -396,7 +411,8 @@ export const useNotesStore = defineStore('notes', () => {
     }
     let storedNote = note
     let storedBody = bodyRow
-    if (folder?.is_secure && key) {
+    // U40: thư mục bị khóa trong lúc chờ → giữ bản mã hóa, không đưa bản rõ vào RAM.
+    if (folder?.is_secure && key && secure.getKey(folderId!) === key) {
       storedNote = {
         ...note,
         title: await decryptField(note.title, key),
@@ -419,7 +435,8 @@ export const useNotesStore = defineStore('notes', () => {
       activeBodyId.value = storedBody.id
       newNote.value = null
     }
-    if (selected || !select) isDirty.value = createdOffline
+    if (createdOffline) isDirty.value = true
+    else if (!select) isDirty.value = false
     await persistCache()
     if (createdOffline) scheduleAutoSync('note-create-offline')
     return storedNote
@@ -969,6 +986,8 @@ export const useNotesStore = defineStore('notes', () => {
     hydrateFromCache,
     newNote,
     startNewNote,
+    setEditorFlush,
+    flushEditor,
     createNote,
     createBodyForNote,
     updateNote,

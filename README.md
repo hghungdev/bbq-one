@@ -78,7 +78,7 @@ A calendar, notes and interface update. No new permission, no database migration
 - **Tidier Notes tab:** a new folder is named in place and leads straight to its first note; opening a folder shows its first note; code is coloured inside the note instead of in a second copy below it (`specs/U42-notes-tidy.spec.md`).
 - **Sign-in:** a wrong password is cleared so you type it again from the start; messages follow the interface language; the blinking cursor next to the title is gone (`specs/U41-login-wrong-password.spec.md`).
 - **Header:** logo only (`specs/U38-header-logo-only.spec.md`).
-- **Small fixes:** a note title typed while creating a note in a secure folder is no longer lost; Ctrl+N no longer creates an invisible empty note from another tab; the "Title required" message disappears as soon as you type; short Vietnamese dates are written `31/12` everywhere (some showed `31-12`).
+- **Small fixes:** locking a secure folder now saves and closes the note that is open (its text used to stay on screen); a note title typed while creating a note in a secure folder is no longer lost; Ctrl+N no longer creates an invisible empty note from another tab; the "Title required" message disappears as soon as you type; short Vietnamese dates are written `31/12` everywhere (some showed `31-12`).
 
 ## What changed in 2.5.0
 

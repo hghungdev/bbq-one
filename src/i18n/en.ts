@@ -121,6 +121,8 @@ export const en = {
   'notes.addNote': 'Add note',
   'notes.aria.addNote': 'Add note',
   'notes.title': 'Note title',
+  'notes.createRetry': 'Could not save this note. Press Enter in the title to try again.',
+  'notes.createFailed': 'Could not save the note “{title}”. Press + in its folder to try again.',
   'notes.titleRequired': 'Title is required',
   'notes.untitled': 'Untitled',
 

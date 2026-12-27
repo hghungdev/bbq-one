@@ -123,6 +123,8 @@ export const vi: Record<I18nKey, string> = {
   'notes.addNote': 'Thêm ghi chú',
   'notes.aria.addNote': 'Thêm ghi chú',
   'notes.title': 'Tiêu đề ghi chú',
+  'notes.createRetry': 'Chưa lưu được ghi chú. Bấm Enter ở dòng tên để thử lại.',
+  'notes.createFailed': 'Chưa lưu được ghi chú “{title}”. Bấm ＋ trong thư mục đó để thử lại.',
   'notes.titleRequired': 'Cần nhập tiêu đề',
   'notes.untitled': 'Chưa đặt tên',
 

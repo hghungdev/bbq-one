@@ -212,8 +212,11 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
   }
 
   async function lockFolder(folderId: string): Promise<void> {
-    deleteKey(folderId)
     const notes = useNotesStore()
+    // U40: còn khóa thì lưu nốt chữ đang gõ, rồi đóng ghi chú của thư mục này — trước đây nội dung vẫn nằm trên màn hình.
+    await notes.flushEditor()
+    if (notes.activeNote?.folder_id === folderId || notes.newNote?.folderId === folderId) notes.selectNote(null)
+    deleteKey(folderId)
     await notes.loadAll()
   }
 
