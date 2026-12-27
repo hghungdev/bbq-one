@@ -434,10 +434,10 @@ check(
 
 const lockBody = extractFn(appSrc, 'lockAccountNow') ?? ''
 check(
-  'W3 lockAccountNow: flushSave (còn key) TRƯỚC account.lockNow',
-  lockBody.includes('flushSave()') &&
+  'W3 lockAccountNow: flushEditor (U40: flushSave, tối đa 3 giây; còn key) TRƯỚC account.lockNow',
+  lockBody.includes('flushEditor()') &&
     lockBody.includes('account.lockNow(') &&
-    lockBody.indexOf('flushSave()') < lockBody.indexOf('account.lockNow('),
+    lockBody.indexOf('flushEditor()') < lockBody.indexOf('account.lockNow('),
   lockBody.replace(/\s+/g, ' ').slice(0, 160),
 )
 
