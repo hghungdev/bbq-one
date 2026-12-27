@@ -73,7 +73,7 @@ A calendar and interface update. No new permission, no database migration; the l
 
 - **Vietnamese lunar dates:** each day in the month grid shows its lunar date in the top right corner (day 1 and day 15 highlighted), and the day window shows the full lunar date with the year name, for example *29/8 Đinh Mùi*. On by default; turn it off in Settings › Calendar. Display only — events still use the regular calendar (`specs/L1-lunar-dates.spec.md`).
 - **Well-known days:** eight fixed days known around the world, such as New Year's Day, Valentine's Day, Halloween and Christmas, appear on the calendar. They are not events: they cannot be edited or deleted, are never overdue, and are not synced or backed up (`specs/L2-solar-holidays.spec.md`).
-- **Simpler event window:** the event name is now the main line, the date is short ("Sunday, December 27"), and repeated labels, counts and the date preview are gone (`specs/U37-event-form-simple.spec.md`).
+- **Simpler event window:** the event name is now the main line, the date is short ("Sunday, December 27"), and repeated labels, counts and the date preview are gone (`specs/U37-event-form-simple.spec.md`). Clicking a day without events opens the new-event form right away (`specs/U39-empty-day-opens-form.spec.md`).
 - **Header:** logo only (`specs/U38-header-logo-only.spec.md`).
 - **Small fixes:** the "Title required" message disappears as soon as you type; short Vietnamese dates are written `31/12` everywhere (some showed `31-12`).
 

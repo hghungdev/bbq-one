@@ -225,6 +225,7 @@ watch(
     validationError.value = null
     resultInfo.value = null
     isCreating.value = false
+    openFormIfEmpty()
   },
 )
 
@@ -252,6 +253,11 @@ function startCreate(): void {
   validationError.value = null
   resultInfo.value = null
   repeatFreq.value = 'none'
+}
+
+/** U39: ngày chưa có sự kiện nào của người dùng → vào thẳng form (danh sách rỗng chỉ tốn thêm một cú bấm). */
+function openFormIfEmpty(): void {
+  if (!store.activeEventId && dayEvents.value.length === 0) startCreate()
 }
 
 function startEdit(ev: CalendarEvent): void {
@@ -361,6 +367,9 @@ async function saveForm(): Promise<void> {
     busy.value = false
   }
 }
+
+// Hộp dựng lại mỗi lần mở → quyết định trước lần vẽ đầu, không nháy danh sách rỗng.
+openFormIfEmpty()
 </script>
 
 <template>
@@ -381,9 +390,9 @@ async function saveForm(): Promise<void> {
       >
         <!-- U37: đầu hộp chỉ còn ngày — giữ nguyên ở cả danh sách lẫn form; tên sự kiện là dòng lớn trong form. -->
         <header class="cal-modal__header">
-          <!-- U19: ‹ về danh sách ngày thay cho nút "Hủy" ở chân form. -->
+          <!-- U19: ‹ về danh sách ngày thay cho nút "Hủy" ở chân form. U39: ngày trống không có gì để quay về. -->
           <button
-            v-if="showForm"
+            v-if="showForm && dayEvents.length > 0"
             type="button"
             class="ds-icon-action cal-modal__back"
             :aria-label="t('calendar.modal.aria.back')"
