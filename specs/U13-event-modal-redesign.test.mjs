@@ -3,7 +3,6 @@
  *
  * Chạy:   node specs/U13-event-modal-redesign.test.mjs
  *
- * T — code thật `compactDateList` (utils/calendarRecurrence.ts).
  * S — cấu trúc template / CSS của CalendarEventModal (giao diện kiểm bằng ảnh Chromium, ROADMAP-U).
  * GREEN sau khi áp specs/U13-event-modal-redesign.spec.md.
  */
@@ -45,42 +44,7 @@ function loadTsModule(filePath, mocks = {}) {
   return mod.exports
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
-console.log('T — compactDateList: xem trước gọn (CODE THẬT)')
-
-const calendarDate = loadTsModule(path.join(ROOT, 'src', 'utils', 'calendarDate.ts'), {})
-const R = loadTsModule(path.join(ROOT, 'src', 'utils', 'calendarRecurrence.ts'), {
-  '@/utils/calendarDate': calendarDate,
-})
-const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
-const days = (n) => Array.from({ length: n }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`)
-
-if (typeof R.compactDateList !== 'function') {
-  check('T0 export compactDateList', false, 'chưa có')
-} else {
-  check('T0 export compactDateList', true)
-  check(
-    'T1 ≤ 8 ngày → hiện hết, không "+n"',
-    eq(R.compactDateList(days(8)), { shown: days(8), hidden: 0, last: null }) &&
-      eq(R.compactDateList(days(2)), { shown: days(2), hidden: 0, last: null }),
-    JSON.stringify(R.compactDateList(days(8))),
-  )
-  const c24 = R.compactDateList(days(24))
-  check(
-    'T2 24 ngày → 6 đầu + "+17" + ngày cuối (tổng vẫn 24)',
-    eq(c24, { shown: days(6), hidden: 17, last: days(24)[23] }),
-    JSON.stringify(c24),
-  )
-  const c9 = R.compactDateList(days(9))
-  check(
-    'T3 9 ngày → 6 đầu + "+2" + ngày cuối; max tùy chỉnh',
-    eq(c9, { shown: days(6), hidden: 2, last: days(9)[8] }) &&
-      eq(R.compactDateList(days(5), 4), { shown: days(2), hidden: 2, last: days(5)[4] }),
-    JSON.stringify(c9),
-  )
-  check('T4 rỗng → rỗng', eq(R.compactDateList([]), { shown: [], hidden: 0, last: null }), 'sai')
-}
-
+// U37 (đổi có chủ đích, Sir 2026-12-27 "popup quá cứng, dồn quá nhiều"): bỏ khối chip xem trước → bỏ các ca T0–T4 của compactDateList.
 // ═════════════════════════════════════════════════════════════════════════════
 console.log('\nS — CalendarEventModal')
 
@@ -108,19 +72,17 @@ check(
     /calendar\.repeat\.until/.test(tpl),
   'thiếu stepper / ngày kết thúc',
 )
+// U37 (đổi có chủ đích): không còn chip xem trước — chỉ còn dòng báo khi có ngày bị bỏ qua.
 check(
-  'S3 Xem trước = chip ngày (compactDateList), ngày bị bỏ qua đánh dấu riêng',
-  /compactDateList\(/.test(script) &&
-    /cal-form__chip--skip/.test(tpl) &&
-    /calendar\.repeat\.previewCount/.test(tpl) &&
-    !/repeatPreview/.test(modal),
-  'xem trước vẫn là một câu dài',
+  'S3 Không khối xem trước; ngày đã đủ → một dòng báo (previewSkip)',
+  !/compactDateList|cal-form__chip/.test(modal) && /v-if="repeatFullDays\.length > 0"[\s\S]{0,250}calendar\.repeat\.previewSkip/.test(tpl),
+  'còn khối xem trước / thiếu dòng báo',
 )
 // U15 (đổi có chủ đích): "Xóa" ở chân Sửa sự kiện từ nút chữ đỏ → icon 🗑 (giống danh sách ngày).
 check(
-  'S4 Chân: "Lưu" = ds-primary (đếm "Tạo n sự kiện" khi lặp); ‹ về danh sách (U19); sửa có 🗑 (U15)',
+  'S4 Chân: "Lưu" = ds-primary (U37: luôn là "Lưu", số lần đã có ngay trên); ‹ về danh sách (U19); sửa có 🗑 (U15)',
   /class="ds-primary[^"]*"[^>]*type="submit"|type="submit"[^>]*class="ds-primary/.test(tpl) &&
-    /calendar\.repeat\.saveN/.test(tpl) &&
+    !/calendar\.repeat\.saveN/.test(tpl) &&
     // U19 (đổi có chủ đích): bỏ "Hủy" ở chân — về danh sách bằng ‹ ở đầu tiêu đề.
     /@click="cancelForm"[\s\S]{0,80}name="chevron-left"/.test(tpl) &&
     /ds-icon-action--danger[\s\S]{0,300}requestDeleteActive[\s\S]{0,80}name="trash"/.test(tpl),
@@ -154,8 +116,8 @@ check(
   'chưa focus / chưa có bộ đếm',
 )
 check(
-  'S8 Tiêu đề: danh sách = ngày đủ thứ; form có dòng ngày phụ',
-  /weekday: 'long'/.test(script) && !/calendar\.modal\.title\.list/.test(modal) && /cal-modal__subtitle/.test(tpl),
+  'S8 Tiêu đề hộp = ngày đủ thứ ở cả danh sách lẫn form (U37: bỏ dòng ngày phụ)',
+  /weekday: 'long'/.test(script) && !/calendar\.modal\.title\.list/.test(modal) && /class="cal-modal__title">\s*\{\{ longDate\(activeDateKey\) \}\}/.test(tpl) && !/cal-modal__subtitle/.test(tpl),
   'tiêu đề chưa đổi',
 )
 
@@ -170,13 +132,9 @@ const vi = read('src', 'i18n', 'vi.ts')
 const en = read('src', 'i18n', 'en.ts')
 const keys = [
   'calendar.modal.section.events',
-  'calendar.repeat.previewCount',
   'calendar.repeat.until',
-  'calendar.repeat.saveN',
   'calendar.repeat.decrease',
   'calendar.repeat.increase',
-  'calendar.repeat.skipChip',
-  'calendar.repeat.moreDates',
 ]
 const missing = keys.filter((k) => !vi.includes(`'${k}'`) || !en.includes(`'${k}'`))
 check(

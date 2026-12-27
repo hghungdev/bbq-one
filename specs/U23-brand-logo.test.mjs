@@ -55,12 +55,13 @@ const app = read('src', 'pages', 'App.vue')
 const tpl = app.slice(app.indexOf('<template>'), app.lastIndexOf('</template>')).replace(/\n\s*/g, ' ')
 // U25 (đổi có chủ đích): logo 28 → 32 px (cùng cỡ avatar / nút header; ảnh đã cắt sát).
 // U26 (đổi có chủ đích): thêm srcset 1x / 2x.
-const brand = /<span class="shell__brand"> <img class="shell__brand-logo" :src="brandLogo" :srcset="brandLogoSrcset" alt="" width="32" height="32" \/> <span class="shell__brand-name">BBQOne<\/span> <\/span>/g
+// U38 (đổi có chủ đích, Sir 2026-12-27): bỏ chữ "BBQOne" cạnh logo — tên chuyển vào alt + title.
+const brand = /<img class="shell__brand-logo" :src="brandLogo" :srcset="brandLogoSrcset" alt="BBQOne" title="BBQOne" width="32" height="32" \/>/g
 const headerLeft = (/<div class="shell__header-left">[\s\S]*?<\/div>/.exec(tpl) ?? [''])[0]
 const drawerHead = (/<div class="shell__drawer-head">[\s\S]*?<\/span> <\/span> <\/div>/.exec(tpl) ?? [''])[0]
 // U28 (đổi có chủ đích): bảng ☰ đã gỡ → cụm logo chỉ còn ở header (2 → 1).
 check(
-  'U23.4 header: cụm logo (alt="" — trang trí) + tên "BBQOne"; bảng ☰ đã gỡ (U28)',
+  'U23.4 header: chỉ logo, tên "BBQOne" ở alt + title (U38); bảng ☰ đã gỡ (U28)',
   (tpl.match(brand) ?? []).length === 1 &&
     /shell__brand-logo/.test(headerLeft) && drawerHead === '' &&
     /import brandLogo from '@\/assets\/brand\/bbqone-logo\.png'/.test(app),
@@ -69,12 +70,11 @@ check(
 const css = app.slice(app.indexOf('<style'))
 const rule = (sel) => (new RegExp(`\\${sel} \\{[^}]*\\}`).exec(css) ?? [''])[0]
 check(
-  'U23.5 CSS: logo 32 × 32 (U25) không co; tên màu chữ thường (không còn --accent)',
+  'U23.5 CSS: logo 32 × 32 (U25) không co; đã dọn CSS của chữ cạnh logo (U38)',
   /width: 32px/.test(rule('.shell__brand-logo')) && /height: 32px/.test(rule('.shell__brand-logo')) &&
     /flex: 0 0 auto/.test(rule('.shell__brand-logo')) &&
-    /color: var\(--text-primary\)/.test(rule('.shell__brand-name')) &&
-    !/--accent/.test(rule('.shell__brand') + rule('.shell__brand-name')),
-  `${rule('.shell__brand-logo')} | ${rule('.shell__brand-name')}`,
+    !/shell__brand-name|class="shell__brand"/.test(app),
+  rule('.shell__brand-logo'),
 )
 
 console.log('\n──────────────────────────────────────────────')

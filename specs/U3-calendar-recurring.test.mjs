@@ -259,7 +259,6 @@ const keys = [
   'calendar.repeat.monthly',
   'calendar.repeat.yearly',
   'calendar.repeat.count',
-  'calendar.repeat.preview',
   'calendar.repeat.previewSkip',
   'calendar.repeat.resultSkipped',
 ]
