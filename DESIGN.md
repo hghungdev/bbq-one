@@ -361,7 +361,6 @@ Shared pattern:
 | Secure folder | `src/components/folders/SecureFolderModal.vue` |
 | Move note | `src/components/notes/MoveNoteModal.vue` |
 | Calendar event | `src/components/calendar/CalendarEventModal.vue` |
-| Delete backup | `src/components/bookmarks/DeleteBackupModal.vue` |
 | Delete folder | `src/components/folders/DeleteFolderModal.vue` |
 
 **Settings modal layout:**
@@ -415,7 +414,7 @@ Upcoming (1-day) banner dismiss state: `chrome.storage.session` via `calendarBan
 | Notes | `Sidebar`, `NoteList`, `NoteItem`, `NoteEditor` (title line + in-place code colours), `MoveNoteModal` |
 | Folders | `FolderItem`, `SecureFolderModal`, `DeleteFolderModal` |
 | List row actions | `ListItemSettingsMenu` on `FolderItem` / `NoteItem` (gear → rename / move / delete). Folder secure actions stay on **right-click** context menu. |
-| Bookmarks | `BookmarkTab`, `BookmarkTree`, `PinKeypad`, `DeleteBackupModal` |
+| Bookmarks | `BookmarkTab`, `BookmarkTree`, `BookmarkLink`; restore runs in the service worker (`services/bookmarkRestore.service.ts`) |
 
 **Move note (v1):** `notes.moveNoteToFolder(noteId, targetFolderId)` — only **non-secure → non-secure**. Store rejects secure source/target (`SECURE_FOLDER_MOVE_UNSUPPORTED`). No DB migration; uses existing `folder_id` + sync/RPC. Secure-folder moves (re-encrypt title + bodies) are out of scope for v1.
 

@@ -98,6 +98,8 @@ const storeMod = tryLoad('src/stores/bookmarks.ts', {
   vue,
   '@/constants/storage': { BOOKMARKS_CACHE_KEY: 'bbqone_bookmarks_cache' },
   '@/services/bookmarks.service': { bookmarksService: service },
+  // B1 (vá mock): khôi phục chạy ở service worker — không liên quan xóa tất cả.
+  '@/services/bookmarkRestore.service': {},
   '@/services/networkReachability.service': { isOnline: () => true },
   '@/stores/undoToast': { useUndoToastStore: () => ({ schedule: async () => {} }) },
   '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },

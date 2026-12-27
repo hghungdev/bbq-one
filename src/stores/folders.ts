@@ -44,7 +44,12 @@ export const useFoldersStore = defineStore('folders', () => {
     }
   }
 
+  /** U43: tăng mỗi lần đăng xuất — lượt tải bắt đầu trước đó mà về muộn thì bỏ. */
+  let signOuts = 0
+
   async function loadAll(signedOut = false): Promise<void> {
+    if (signedOut) signOuts++
+    const started = signOuts
     loadError.value = null
     try {
       await hydrateFromCache()
@@ -55,6 +60,7 @@ export const useFoldersStore = defineStore('folders', () => {
         NETWORK_LOAD_MS,
         'Load folders timed out',
       )
+      if (started !== signOuts) return
       // U40: thư mục vừa tạo trong lúc lượt tải còn chạy chưa có trong bản chụp → giữ, không thì ghi chú đang gõ mất chỗ.
       const created = folders.value.filter((f) => !known.has(f.id) && !fresh.some((x) => x.id === f.id))
       folders.value = sortFoldersByUpdatedDesc([...fresh, ...created])

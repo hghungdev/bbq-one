@@ -42,7 +42,7 @@ watch(
 )
 
 function onKeydown(e: KeyboardEvent): void {
-  if (e.key === 'Escape' && !props.busy) {
+  if (e.key === 'Escape') {
     e.preventDefault()
     emit('close')
   }
@@ -77,7 +77,6 @@ function onPick(folderId: string): void {
             <IconButton
               variant="default"
               :label="t('common.close')"
-              :disabled="busy"
               @click="emit('close')"
             >
               <AppIcon name="close" :size="18" />

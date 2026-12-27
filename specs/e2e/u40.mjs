@@ -488,14 +488,32 @@ async function rename() {
     ok('U44 Hai máy cùng đổi tên: bản máy kia thắng, bản của mình được cất lại', n.title === 'Máy kia đặt' && /Mình đặt/.test(JSON.stringify(await s.sw.evaluate(() => chrome.storage.local.get('bbqone_conflict_backups')))), n.title)
   } finally { await s.close() }
 }
+async function lateAndMany() {
+  const s = await open({ online: seed2 })
+  try { // đăng xuất trong lúc lượt tải 5 giây còn chạy
+    const { rest, page } = s; await page.locator('.note-item__main').first().waitFor({ timeout: 8000 }); await page.close(); rest.getDelay = 5000
+    const p = await s.newPage(); await p.locator('.shell__rail-item').nth(1).click(); await wait(300); await signOut(p); await wait(9000)
+    const t = await p.locator('body').innerText(), disk = JSON.stringify(await s.sw.evaluate(() => chrome.storage.local.get(['folders_cache', 'notes_cache', 'calendar_events_cache'])))
+    ok('U43 Đăng xuất trong lúc đang tải: thư mục, ghi chú không quay lại', !/Alpha|Bravo|Công việc/.test(t + disk), JSON.stringify([/Alpha/.test(t), /Công việc/.test(t), /Công việc/.test(disk)]))
+  } finally { await s.close() }
+  const m = await open({ online: (r) => { seed2(r); for (let i = 10; i < 5010; i++) { const x = note(i, `N${i}`, '<p>x</p>'); x.b.id = id(i + 100000); for (const [t, v] of [['notes', x.n], ['note_bodies', x.b]]) { const { __synced, ...q } = v; r.db[t].push({ ...q, synced_at: iso, user_id: 'x' }) } } } })
+  try {
+    await wait(4000); await m.page.close(); const p = await m.ctx.newPage()
+    await p.addInitScript(() => { window.__long = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long = Math.max(window.__long, e.duration) }).observe({ entryTypes: ['longtask'] }) })
+    await p.goto(`chrome-extension://${m.sw.url().split('/')[2]}/index.html`); await wait(9000); const long = await p.evaluate(() => window.__long)
+    ok('U43 5.000 ghi chú: mở app không đứng quá 2 giây', long < 2000, `${Math.round(long)} ms`); console.log(`   (lâu nhất ${Math.round(long)} ms)`)
+  } finally { await m.close() }
+}
 async function signOuts() {
   for (const kind of ['mất mạng', 'máy chủ treo']) {
     const s = await open({ online: seed2 })
     try {
       const { ctx, page: p, rest, store } = s
       await p.locator('.note-item__main').first().waitFor({ timeout: 8000 })
+      const other = await s.newPage(); await other.locator('.shell__rail-item').nth(1).click(); await other.locator('.note-item__main').first().waitFor({ timeout: 8000 }); await p.bringToFront()
       if (kind === 'mất mạng') { rest.down = true; await ctx.setOffline(true); await wait(300) } else rest.hangLogout = true
       await signOut(p); await wait(9000)
+      const second = await other.locator('body').innerText(); ok(`U43 Đăng xuất khi ${kind}: cửa sổ thứ hai cũng không còn ghi chú`, !/Alpha|Bravo/.test(second), second.slice(0, 120)); await other.close()
       const now = await p.locator('body').innerText(), disk = JSON.stringify([await store('notes_cache'), await store('note_bodies_cache')])
       const p2 = await s.newPage(); await p2.locator('.shell__rail-item').nth(1).click(); await wait(700)
       const again = await p2.locator('body').innerText()
@@ -503,7 +521,7 @@ async function signOuts() {
     } finally { await s.close() }
   }
 }
-const jobs = [rename, conflict, signOuts, stalePull, lostLocal, lostOnline, restoreDraft, () => tidy('vi', 'light'), () => tidy('en', 'dark'), () => basic('vi', 'light'), () => basic('vi', 'dark'), () => basic('en', 'light'), slow, switching, secure]
+const jobs = [lateAndMany, rename, conflict, signOuts, stalePull, lostLocal, lostOnline, restoreDraft, () => tidy('vi', 'light'), () => tidy('en', 'dark'), () => basic('vi', 'light'), () => basic('vi', 'dark'), () => basic('en', 'light'), slow, switching, secure]
 if (process.env.ONLY) jobs.splice(0, jobs.length, ...jobs.filter((j) => process.env.ONLY.split(',').includes(j.name)))
 const run = async () => { while (jobs.length) { const j = jobs.shift(); try { await j() } catch (e) { ok(`kịch bản dừng giữa chừng: ${e.message.split('\n')[0]}`, false) } } }
 await Promise.all([run(), run(), run()])

@@ -6,9 +6,10 @@ import type { BookmarkNode } from '@/types/bookmark'
 const KEY = LOCAL_STORAGE_KEYS.bookmarks
 
 export const localBookmarksService = {
+  /** Mọi bản đang lưu, mới nhất trước (B4 — trước đây chỉ 20 bản đầu, bản cũ hơn không thấy và không xóa được). */
   async listBackups(): Promise<LocalBookmark[]> {
     const arr = await localStore.getArray<LocalBookmark>(KEY)
-    return [...arr].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 20)
+    return [...arr].sort((a, b) => b.created_at.localeCompare(a.created_at))
   },
 
   async saveBackup(tree: BookmarkNode[], label?: string): Promise<LocalBookmark> {

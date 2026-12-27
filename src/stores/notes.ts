@@ -276,7 +276,12 @@ export const useNotesStore = defineStore('notes', () => {
       : null
   }
 
+  /** U43: tăng mỗi lần đăng xuất — lượt tải bắt đầu trước đó mà về muộn thì bỏ. */
+  let signOuts = 0
+
   async function loadAll(signedOut = false): Promise<void> {
+    if (signedOut) signOuts++
+    const started = signOuts
     loadError.value = null
     try {
       const disk = await hydrateFromCache()
@@ -291,10 +296,12 @@ export const useNotesStore = defineStore('notes', () => {
         NETWORK_LOAD_MS,
         'Load notes timed out',
       )
+      if (started !== signOuts) return
       // Không đè row đang dirty (sửa offline chưa push) bằng bản server cũ.
       // U43: vừa xóa ở đây trong lúc đang tải → bản chụp cũ không được làm nó hiện lại.
-      const keptNotes = freshNotes.filter((n) => !before.notes.has(n.id) || notes.value.some((x) => x.id === n.id))
-      const keptBodies = freshBodies.filter((b) => !before.bodies.has(b.id) || bodies.value.some((x) => x.id === b.id))
+      const here = new Set([...notes.value, ...bodies.value].map((r) => r.id))
+      const keptNotes = freshNotes.filter((n) => !before.notes.has(n.id) || here.has(n.id))
+      const keptBodies = freshBodies.filter((b) => !before.bodies.has(b.id) || here.has(b.id))
       const mergedNotes = mergeFreshWithDirtyLocal(keptNotes, notes.value, (n) => isRowDirty(n) || changedSince(before.notes, n))
       const mergedBodies = mergeFreshWithDirtyLocal(keptBodies, bodies.value, (b) => isRowDirty(b) || changedSince(before.bodies, b))
       // P5: lần tải không mang gì mới — RAM lẫn đĩa đã đúng như bản gộp → không gán lại (cả danh sách tính lại),
@@ -536,8 +543,10 @@ export const useNotesStore = defineStore('notes', () => {
       const ts = nextLocalUpdatedAt(prev)
       const at = notes.value.findIndex((n) => n.id === id)
       if (at === -1) return
+      // U43: thư mục vừa bị khóa trong lúc chờ mạng → giữ tên đã mã hóa (như nội dung).
+      const folderKeyGone = !!prev.folder_id && isEncryptedEnvelope(payload.title ?? '') && !acctUpd && !useSecureFolderStore().getKey(prev.folder_id)
       notes.value[at] =
-        acctUpd && !keyStillHeld(acctUpd.key)
+        folderKeyGone || (acctUpd && !keyStillHeld(acctUpd.key))
           ? { ...notes.value[at], ...payload, updated_at: ts }
           : { ...prev, ...updates, updated_at: ts }
       isDirty.value = true

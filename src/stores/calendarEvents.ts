@@ -121,19 +121,28 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
     return Array.isArray(stored) ? (stored as CalendarEvent[]) : null
   }
 
+  /** U43: tăng mỗi lần đăng xuất — lượt tải bắt đầu trước đó mà về muộn thì bỏ. */
+  let signOuts = 0
+
   async function loadAll(signedOut = false): Promise<void> {
+    if (signedOut) signOuts++
+    const started = signOuts
     loadError.value = null
     try {
       const disk = await hydrateFromCache()
       if (!isOnline() && !signedOut) return
+      const before = new Set(events.value.map((e) => e.id))
       const fresh = await withTimeout(
         calendarEventsService.getAll(),
         NETWORK_LOAD_MS,
         'Load calendar timed out',
       )
+      if (started !== signOuts) return
       // Không đè row đang dirty (sửa offline chưa push) bằng bản server cũ.
+      // U43: sự kiện vừa xóa ở đây trong lúc đang tải không hiện lại.
+      const here = new Set(events.value.map((e) => e.id))
       const merged = mergeFreshWithDirtyLocal(
-        withNormalizedDates(fresh),
+        withNormalizedDates(fresh.filter((e) => !before.has(e.id) || here.has(e.id))),
         events.value,
         isCalendarEventDirty,
       )

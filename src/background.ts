@@ -2,6 +2,12 @@ import {
   bootstrapBookmarkBaseline,
   scheduleBookmarkAutoBackup,
 } from '@/services/bookmarkAutoBackup.service'
+import {
+  isRestoreBookmarksMessage,
+  isSettleBookmarkRestoreMessage,
+  restoreBookmarks,
+  settleBookmarkRestore,
+} from '@/services/bookmarkRestore.service'
 import { syncService } from '@/services/sync.service'
 import {
   hasPendingSyncWork,
@@ -159,6 +165,8 @@ chrome.contextMenus.onClicked.addListener((info) => {
 })
 
 wireBookmarkAutoBackup()
+// B3: worker bị tắt giữa lúc khôi phục bookmark → làm nốt hoặc hoàn lại ngay khi chạy lại.
+void settleBookmarkRestore()
 initAutoSyncOnNetworkRestore()
 void flushOrphanedPendingDeleteCommits('respect-expiry').then(scheduleOrphanExpiryAlarm)
 
@@ -247,6 +255,17 @@ chrome.runtime.onMessage.addListener((msg: unknown, _sender, sendResponse) => {
       }
       if (isCancelClipboardClearMessage(msg)) {
         await cancelClipboardClear()
+        sendResponse({ ok: true })
+        return
+      }
+      if (isRestoreBookmarksMessage(msg)) {
+        const result = await restoreBookmarks(msg.tree)
+        scheduleBookmarkAutoBackup() // các lần hẹn trong lúc khôi phục đã bị bỏ qua
+        sendResponse(result)
+        return
+      }
+      if (isSettleBookmarkRestoreMessage(msg)) {
+        await settleBookmarkRestore()
         sendResponse({ ok: true })
         return
       }

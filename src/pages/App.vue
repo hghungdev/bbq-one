@@ -28,7 +28,7 @@
   import { useCalendarPrefsStore } from '@/stores/calendarPrefs'
   import { useBookmarksStore } from '@/stores/bookmarks'
   import { maybeAutoBackup } from '@/services/backupFile.service'
-  import { BBQ_RESTORE_EPOCH_KEY, BBQ_WELCOME_SEEN_KEY } from '@/constants/storage'
+  import { BBQ_AUTH_LOGGED_IN_KEY, BBQ_RESTORE_EPOCH_KEY, BBQ_WELCOME_SEEN_KEY } from '@/constants/storage'
   import { isDialogOpen } from '@/utils/dialogs'
   import { shouldShowWelcome, storedRowCount } from '@/utils/welcome'
   import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
@@ -345,6 +345,7 @@
     }, 1500)
     chrome.storage.onChanged.addListener(onRestoreEpochChanged)
     chrome.storage.onChanged.addListener(onAccountSessionChanged)
+    chrome.storage.onChanged.addListener(onSignedOutElsewhere)
     // Không có ai đăng nhập → không được còn trạng thái/DEK account trong session.
     if (auth.initialized && !isAuthenticated.value) await clearAccountSession()
     await refreshAccountCryptoStatus()
@@ -381,6 +382,7 @@
     stopNetworkListener?.()
     chrome.runtime.onMessage.removeListener(onAutoSyncMessage)
     chrome.storage.onChanged.removeListener(onAccountSessionChanged)
+    chrome.storage.onChanged.removeListener(onSignedOutElsewhere)
     if (accountStatusTimer) clearInterval(accountStatusTimer)
   })
 
@@ -396,7 +398,11 @@
       // muộn không được xóa trạng thái của phiên mới); lockAccountNow không bao giờ ném.
       void (async () => {
         await lockAccountNow({ clearSession: false })
-        if (!isAuthenticated.value) account.clearStatus()
+        if (isAuthenticated.value) return
+        secure.lockAll()
+        account.clearStatus()
+        // U43: như onLogout — cửa sổ này cũng không được giữ ghi chú của tài khoản vừa thoát.
+        await Promise.all([folders.loadAll(true), notes.loadAll(true), calendarEvents.loadAll(true)])
       })()
     }
   })
@@ -459,6 +465,10 @@
       account.unlockModalOpen = false
       await onAccountUnlocked()
     })
+  }
+
+  function onSignedOutElsewhere(changes: Record<string, chrome.storage.StorageChange>, area: string): void {
+    if (area === 'local' && changes[BBQ_AUTH_LOGGED_IN_KEY]?.newValue === false) void auth.followSignOut()
   }
 
   /** "Khóa ngay" / hết hạn: lưu edit đang chờ (còn key) → đóng ghi chú → khóa. */

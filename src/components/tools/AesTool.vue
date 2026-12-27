@@ -10,6 +10,7 @@ import RetroButton from '@/components/ui/RetroButton.vue'
 import RandomPasswordPanel from '@/components/tools/RandomPasswordPanel.vue'
 import SitePasswordPanel from '@/components/tools/SitePasswordPanel.vue'
 import { useLangStore } from '@/stores/uiLang'
+import { requestClipboardClearCancel } from '@/services/clipboardClear.service'
 import { copySecretToClipboard, copyTextToClipboard, guardSecretCopy } from '@/utils/clipboard'
 import { secureFolderPasswordIssue } from '@/utils/passwordStrength'
 import {
@@ -257,7 +258,10 @@ function markCopied(target: Pane, what: 'output' | 'password', isSecret: boolean
 
 /** Ctrl+C / Ctrl+X / menu chuột phải: mật khẩu và văn bản đã giải mã là bí mật; chuỗi đã mã hóa thì không. */
 function onManualCopy(what: 'output' | 'password', e: ClipboardEvent): void {
-  if (what === 'output' && mode.value !== 'decrypt') return
+  if (what === 'output' && mode.value !== 'decrypt') {
+    void requestClipboardClearCancel() // như nút Sao chép: chuỗi đã mã hóa không phải bí mật
+    return
+  }
   if (guardSecretCopy(e)) markCopied(pane.value, what, true)
 }
 

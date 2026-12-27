@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import IconButton from '@/components/ui/IconButton.vue'
 import { useLangStore } from '@/stores/uiLang'
 import AppIcon from '@/components/ui/AppIcon.vue'
+import { keepTabInside } from '@/utils/dialogs'
 
 const props = defineProps<{
   open: boolean
@@ -54,6 +55,7 @@ function onKeydown(e: KeyboardEvent): void {
  */
 function onPanelKeydown(e: KeyboardEvent): void {
   e.stopPropagation()
+  keepTabInside(e, panelRef.value)
   if (e.key === 'Escape') {
     e.preventDefault()
     dismiss()
@@ -64,7 +66,8 @@ watch(
   () => props.open,
   (open) => {
     if (open) {
-      queueMicrotask(() => panelRef.value?.focus())
+      // B9: ô trong slot gắn `data-autofocus` thì con trỏ vào sẵn ô đó.
+      queueMicrotask(() => (panelRef.value?.querySelector<HTMLElement>('[data-autofocus]') ?? panelRef.value)?.focus())
     }
   },
 )

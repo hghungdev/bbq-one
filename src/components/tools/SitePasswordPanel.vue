@@ -173,7 +173,7 @@ function onKeydown(e: KeyboardEvent): void {
   if (e.key !== 'Enter' || e.isComposing) return
   if (!(e.target instanceof HTMLInputElement) || e.target.id === 'sitepw-output') return
   e.preventDefault()
-  void run()
+  if (!e.repeat) void run()
 }
 
 function clearAll(): void {

@@ -4,7 +4,8 @@ import { unwrapBookmarkRoot } from '@/utils/bookmarkTree'
 import type { BookmarkBackup, BookmarkGlobalHit, BookmarkNode } from '@/types/bookmark'
 import { isAuthenticated } from '@/services/localFirst/authMode'
 import { localBookmarksService } from '@/services/localFirst/localBookmarks.service'
-import { filterUnsafeBookmarks } from '@/utils/safeUrl'
+import { foldText } from '@/utils/foldText'
+import { BOOKMARK_WRITE_LOCK, tryWebLock } from '@/utils/webLock'
 
 /** Hàng raw từ Supabase (`encrypted` / `payload_*`: di sản Bookmark PIN đã gỡ — S3a). */
 interface BookmarkBackupRow {
@@ -25,7 +26,10 @@ export const bookmarksService = {
     return chrome.bookmarks.getTree() as unknown as BookmarkNode[]
   },
 
-  /** Lấy danh sách backup từ Supabase (20 gần nhất) hoặc local storage khi chưa đăng nhập */
+  /**
+   * Danh sách backup từ Supabase (máy chủ chỉ giữ 20 bản mới nhất mỗi tài khoản — trigger trim_bookmark_backups) hoặc
+   * kho máy khi chưa đăng nhập.
+   */
   async listBackups(): Promise<BookmarkBackup[]> {
     if (!(await isAuthenticated())) {
       const localBackups = await localBookmarksService.listBackups()
@@ -101,39 +105,12 @@ export const bookmarksService = {
     if (error) throw new Error(error.message)
   },
 
-  /** Xóa toàn bộ bookmark hiện có (giữ các folder gốc của Chromium: bar / Other / Mobile — chỉ xóa con). */
-  async deleteAllFromBrowser(): Promise<void> {
-    await removeChildrenOfRootTopFolders()
-  },
-
-  /** Restore: ghi lại toàn bộ bookmark tree vào Chrome
-   *  Chiến lược: xóa hết children của các folder top-level hiện tại (bar / Other / …), rồi import lại.
-   *  Quan trọng: không dùng `id` từ bản snapshot (backup) làm parentId — ID chỉ có hiệu lực
-   *  trong profile đã chụp; profile/trình duyệt khác có ID khác → Chrome lỗi "Can't find parent bookmark for id".
-   *  Ghép từng folder top của backup với folder top của cây live theo đúng thứ tự `getTree()` (ổn định trong Chromium).
+  /**
+   * Xóa toàn bộ bookmark hiện có (giữ các folder gốc của Chromium: bar / Other / Mobile — chỉ xóa con).
+   * Đang khôi phục → `false`, chưa xóa gì.
    */
-  async restoreToChrome(input: BookmarkNode[]): Promise<{ skipped: number }> {
-    // SEC-4: chỉ tạo lại link http(s) / ftp / file — bản sao lưu (Supabase / kho máy) có thể bị cài bookmarklet độc.
-    const { tree, skipped } = filterUnsafeBookmarks(input)
-    await removeChildrenOfRootTopFolders()
-    const liveRoots = (
-      (await chrome.bookmarks.getTree()) as unknown as BookmarkNode[]
-    )[0]
-    const backupRoot = tree[0]
-    if (!liveRoots?.children?.length || !backupRoot?.children?.length) return { skipped }
-
-    const liveTop = liveRoots.children
-    const backupTop = backupRoot.children
-    const pairs = Math.min(liveTop.length, backupTop.length)
-    for (let i = 0; i < pairs; i++) {
-      const liveFolderId = liveTop[i].id
-      const backupFolder = backupTop[i]
-      if (!backupFolder) continue
-      if (backupFolder.children?.length) {
-        await importChildren(liveFolderId, backupFolder.children)
-      }
-    }
-    return { skipped }
+  async deleteAllFromBrowser(): Promise<boolean> {
+    return tryWebLock(BOOKMARK_WRITE_LOCK, removeChildrenOfRootTopFolders)
   },
 
   /** Export ra file HTML (Netscape Bookmark Format) — compatible mọi browser */
@@ -172,13 +149,12 @@ export const bookmarksService = {
 
   /** Lọc tree theo chuỗi (title + url), giữ cấu trúc thư mục nếu có nhánh khớp. */
   filterBookmarkTreeByQuery(nodes: BookmarkNode[], query: string): BookmarkNode[] {
-    const needle = query.trim().toLowerCase()
+    const needle = foldText(query.trim())
     if (!needle) return nodes
 
     function walk(n: BookmarkNode): BookmarkNode | null {
       if (n.url) {
-        const hay = `${n.title}\t${n.url}`.toLowerCase()
-        return hay.includes(needle) ? n : null
+        return foldText(`${n.title}\t${n.url}`).includes(needle) ? n : null
       }
       const kids = n.children
       const nextChildren: BookmarkNode[] = []
@@ -188,7 +164,7 @@ export const bookmarksService = {
           if (w) nextChildren.push(w)
         }
       }
-      const folderTitleHit = n.title.toLowerCase().includes(needle)
+      const folderTitleHit = foldText(n.title).includes(needle)
       if (folderTitleHit || nextChildren.length > 0) {
         return { ...n, children: nextChildren }
       }
@@ -205,40 +181,49 @@ export const bookmarksService = {
 
   /**
    * Tìm kiếm toàn cục: gom mọi URL bookmark trong LIVE + từng bản backup (tree JSON),
-   * khớp theo path / title / url (không phân biệt hoa thường).
+   * khớp theo path / title / url (không phân biệt hoa thường, dấu).
+   * B11: mỗi bookmark (tên + link) hiện một lần — ở trình duyệt nếu còn, không thì ở bản sao lưu mới nhất có nó.
    */
   searchBookmarkGlobalHits(
     query: string,
     liveTree: BookmarkNode[],
     backups: BookmarkBackup[],
   ): BookmarkGlobalHit[] {
-    const needle = query.trim().toLowerCase()
+    const needle = foldText(query.trim())
     if (!needle) return []
 
     function rowMatches(path: string, title: string, url: string): boolean {
-      const hay = `${path}\t${title}\t${url}`.toLowerCase()
-      return hay.includes(needle)
+      return foldText(`${path}\t${title}\t${url}`).includes(needle)
     }
 
     const out: BookmarkGlobalHit[] = []
+    /** Tên + link đã hiện ở nguồn trước. */
+    const shown = new Set<string>()
 
     function pushFromRows(
       rows: { id: string; title: string; url: string; path: string }[],
       sourceKey: 'live' | string,
       sourceLabel: string,
     ): void {
+      /** Cùng nguồn: chỉ gộp bản trùng trong cùng thư mục — ở hai thư mục là hai chỗ khác nhau. */
+      const here = new Set<string>()
+      const keys: string[] = []
       for (const r of rows) {
-        if (rowMatches(r.path, r.title, r.url)) {
-          out.push({
-            sourceKey,
-            sourceLabel,
-            id: r.id,
-            title: r.title,
-            url: r.url,
-            path: r.path,
-          })
-        }
+        const key = `${r.title}\t${r.url}`
+        const place = `${r.path}\t${r.url}`
+        if (shown.has(key) || here.has(place) || !rowMatches(r.path, r.title, r.url)) continue
+        here.add(place)
+        keys.push(key)
+        out.push({
+          sourceKey,
+          sourceLabel,
+          id: r.id,
+          title: r.title,
+          url: r.url,
+          path: r.path,
+        })
       }
+      for (const key of keys) shown.add(key)
     }
 
     pushFromRows(
@@ -267,18 +252,6 @@ async function removeChildrenOfRootTopFolders(): Promise<void> {
     const existing = await chrome.bookmarks.getChildren(topFolder.id).catch(() => [])
     for (const child of existing) {
       await chrome.bookmarks.removeTree(child.id).catch(() => {})
-    }
-  }
-}
-
-// Helper: đệ quy import children
-async function importChildren(parentId: string, nodes: BookmarkNode[]): Promise<void> {
-  for (const node of nodes) {
-    if (node.url) {
-      await chrome.bookmarks.create({ parentId, title: node.title, url: node.url })
-    } else {
-      const created = await chrome.bookmarks.create({ parentId, title: node.title })
-      if (node.children) await importChildren(created.id, node.children)
     }
   }
 }

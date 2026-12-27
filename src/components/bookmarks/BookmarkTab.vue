@@ -1,22 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import SectionHeader from '@/components/ui/SectionHeader.vue'
 import InlineSearch from '@/components/ui/InlineSearch.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import DeleteBackupModal from '@/components/bookmarks/DeleteBackupModal.vue'
 import RetroConfirm from '@/components/ui/RetroConfirm.vue'
 import { bookmarksService } from '@/services/bookmarks.service'
 import { useBookmarksStore } from '@/stores/bookmarks'
 import { useLangStore } from '@/stores/uiLang'
 import type { BookmarkGlobalHit } from '@/types/bookmark'
 import { buildBookmarkBackupLabel } from '@/utils/bookmarkBackupLabel'
-import { unwrapBookmarkRoot } from '@/utils/bookmarkTree'
+import { countBookmarkUrls, unwrapBookmarkRoot } from '@/utils/bookmarkTree'
 import { countUnsafeBookmarks } from '@/utils/safeUrl'
 import { deleteAllWord, isDeleteAllWordTyped } from '@/utils/deleteAllConfirm'
 import SkeletonLoader from '@/components/ui/SkeletonLoader.vue'
 import RetroInput from '@/components/ui/RetroInput.vue'
+import BookmarkLink from './BookmarkLink.vue'
 import BookmarkTree from './BookmarkTree.vue'
 
 const bm = useBookmarksStore()
@@ -28,9 +28,12 @@ const pendingRestoreId = ref<string | null>(null)
 const confirmDeleteBackup = ref(false)
 const pendingDeleteBackupId = ref<string | null>(null)
 const confirmDeleteAll = ref(false)
-const viewMode = ref<'live' | 'backups'>('live')
+/** B5, B6: suy từ bản đang chọn — xóa bản đó hay rời tab rồi quay lại thì tiêu đề, dòng tô sáng và cây luôn khớp nhau. */
+const viewMode = computed<'live' | 'backups'>(() => (bm.selectedBackup ? 'backups' : 'live'))
 
 async function loadBookmarkTabData(): Promise<void> {
+  // B3: lượt khôi phục của lần mở trước còn chạy / vừa xong → chờ và báo kết quả (đã nạp lại cả hai cột).
+  if (await bm.resumeRestore()) return
   await bm.loadLive()
   await bm.loadBackups()
 }
@@ -40,12 +43,11 @@ onMounted(() => {
   void loadBookmarkTabData()
 })
 
-const treeToShow = computed(() => {
-  if (viewMode.value === 'backups' && bm.selectedBackup) {
-    return bm.selectedBackup.tree_json
-  }
-  return bm.liveTree
+onBeforeUnmount(() => {
+  if (!bm.loading) bm.notice = ''
 })
+
+const treeToShow = computed(() => bm.selectedBackup?.tree_json ?? bm.liveTree)
 
 const displayTree = computed(() =>
   bookmarksService.filterBookmarkTreeByQuery(unwrapBookmarkRoot(treeToShow.value), bm.searchQuery),
@@ -55,12 +57,14 @@ const globalHits = computed(() =>
   bookmarksService.searchBookmarkGlobalHits(bm.searchQuery, bm.liveTree, bm.backups),
 )
 
-/** SEC-4: khôi phục bỏ link javascript: / data: — báo trước trong hộp xác nhận (cây hiện tại bị xóa rồi tạo lại). */
-const pendingRestoreUnsafe = computed(() => {
-  const id = pendingRestoreId.value
-  const bk = id ? bm.backups.find((b) => b.id === id) : undefined
-  return bk ? countUnsafeBookmarks(bk.tree_json ?? []) : 0
+/** Hộp khôi phục: bản nào, bao nhiêu bookmark; SEC-4: báo trước số link không được khôi phục (javascript:, data:…). */
+const pendingRestore = computed(() => {
+  const bk = bm.backups.find((b) => b.id === pendingRestoreId.value)
+  const tree = bk?.tree_json ?? []
+  const unsafe = countUnsafeBookmarks(tree)
+  return { label: bk?.label ?? '', n: countBookmarkUrls(tree) - unsafe, unsafe }
 })
+const currentCount = computed(() => countBookmarkUrls(bm.liveTree))
 
 const pendingDeleteBackupLabel = computed(() => {
   const id = pendingDeleteBackupId.value
@@ -87,26 +91,27 @@ const globalHitSections = computed(() => {
 const isBookmarkSearchActive = computed(() => bm.searchQuery.trim().length > 0)
 
 function focusSourceInTree(sourceKey: string): void {
-  if (sourceKey === 'live') {
-    viewMode.value = 'live'
-    bm.selectedBackupId = null
-  } else {
-    bm.selectedBackupId = sourceKey
-    viewMode.value = 'backups'
-  }
+  bm.selectedBackupId = sourceKey === 'live' ? null : sourceKey
   bm.clearBookmarkSearch()
 }
 
 /** Chọn backup ở cột trái: thoát GLOBAL SEARCH để xem cây backup (session search không còn chặn UI). */
 function onBackupRowClick(id: string): void {
   bm.selectedBackupId = id
-  viewMode.value = 'backups'
   bm.clearBookmarkSearch()
 }
 
-function onRestoreClick(id: string): void {
+async function onRestoreClick(id: string): Promise<void> {
   bm.clearBookmarkSearch()
+  bm.notice = ''
   pendingRestoreId.value = id
+  // Bản không có bookmark nào: khôi phục = xóa sạch → báo, không hỏi.
+  if (pendingRestore.value.n === 0) {
+    bm.notice = t('bookmark.restoreEmpty')
+    return
+  }
+  // Số bookmark hiện tại trong hộp phải là số lúc này (tab có thể mở đã lâu).
+  await bm.loadLive()
   confirmRestore.value = true
 }
 
@@ -116,34 +121,21 @@ function onDeleteBackupClick(id: string): void {
   confirmDeleteBackup.value = true
 }
 
-function onDeleteBackupModalClose(): void {
-  confirmDeleteBackup.value = false
-  pendingDeleteBackupId.value = null
-}
-
 async function onDeleteBackupConfirm(): Promise<void> {
-  const id = pendingDeleteBackupId.value
-  confirmDeleteBackup.value = false
-  pendingDeleteBackupId.value = null
-  if (!id) return
-  await bm.deleteBackup(id)
+  if (pendingDeleteBackupId.value) await bm.deleteBackup(pendingDeleteBackupId.value)
 }
 
 async function onRestoreConfirm(): Promise<void> {
-  if (!pendingRestoreId.value) return
-  await bm.restore(pendingRestoreId.value)
-  confirmRestore.value = false
-  viewMode.value = 'live'
+  if (pendingRestoreId.value) await bm.restore(pendingRestoreId.value)
 }
 
 /** S11: gõ XOA / DELETE mới mở nút "Xóa tất cả"; xong báo số đã xóa + tên bản sao lưu tự tạo trước đó. */
 const deleteAllTyped = ref('')
 const deleteAllWordOk = computed(() => isDeleteAllWordTyped(deleteAllTyped.value, lang.value))
-const deleteAllNotice = ref('')
 
 function openDeleteAll(): void {
   deleteAllTyped.value = ''
-  deleteAllNotice.value = ''
+  bm.notice = ''
   confirmDeleteAll.value = true
 }
 
@@ -152,7 +144,7 @@ async function onDeleteAllConfirm(): Promise<void> {
   confirmDeleteAll.value = false
   deleteAllTyped.value = ''
   const res = await bm.deleteAllFromBrowser()
-  if (res) deleteAllNotice.value = t('bookmark.deleteAllDone', { n: res.deleted, label: res.label })
+  if (res) bm.notice = t('bookmark.deleteAllDone', { n: res.deleted, label: res.label })
 }
 
 const backupLabel = computed(() => buildBookmarkBackupLabel('manual'))
@@ -166,9 +158,8 @@ const backupTitle = computed(() =>
 
 /** REFRESH = đọc lại cây bookmark từ trình duyệt (chrome.bookmarks) và hiển thị LIVE — không tải lại danh sách backup từ server. */
 async function onRefreshLive(): Promise<void> {
-  deleteAllNotice.value = ''
+  bm.notice = ''
   await bm.loadLive()
-  viewMode.value = 'live'
   bm.selectedBackupId = null
   bm.clearBookmarkSearch()
 }
@@ -177,7 +168,7 @@ async function onRefreshLive(): Promise<void> {
 <template>
   <div class="bm-tab">
     <p v-if="bm.error" class="bm-tab__error">{{ t('common.error') }} {{ bm.error }}</p>
-    <p v-else-if="deleteAllNotice" class="bm-tab__notice" role="status">{{ deleteAllNotice }}</p>
+    <p v-if="bm.notice" class="bm-tab__notice" role="status">{{ bm.notice }}</p>
 
     <div class="bm-tab__body">
       <!-- Cột trái: danh sách backup -->
@@ -223,31 +214,33 @@ async function onRefreshLive(): Promise<void> {
           :class="{ 'bm-tab__backup-item--active ds-row--selected': bm.selectedBackupId === bk.id }"
           @click="onBackupRowClick(bk.id)"
         >
-          <div class="bm-tab__backup-top">
+          <!-- B7: nút thật để bàn phím tới được; cú bấm nổi lên cả dòng. -->
+          <button type="button" class="bm-tab__backup-main" :aria-current="bm.selectedBackupId === bk.id || undefined">
             <span class="bm-tab__backup-label">{{ bk.label }}</span>
-            <!-- U15: ↶ / 🗑 kiểu chung — hiện khi rê chuột, đang chọn hoặc focus. -->
-            <div class="bm-tab__backup-actions">
-              <button
-                type="button"
-                class="ds-icon-action"
-                :aria-label="t('bookmark.rstTitle')"
-                :title="t('bookmark.rstTitle')"
-                @click.stop="onRestoreClick(bk.id)"
-              >
-                <AppIcon name="restore" />
-              </button>
-              <button
-                type="button"
-                class="ds-icon-action ds-icon-action--danger"
-                :aria-label="t('bookmark.delTitle')"
-                :title="t('bookmark.delTitle')"
-                @click.stop="onDeleteBackupClick(bk.id)"
-              >
-                <AppIcon name="trash" />
-              </button>
-            </div>
+            <span class="bm-tab__backup-hint">{{ bk.browser_hint }}</span>
+          </button>
+          <!-- U15: ↶ / 🗑 kiểu chung — hiện khi rê chuột, đang chọn hoặc focus. -->
+          <div class="bm-tab__backup-actions">
+            <button
+              type="button"
+              class="ds-icon-action"
+              :aria-label="t('bookmark.rstTitle')"
+              :title="t('bookmark.rstTitle')"
+              :disabled="bm.loading"
+              @click.stop="onRestoreClick(bk.id)"
+            >
+              <AppIcon name="restore" />
+            </button>
+            <button
+              type="button"
+              class="ds-icon-action ds-icon-action--danger"
+              :aria-label="t('bookmark.delTitle')"
+              :title="t('bookmark.delTitle')"
+              @click.stop="onDeleteBackupClick(bk.id)"
+            >
+              <AppIcon name="trash" />
+            </button>
           </div>
-          <span class="bm-tab__backup-hint">{{ bk.browser_hint }}</span>
         </div>
       </div>
 
@@ -283,7 +276,7 @@ async function onRefreshLive(): Promise<void> {
             v-if="viewMode === 'backups'"
             type="button"
             class="ds-text-action"
-            @click="viewMode = 'live'; bm.selectedBackupId = null"
+            @click="bm.selectedBackupId = null"
           >
             {{ t('bookmark.liveSwitchBtn') }}
           </button>
@@ -320,8 +313,9 @@ async function onRefreshLive(): Promise<void> {
             </button>
           </template>
         </SectionHeader>
+        <!-- B12: chỉ khi chưa có gì để hiện — đang sao lưu / tải lại thì giữ cây (thư mục đã gập, chỗ đang cuộn). -->
         <div
-          v-if="bm.loading"
+          v-if="bm.loading && treeToShow.length === 0"
           class="bm-tab__tree-skel"
           role="status"
           :aria-label="t('bookmark.loading')"
@@ -367,12 +361,7 @@ async function onRefreshLive(): Promise<void> {
                   :key="`${sec.sourceKey}-${h.id}-${h.url}`"
                   class="bm-tab__global-row"
                 >
-                  <a
-                    :href="h.url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="bm-tab__global-link"
-                  >{{ h.title }}</a>
+                  <BookmarkLink :url="h.url" class="bm-tab__global-link">{{ h.title }}</BookmarkLink>
                   <span class="bm-tab__global-path">{{ h.path }}</span>
                 </li>
               </ul>
@@ -386,20 +375,25 @@ async function onRefreshLive(): Promise<void> {
 
     <RetroConfirm
       v-model:open="confirmRestore"
-      :message="t('bookmark.confirmRestore')"
+      :message="t('bookmark.confirmRestore', { label: pendingRestore.label, n: pendingRestore.n })"
+      :confirm-label="t('bookmark.rst')"
       @confirm="onRestoreConfirm"
     >
-      <template v-if="pendingRestoreUnsafe > 0" #default>
-        <p class="bm-tab__restore-unsafe" role="note">
+      <template v-if="currentCount > 0 || pendingRestore.unsafe > 0" #default>
+        <p v-if="currentCount > 0" class="bm-tab__restore-note">
+          {{ t('bookmark.confirmRestoreNote', { n: currentCount }) }}
+        </p>
+        <p v-if="pendingRestore.unsafe > 0" class="bm-tab__restore-unsafe" role="note">
           <AppIcon name="alert" :size="14" />
-          {{ t('bookmark.restoreUnsafe', { n: pendingRestoreUnsafe }) }}
+          {{ t('bookmark.restoreUnsafe', { n: pendingRestore.unsafe }) }}
         </p>
       </template>
     </RetroConfirm>
-    <DeleteBackupModal
-      :open="confirmDeleteBackup"
-      :backup-label="pendingDeleteBackupLabel"
-      @close="onDeleteBackupModalClose"
+    <RetroConfirm
+      v-model:open="confirmDeleteBackup"
+      variant="danger"
+      :title="t('bookmark.deleteBackup.title')"
+      :message="t('bookmark.deleteBackup.warn', { label: pendingDeleteBackupLabel })"
       @confirm="onDeleteBackupConfirm"
     />
     <RetroConfirm
@@ -421,6 +415,7 @@ async function onRefreshLive(): Promise<void> {
         v-model="deleteAllTyped"
         type="text"
         autocomplete="off"
+        data-autofocus
         :placeholder="deleteAllWord(lang)"
         @keydown.enter.prevent="onDeleteAllConfirm"
       />
@@ -437,6 +432,17 @@ async function onRefreshLive(): Promise<void> {
   font-size: var(--font-size-sm);
   line-height: 1.4;
   color: var(--danger);
+}
+
+.bm-tab__restore-note {
+  margin: 0;
+  padding: 0 4px;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.bm-tab__restore-note + .bm-tab__restore-unsafe {
+  margin-top: 10px;
 }
 
 .bm-tab__tree-skel {
@@ -562,8 +568,8 @@ async function onRefreshLive(): Promise<void> {
   cursor: pointer;
   font-size: var(--font-size-sm);
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: flex-start;
+  gap: 6px;
   margin-bottom: 2px;
 }
 
@@ -571,15 +577,23 @@ async function onRefreshLive(): Promise<void> {
   font-weight: 600;
 }
 
-.bm-tab__backup-top {
+.bm-tab__backup-main {
+  flex: 1 1 auto;
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .bm-tab__backup-label {
-  flex: 1 1 auto;
-  min-width: 0;
   font-size: var(--font-size-sm);
   line-height: 1.35;
   color: var(--text-primary);
@@ -672,14 +686,8 @@ async function onRefreshLive(): Promise<void> {
 }
 
 .bm-tab__global-link {
-  color: var(--text-secondary);
-  text-decoration: none;
+  align-self: flex-start;
   word-break: break-word;
-}
-
-.bm-tab__global-link:hover {
-  color: var(--accent);
-  text-decoration: underline;
 }
 
 .bm-tab__global-path {

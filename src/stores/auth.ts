@@ -157,6 +157,13 @@ export const useAuthStore = defineStore('auth', () => {
     await logout()
   }
 
+  /** U43: cửa sổ khác vừa đăng xuất (máy chủ treo / mất mạng thì Supabase không báo sang) — kho phiên chung đã trống thì cửa sổ này cũng thoát. */
+  async function followSignOut(): Promise<void> {
+    if (!session.value) return
+    const kept = await authService.getSession().catch(() => session.value)
+    if (!kept) await applySession(null)
+  }
+
   async function logout(): Promise<void> {
     await authService.logout()
     session.value = null
@@ -260,6 +267,7 @@ export const useAuthStore = defineStore('auth', () => {
     cancelMfa,
     refreshMfa,
     logout,
+    followSignOut,
     changeAccountPassword,
     startTotpEnroll,
     confirmTotpEnroll,

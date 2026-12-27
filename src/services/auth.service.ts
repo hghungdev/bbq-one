@@ -62,7 +62,8 @@ export const authService = {
   },
 
   async logout(): Promise<void> {
-    await supabase.auth.signOut()
+    // U43: phiên hết hạn + máy chủ treo thì signOut còn chờ làm mới phiên → không chờ quá 8 giây; phiên trên máy bị xóa ngay dưới đây.
+    await Promise.race([supabase.auth.signOut().catch(() => undefined), new Promise((r) => setTimeout(r, 8_000))])
     await clearLoginDeadline()
     await chrome.storage.session.clear()
     /* Không gọi local.clear(): hành vi cũ xóa hết cache offline trong local. Chỉ gỡ key auth legacy (sb-*) nếu còn. */
