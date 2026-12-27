@@ -4,26 +4,30 @@ import { storeToRefs } from 'pinia'
 import { CALENDAR_MAX_EVENTS_PER_DAY, CALENDAR_TITLE_MAX } from '@/constants/calendar'
 import { useCalendarEventsStore, type SeriesScope } from '@/stores/calendarEvents'
 import { useLangStore } from '@/stores/uiLang'
+import { useLunarText } from '@/composables/useLunarText'
+import { useCalendarPrefsStore } from '@/stores/calendarPrefs'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import RetroConfirm from '@/components/ui/RetroConfirm.vue'
 import RetroInput from '@/components/ui/RetroInput.vue'
 import SectionHeader from '@/components/ui/SectionHeader.vue'
 import type { CalendarEvent } from '@/types/calendar'
 import type { I18nKey } from '@/i18n/en'
-import { isPastLocalDay, parseLocalDate } from '@/utils/calendarDate'
+import { formatShortDate, isPastLocalDay, parseLocalDate } from '@/utils/calendarDate'
 import { calendarEventToneClass } from '@/utils/calendarEventTone'
 import {
   RECURRENCE_DEFAULT_COUNT,
   RECURRENCE_MAX_COUNT,
-  compactDateList,
   recurrenceDates,
   type RecurrenceFreq,
 } from '@/utils/calendarRecurrence'
+import { toLunar } from '@/utils/lunarCalendar'
 
 const store = useCalendarEventsStore()
 const langStore = useLangStore()
 const { t } = langStore
 const { lang } = storeToRefs(langStore)
+const prefs = useCalendarPrefsStore()
+const { lunarFull, lunarShort } = useLunarText()
 
 const headingId = useId()
 const isCreating = ref(false)
@@ -68,6 +72,11 @@ const resultInfo = ref<string | null>(null)
 
 const activeDateKey = computed(() => store.activeDate ?? '')
 
+/** L1: ngày âm + can chi cạnh ngày dương ở đầu hộp (chỉ để xem); null = đã tắt trong Cài đặt. */
+const lunar = computed(() =>
+  prefs.showLunar && activeDateKey.value ? toLunar(parseLocalDate(activeDateKey.value)) : null,
+)
+
 const isPastActiveDate = computed(() => {
   const k = activeDateKey.value
   return k.length >= 10 && isPastLocalDay(k)
@@ -95,13 +104,10 @@ const repeatDates = computed(() => {
 const repeatFullDays = computed(() =>
   repeatDates.value.filter((k) => store.eventsForDate(k).length >= CALENDAR_MAX_EVENTS_PER_DAY),
 )
-const fullDaySet = computed(() => new Set(repeatFullDays.value))
 
-/** U13: xem trước = chip ngày (dài → "+n" + ngày cuối), thay câu dài bị cắt. */
-const previewCompact = computed(() => compactDateList(repeatDates.value))
-
-/** Số sự kiện thật sự tạo (ngày đã đủ bị bỏ qua) — hiện trên nút chính. */
-const createCount = computed(() => repeatDates.value.length - repeatFullDays.value.length)
+/** U37: bộ đếm ký tự chỉ hiện khi sắp chạm trần — bình thường không ai cần. */
+const TITLE_COUNTER_FROM = CALENDAR_TITLE_MAX - 14
+const showTitleCounter = computed(() => formTitle.value.length >= TITLE_COUNTER_FROM)
 
 const repeatUntil = computed(() => {
   const dates = repeatDates.value
@@ -117,7 +123,7 @@ function locale(): string {
   return lang.value === 'vi' ? 'vi-VN' : 'en-US'
 }
 
-/** "Thứ Ba, 3 tháng 11, 2026" — tiêu đề danh sách ngày + dòng phụ của form. */
+/** "Thứ Ba, 3 tháng 11, 2026" — tiêu đề hộp, giữ nguyên khi chuyển danh sách ↔ form (U37). */
 function longDate(key: string): string {
   if (!key) return ''
   return parseLocalDate(key).toLocaleDateString(locale(), {
@@ -128,21 +134,10 @@ function longDate(key: string): string {
   })
 }
 
-/** Ngày ngắn cho xem trước — chỉ ghi năm khi khác năm của ngày bắt đầu. */
+/** Ngày ngắn cho dòng "Đã bỏ qua …" — chỉ ghi năm khi khác năm của ngày bắt đầu. */
 function shortDate(key: string): string {
-  const d = parseLocalDate(key)
-  const withYear = d.getFullYear() !== parseLocalDate(activeDateKey.value).getFullYear()
-  return lang.value === 'vi'
-    ? d.toLocaleDateString('vi-VN', {
-        day: '2-digit',
-        month: '2-digit',
-        ...(withYear ? { year: 'numeric' as const } : {}),
-      })
-    : d.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        ...(withYear ? { year: 'numeric' as const } : {}),
-      })
+  const withYear = parseLocalDate(key).getFullYear() !== parseLocalDate(activeDateKey.value).getFullYear()
+  return formatShortDate(key, lang.value, withYear)
 }
 
 watch(repeatFreq, (f) => {
@@ -195,19 +190,18 @@ function onRepeatKeydown(e: KeyboardEvent): void {
   })
 }
 
-const modalHeading = computed(() => {
-  if (showForm.value) {
-    return store.activeEventId
-      ? t('calendar.modal.title.edit')
-      : t('calendar.modal.title.create')
-  }
-  return longDate(activeDateKey.value)
-})
+/** U37: form không có tiêu đề nhìn thấy ("Sự kiện mới") — tên form chỉ cho trình đọc màn hình. */
+const formLabel = computed(() => t(store.activeEventId ? 'calendar.modal.title.edit' : 'calendar.modal.title.create'))
 
 /** Mở form (tạo / sửa) → gõ tiêu đề ngay, không phải bấm vào ô. */
 function focusTitleSoon(): void {
   void nextTick(() => titleInputRef.value?.focus())
 }
+
+/** U37: đang gõ lại tên thì lời báo lỗi cũ hết đúng. */
+watch(formTitle, () => {
+  validationError.value = null
+})
 
 watch(showForm, (open) => {
   if (open) focusTitleSoon()
@@ -390,7 +384,7 @@ async function saveForm(): Promise<void> {
         :aria-labelledby="headingId"
         @click.stop
       >
-        <!-- U13 (ADN popover): một tấm phẳng — tiêu đề đậm + dòng ngày phụ, ✕ trong suốt. -->
+        <!-- U37: đầu hộp chỉ còn ngày — giữ nguyên ở cả danh sách lẫn form; tên sự kiện là dòng lớn trong form. -->
         <header class="cal-modal__header">
           <!-- U19: ‹ về danh sách ngày thay cho nút "Hủy" ở chân form. -->
           <button
@@ -403,10 +397,12 @@ async function saveForm(): Promise<void> {
           >
             <AppIcon name="chevron-left" :size="18" />
           </button>
-          <div class="cal-modal__heading">
-            <h2 :id="headingId" class="cal-modal__title">{{ modalHeading }}</h2>
-            <p v-if="showForm && activeDateKey" class="cal-modal__subtitle">{{ longDate(activeDateKey) }}</p>
-          </div>
+          <h2 :id="headingId" class="cal-modal__title">
+            {{ longDate(activeDateKey) }}
+            <span v-if="lunar" class="cal-modal__lunar" role="img" :aria-label="lunarFull(lunar)" :title="lunarFull(lunar)">
+              <AppIcon name="moon" :size="11" />{{ lunarShort(lunar) }}
+            </span>
+          </h2>
           <button
             type="button"
             class="ds-icon-action"
@@ -491,34 +487,34 @@ async function saveForm(): Promise<void> {
           </ul>
         </div>
 
-        <form v-else class="cal-form" @submit.prevent="saveForm">
+        <form v-else class="cal-form" :aria-label="formLabel" @submit.prevent="saveForm">
+          <!-- U37: tên sự kiện = dòng chữ lớn, không khung / không nhãn (chữ mờ trong ô đã nói đủ). -->
           <div class="cal-form__group">
-            <div class="cal-form__label-row">
-              <label class="ds-label" :for="`${headingId}-title`">{{ t('calendar.modal.field.title') }}</label>
-              <span class="ds-label__meta cal-form__counter" aria-hidden="true">
+            <div class="cal-form__title-row">
+              <RetroInput
+                :id="`${headingId}-title`"
+                ref="titleInputRef"
+                class="cal-form__title"
+                :model-value="formTitle"
+                :maxlength="CALENDAR_TITLE_MAX"
+                :placeholder="t('calendar.modal.field.titlePlaceholder')"
+                :aria-label="t('calendar.modal.field.title')"
+                autocomplete="off"
+                @update:model-value="formTitle = $event"
+              />
+              <span v-if="showTitleCounter" class="cal-form__counter" aria-hidden="true">
                 {{ formTitle.length }}/{{ CALENDAR_TITLE_MAX }}
               </span>
             </div>
-            <RetroInput
-              :id="`${headingId}-title`"
-              ref="titleInputRef"
-              class="cal-form__input"
-              :model-value="formTitle"
-              :maxlength="CALENDAR_TITLE_MAX"
-              :placeholder="t('calendar.modal.field.titlePlaceholder')"
-              autocomplete="off"
-              @update:model-value="formTitle = $event"
-            />
             <p v-if="validationError" class="cal-form__error" role="alert">{{ validationError }}</p>
           </div>
 
           <!-- F3: sự kiện thuộc chuỗi lặp — chọn sửa riêng lần này, từ đây về sau, hay cả chuỗi. -->
           <div v-if="!isCreating && editSeriesSize > 1" class="cal-form__group">
-            <span :id="`${headingId}-scope`" class="ds-label">{{ t('calendar.series.applyTo') }}</span>
             <div
               class="cal-form__segmented cal-form__segmented--3"
               role="radiogroup"
-              :aria-labelledby="`${headingId}-scope`"
+              :aria-label="t('calendar.series.applyTo')"
               @keydown="editScope = nextScope($event, editScope)"
             >
               <button
@@ -536,16 +532,15 @@ async function saveForm(): Promise<void> {
                 {{ t(SERIES_LABEL[s]) }}
               </button>
             </div>
-            <p class="cal-form__scope-hint">{{ t('calendar.series.willChange', { n: editScopeCount }) }}</p>
+            <p v-if="editScope !== 'one'" class="cal-form__scope-hint">{{ t('calendar.series.willChange', { n: editScopeCount }) }}</p>
           </div>
 
           <div v-if="isCreating" class="cal-form__group">
-            <span :id="`${headingId}-repeat`" class="ds-label">{{ t('calendar.modal.field.repeat') }}</span>
             <div
               ref="repeatGroupRef"
               class="cal-form__segmented"
               role="radiogroup"
-              :aria-labelledby="`${headingId}-repeat`"
+              :aria-label="t('calendar.modal.field.repeat')"
               @keydown="onRepeatKeydown"
             >
               <button
@@ -566,7 +561,6 @@ async function saveForm(): Promise<void> {
 
             <template v-if="repeatFreq !== 'none'">
               <div class="cal-form__count-row">
-                <label class="ds-label" :for="`${headingId}-repeat-count`">{{ t('calendar.repeat.count') }}</label>
                 <div class="cal-form__stepper">
                   <button
                     type="button"
@@ -579,7 +573,7 @@ async function saveForm(): Promise<void> {
                     <AppIcon name="minus" :size="14" />
                   </button>
                   <input
-                    :id="`${headingId}-repeat-count`"
+                    :aria-label="t('calendar.repeat.count')"
                     v-model.number="repeatCount"
                     type="number"
                     class="cal-form__count"
@@ -602,46 +596,10 @@ async function saveForm(): Promise<void> {
                 <span class="cal-form__until">{{ t('calendar.repeat.until', { date: repeatUntil }) }}</span>
               </div>
 
-              <div class="cal-form__preview">
-                <p class="ds-label cal-form__preview-label">
-                  {{ t('calendar.repeat.preview')
-                  }}<span class="ds-label__meta"> · {{ t('calendar.repeat.previewCount', { n: createCount }) }}</span>
-                </p>
-                <ul class="cal-form__chips">
-                  <li
-                    v-for="k in previewCompact.shown"
-                    :key="k"
-                    class="cal-form__chip"
-                    :class="{ 'cal-form__chip--skip': fullDaySet.has(k) }"
-                    :title="fullDaySet.has(k) ? t('calendar.repeat.skipChip', { max: CALENDAR_MAX_EVENTS_PER_DAY }) : longDate(k)"
-                  >
-                    {{ shortDate(k) }}
-                  </li>
-                  <li
-                    v-if="previewCompact.hidden > 0"
-                    class="cal-form__chip cal-form__chip--more"
-                    :title="t('calendar.repeat.moreDates', { n: previewCompact.hidden })"
-                  >
-                    +{{ previewCompact.hidden }}
-                  </li>
-                  <li
-                    v-if="previewCompact.last"
-                    class="cal-form__chip"
-                    :class="{ 'cal-form__chip--skip': fullDaySet.has(previewCompact.last) }"
-                    :title="
-                      fullDaySet.has(previewCompact.last)
-                        ? t('calendar.repeat.skipChip', { max: CALENDAR_MAX_EVENTS_PER_DAY })
-                        : longDate(previewCompact.last)
-                    "
-                  >
-                    {{ shortDate(previewCompact.last) }}
-                  </li>
-                </ul>
-                <p v-if="repeatFullDays.length > 0" class="cal-form__warn">
-                  <AppIcon name="alert" :size="14" class="cal-form__warn-icon" />
-                  {{ t('calendar.repeat.previewSkip', { n: repeatFullDays.length, max: CALENDAR_MAX_EVENTS_PER_DAY }) }}
-                </p>
-              </div>
+              <p v-if="repeatFullDays.length > 0" class="cal-form__warn">
+                <AppIcon name="alert" :size="14" class="cal-form__warn-icon" />
+                {{ t('calendar.repeat.previewSkip', { n: repeatFullDays.length, max: CALENDAR_MAX_EVENTS_PER_DAY }) }}
+              </p>
             </template>
           </div>
 
@@ -660,11 +618,7 @@ async function saveForm(): Promise<void> {
             </button>
             <span class="cal-form__spacer" />
             <button type="submit" class="ds-primary" :disabled="busy">
-              {{
-                isCreating && repeatFreq !== 'none'
-                  ? t('calendar.repeat.saveN', { n: createCount })
-                  : t('calendar.modal.btn.save')
-              }}
+              {{ t('calendar.modal.btn.save') }}
             </button>
           </div>
         </form>
@@ -738,34 +692,49 @@ async function saveForm(): Promise<void> {
 
 .cal-modal__header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 16px 12px 6px 20px;
   flex-shrink: 0;
 }
 
-.cal-modal__heading {
+.cal-modal__back {
+  margin: 0 -6px 0 -10px;
+}
+
+/* Luôn một dòng: ngày dương đậm + nhãn ngày âm. */
+.cal-modal__title {
   flex: 1 1 auto;
   min-width: 0;
-}
-
-.cal-modal__back {
-  margin: -1px -6px 0 -10px;
-}
-
-.cal-modal__title {
   margin: 0;
-  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.35;
   color: var(--text-primary);
 }
 
-.cal-modal__subtitle {
-  margin: 2px 0 0;
+/* Ngày âm = nhãn màu + trăng khuyết → tách hẳn khỏi ngày dương, cùng một kiểu ở vi và en. */
+.cal-modal__lunar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-accent-muted);
+  color: var(--accent);
   font-size: 12px;
-  color: var(--text-muted);
+  font-weight: 600;
+  line-height: 18px;
+  vertical-align: bottom;
+}
+
+html[data-theme='dark'] .cal-modal__lunar {
+  color: var(--color-primary-on-dark);
 }
 
 /* —— Danh sách ngày —— */
@@ -889,36 +858,45 @@ async function saveForm(): Promise<void> {
   gap: 8px;
 }
 
-.cal-form__label-row {
+/* U37: dòng tên — chữ lớn trên một vạch mảnh; focus thì vạch đậm lên màu nhấn (dấu focus thay cho khung). */
+.cal-form__title-row {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
   gap: 8px;
+  box-shadow: inset 0 -1px 0 var(--border);
+  transition: box-shadow 0.12s linear;
+}
+
+.cal-form__title-row:focus-within {
+  box-shadow: inset 0 -2px 0 var(--focus-ring);
+}
+
+.cal-form__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 0 10px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.cal-form__title::placeholder {
+  font-weight: 500;
+}
+
+.cal-form__title:focus,
+.cal-form__title:focus-visible {
+  outline: none;
 }
 
 .cal-form__counter {
+  flex: 0 0 auto;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-}
-
-/* Ô phẳng: nền xám nhạt, không viền; focus = nền tấm + vòng nhấn (giống ô tìm). */
-.cal-form__input {
-  padding: 10px 12px;
-  border-color: transparent;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
-  font-size: 14px;
-  transition:
-    background 0.12s linear,
-    box-shadow 0.12s linear;
-}
-
-.cal-form__input:focus,
-.cal-form__input:focus-visible {
-  outline: none;
-  border-color: transparent;
-  background: var(--bg-panel);
-  box-shadow: 0 0 0 2px var(--focus-ring);
+  color: var(--text-muted);
 }
 
 .cal-form__error {
@@ -989,8 +967,8 @@ html[data-theme='dark'] .cal-form__segment--on {
 .cal-form__count-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-top: 6px;
+  gap: 8px;
+  margin-top: 4px;
 }
 
 .cal-form__stepper {
@@ -1075,49 +1053,6 @@ html[data-theme='dark'] .cal-form__segment--on {
   white-space: nowrap;
 }
 
-.cal-form__preview {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 6px;
-}
-
-.cal-form__preview-label {
-  margin: 0;
-}
-
-/* Chip ngày: tự xuống dòng nguyên chip — không còn câu dài bị cắt giữa ngày. */
-.cal-form__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cal-form__chip {
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-accent-muted);
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.cal-form__chip--more {
-  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
-  color: var(--text-muted);
-}
-
-.cal-form__chip--skip {
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
-  color: var(--danger);
-  text-decoration: line-through;
-}
-
 .cal-form__warn {
   display: flex;
   align-items: flex-start;
@@ -1144,7 +1079,7 @@ html[data-theme='dark'] .cal-form__segment--on {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cal-form__input,
+  .cal-form__title-row,
   .cal-form__segment,
   .cal-form__step {
     transition: none;

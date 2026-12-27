@@ -8,6 +8,8 @@
  * upload-cloud = sao lưu, lock / unlock = khóa / mở khóa, user = tài khoản / đăng nhập, log-out = đăng xuất.
  */
 export const APP_ICONS = {
+  /** Âm lịch (nhãn ngày âm ở đầu hộp của ngày) — trăng khuyết. */
+  moon: ['M21 14.462A9 9 0 1 1 9.538 3a7 7 0 0 0 11.462 11.462Z'],
   trash: [
     'M3 6h18',
     'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6',

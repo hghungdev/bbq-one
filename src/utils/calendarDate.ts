@@ -50,6 +50,20 @@ export function formatCalendarBannerDate(dateKey: string, locale: 'vi' | 'en'): 
   })
 }
 
+/**
+ * Ngày ngắn cho chip / dòng danh sách: vi "31/12" (kèm năm "31/12/2026"), en "Dec 31" ("Dec 31, 2026").
+ * vi tự ghép: `toLocaleDateString('vi-VN', { day, month: '2-digit' })` ra "31-12", lệch với dạng có năm.
+ */
+export function formatShortDate(dateKey: string, locale: 'vi' | 'en', withYear = false): string {
+  const d = parseLocalDate(dateKey)
+  if (Number.isNaN(d.getTime())) return dateKey
+  if (locale === 'vi') {
+    const [y, m, day] = formatLocalDate(d).split('-')
+    return withYear ? `${day}/${m}/${y}` : `${day}/${m}`
+  }
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(withYear ? { year: 'numeric' as const } : {}) })
+}
+
 /** Cộng/trừ ngày trên khóa local YYYY-MM-DD (không lệch timezone). */
 export function addDaysToLocalKey(dateKey: string, deltaDays: number): string {
   const d = parseLocalDate(dateKey)

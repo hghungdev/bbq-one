@@ -4,7 +4,7 @@
   import { useCalendarEventsStore } from '@/stores/calendarEvents'
   import { listOverdueIncompleteEvents } from '@/services/calendarOverdueReminder.service'
   import { useLangStore } from '@/stores/uiLang'
-  import { addDaysToLocalKey, formatCalendarBannerDate, todayLocalKey } from '@/utils/calendarDate'
+  import { addDaysToLocalKey, formatCalendarBannerDate, formatShortDate, todayLocalKey } from '@/utils/calendarDate'
   import {
     AGENDA_TOMORROW_PREVIEW,
     agendaChip,
@@ -114,11 +114,7 @@
 
   /** Ngày ngắn cho dòng quá hạn: 20/10 · Oct 20. */
   function shortDate(dateKey: string): string {
-    const [y, m, d] = dateKey.split('-').map(Number)
-    const dt = new Date(y, m - 1, d)
-    return lang.value === 'vi'
-      ? dt.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })
-      : dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    return formatShortDate(dateKey, lang.value)
   }
 
   function dayLabel(tone: 'today' | 'tomorrow'): string {

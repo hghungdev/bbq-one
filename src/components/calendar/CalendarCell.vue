@@ -2,22 +2,43 @@
 import { computed } from 'vue'
 import { useCalendarEventsStore } from '@/stores/calendarEvents'
 import { CALENDAR_CELL_EVENT_LIMIT } from '@/constants/calendar'
+import { useCalendarPrefsStore } from '@/stores/calendarPrefs'
 import { useLangStore } from '@/stores/uiLang'
 import { formatLocalDate, isPastLocalDay, normalizeLocalDateKey, todayLocalKey } from '@/utils/calendarDate'
 import { calendarEventToneClass } from '@/utils/calendarEventTone'
+import { useLunarText } from '@/composables/useLunarText'
+import { isLunarKeyDay, toLunar } from '@/utils/lunarCalendar'
+import { solarHolidayKey } from '@/utils/solarHolidays'
 
 const props = defineProps<{ date: Date; isCurrentMonth: boolean }>()
 const store = useCalendarEventsStore()
+const prefs = useCalendarPrefsStore()
 const { t } = useLangStore()
+const { lunarFull } = useLunarText()
 
 const dateKey = computed(() => formatLocalDate(props.date))
 const isToday = computed(() => dateKey.value === todayLocalKey())
 const isPastDay = computed(() => isPastLocalDay(dateKey.value))
 const events = computed(() => store.eventsMatchingSearchForDate(dateKey.value))
-const visibleEvents = computed(() => events.value.slice(0, CALENDAR_CELL_EVENT_LIMIT))
-const overflowCount = computed(() =>
-  Math.max(0, events.value.length - CALENDAR_CELL_EVENT_LIMIT),
-)
+/** L2: ngày lễ dương lịch có sẵn — dòng chữ chỉ để xem, không phải sự kiện. */
+const holiday = computed(() => {
+  const key = solarHolidayKey(dateKey.value)
+  return key ? t(key) : ''
+})
+const visibleEvents = computed(() => {
+  const fit = events.value.slice(0, CALENDAR_CELL_EVENT_LIMIT)
+  // Ngày lễ có dòng tên + nút "+n xem thêm" → bớt một pill để hàng không cao thêm.
+  return holiday.value && events.value.length > fit.length ? fit.slice(0, -1) : fit
+})
+const overflowCount = computed(() => events.value.length - visibleEvents.value.length)
+/** L1: ngày âm ở góc phải — mùng 1 kèm tháng ("1/12", tháng nhuận "1/6N"), ngày khác chỉ số ngày. */
+const lunar = computed(() => (prefs.showLunar ? toLunar(props.date) : null))
+const lunarLabel = computed(() => {
+  const l = lunar.value
+  if (!l) return ''
+  return l.day === 1 ? `1/${l.month}${l.leap ? t('calendar.lunar.leapMark') : ''}` : String(l.day)
+})
+const lunarTitle = computed(() => (lunar.value ? lunarFull(lunar.value) : ''))
 const isSearchFocusDay = computed(() => {
   const gfk = store.gridFocusDateKey
   return gfk !== null && normalizeLocalDateKey(gfk) === dateKey.value
@@ -59,7 +80,18 @@ function onMoreClick(e: Event): void {
     :title="isPastDay ? t('calendar.cell.pastTitle') : undefined"
     @click="onCellClick"
   >
-    <div class="cal-cell__day">{{ date.getDate() }}</div>
+    <div class="cal-cell__head">
+      <div class="cal-cell__day">{{ date.getDate() }}</div>
+      <span
+        v-if="lunar"
+        class="cal-cell__lunar"
+        :class="{ 'cal-cell__lunar--key': isLunarKeyDay(lunar) }"
+        role="img"
+        :aria-label="lunarTitle"
+        :title="lunarTitle"
+      >{{ lunarLabel }}</span>
+    </div>
+    <p v-if="holiday" class="cal-cell__holiday" :title="holiday">{{ holiday }}</p>
     <ul class="cal-cell__events">
       <li
         v-for="ev in visibleEvents"
@@ -159,10 +191,59 @@ function onMoreClick(e: Event): void {
   box-shadow: inset 0 0 0 2px var(--calendar-search-focus-border);
 }
 
-.cal-cell__day {
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
+/* L1: ngày dương trái, ngày âm phải — cùng một hàng nên ô không cao thêm; căn giữa để thẳng với vòng tròn hôm nay. */
+.cal-cell__head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
   margin-bottom: 4px;
+}
+
+/* L1: ngày dương to + đậm hơn ngày âm để không đọc nhầm hai con số. */
+.cal-cell__day {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+
+.cal-cell__lunar {
+  flex: 0 0 auto;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-cell__lunar--key {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* Nền tối: xanh sáng hơn — ô hôm nay / đang rê chuột / đang được tìm vẫn đủ tương phản 4,5 cho chữ 10 px. */
+html[data-theme='dark'] .cal-cell__lunar--key {
+  color: var(--color-primary-on-dark);
+}
+
+/* L2: ngày lễ = chữ trơn, không khung / không vạch màu → không lẫn với sự kiện của người dùng. */
+.cal-cell__holiday {
+  flex: 0 0 auto;
+  /* phải −4 px: lấn vào lề ô để tên dài nhất ("Ngày Chiến thắng") không bị cắt "…" */
+  margin: 0 -4px 4px 0;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-cell--past .cal-cell__holiday,
+.cal-cell--other-month .cal-cell__holiday {
+  color: var(--text-muted);
 }
 
 .cal-cell__events {

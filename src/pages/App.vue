@@ -25,6 +25,7 @@
   import { useSyncStore } from '@/stores/sync'
   import { useLangStore } from '@/stores/uiLang'
   import { useCalendarEventsStore } from '@/stores/calendarEvents'
+  import { useCalendarPrefsStore } from '@/stores/calendarPrefs'
   import { useBookmarksStore } from '@/stores/bookmarks'
   import { maybeAutoBackup } from '@/services/backupFile.service'
   import { BBQ_RESTORE_EPOCH_KEY, BBQ_WELCOME_SEEN_KEY } from '@/constants/storage'
@@ -83,6 +84,7 @@
   const langStore = useLangStore()
   const { t } = langStore
   const calendarEvents = useCalendarEventsStore()
+  const calendarPrefs = useCalendarPrefsStore()
   const bookmarks = useBookmarksStore()
   const dataReady = ref(false)
   const networkOnline = ref(isOnline())
@@ -311,6 +313,8 @@
   onMounted(async () => {
     window.addEventListener('keydown', onGlobalKeydown, true)
     await langStore.loadLang()
+    // L1: đọc công tắc ngày âm trước khi vẽ lịch (không ném lỗi).
+    await calendarPrefs.init()
     // Chốt xóa ĐÃ HẾT HẠN trước khi pull; entry chưa hết hạn có thể thuộc undo window
     // đang sống ở dashboard-tab khác — không được force (N4).
     await flushOrphanedPendingDeleteCommits('respect-expiry')

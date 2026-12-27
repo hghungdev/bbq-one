@@ -22,6 +22,9 @@ export const BBQ_WELCOME_SEEN_KEY = 'bbqone_welcome_seen'
 /** S12: gợi ý thanh địa chỉ (`bbq …`) — 'full' | 'title' | 'off' (utils/omniboxNotes `parseOmniboxMode`). */
 export const BBQ_OMNIBOX_MODE_KEY = 'bbqone_omnibox_mode'
 
+/** L1: hiện ngày âm lịch trong tab Lịch — chỉ `false` mới là tắt (stores/calendarPrefs `parseLunarEnabled`). */
+export const BBQ_LUNAR_CALENDAR_KEY = 'bbqone_lunar_calendar'
+
 /** Theme popup: 'light' | 'dark' — đồng bộ chrome.storage.local, áp vào html[data-theme]. */
 export const BBQ_UI_THEME_KEY = 'bbqone_ui_theme'
 

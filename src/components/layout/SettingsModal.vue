@@ -8,6 +8,7 @@ import SettingsAccordionSection from '@/components/layout/SettingsAccordionSecti
 import AccountEncryptionSetupModal from '@/components/account/AccountEncryptionSetupModal.vue'
 import BackupSettingsSection from '@/components/backup/BackupSettingsSection.vue'
 import MfaSettingsSection from '@/components/account/MfaSettingsSection.vue'
+import CalendarSettingsSection from '@/components/layout/CalendarSettingsSection.vue'
 import OmniboxSettingsSection from '@/components/layout/OmniboxSettingsSection.vue'
 import ShortcutsSettingsSection from '@/components/layout/ShortcutsSettingsSection.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -197,6 +198,9 @@ onUnmounted(() => {
       </div>
 
       <div class="settings-scroll">
+        <!-- L1: ngày âm lịch (mặc định bật). -->
+        <CalendarSettingsSection />
+
         <!-- S12: gợi ý thanh địa chỉ — Tên + đoạn trích / Chỉ tên / Tắt. -->
         <OmniboxSettingsSection />
 
