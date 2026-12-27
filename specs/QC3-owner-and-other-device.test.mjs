@@ -36,7 +36,7 @@ await section('T1 — B đăng nhập khi kho còn chữ chưa gửi của A', a
   for (let i = 0; i < 120; i++) {
     w = await dirtyA(); forB()
     const sent = []; srv.during = async (op) => { if (srv.user === 'B') sent.push(op) }
-    Object.assign(local, { get: async (k) => { await lag(); return get(k) }, set: async (o) => { await lag(); return set(o) }, remove: async (k) => { await lag(); return remove(k) } })
+    Object.assign(local, { get: async (k) => { await lag(); const r = await get(k); await lag(); return r }, set: async (o) => { await lag(); return set(o) }, remove: async (k) => { await lag(); return remove(k) } })
     const early = [() => w.notes.loadAll(), () => w.folders.loadAll(), () => w.calendar.loadAll(), () => w.notes.hydrateFromCache(), () => w.notes.persistCache(), () => w.sync.syncFromCache()]
     const run = early.filter(() => rnd() < 0.5).map((f) => f())
     await lag(); arrive(w, 'B')
@@ -65,8 +65,13 @@ await section('T1 — B đăng nhập khi kho còn chữ chưa gửi của A', a
   // đang tạo ghi chú thì đăng xuất, người khác vào
   w = await reset(); let go; srv.during = (op) => (op === 'insert notes' ? new Promise((r) => { go = r }) : undefined); srv.lose = (op) => op === 'insert notes'
   const making = w.notes.createNote('F', 'RIÊNG-A mới').catch(() => {}); await wait(20)
-  arrive(w, 'B'); await settle(w, 'B'); forB(); srv.during = srv.lose = null; go(); await making
+  arrive(w, 'B'); await settle(w, 'B'); srv.during = null; go(); await making; srv.lose = null; await w.notes.persistCache()
   check('T1.5 ghi chú A đang tạo dở không rơi vào tài khoản B', !SECRET.test(disk()) && !SECRET.test(ram(w)), [disk().slice(0, 300)])
+
+  // đọc kho từ trước khi dọn, tới sau khi dọn mới có kết quả
+  w = await dirtyA(); const { get: read1 } = local; let late; local.get = async (k) => { const r = await read1(k); if (!late && [k].flat().includes('notes_cache')) { late = true; await wait(60) } return r }
+  const slow = w.notes.hydrateFromCache(); await wait(5); arrive(w, 'B'); await settle(w, 'B'); const held = slow.then(() => ram(w)); local.get = read1
+  check('T1.8 lượt đọc kho bắt đầu trước khi dọn, về sau khi dọn: bị bỏ', !SECRET.test(await held), (await held).slice(0, 200))
 })
 
 await section('T1 — A quay lại, còn nháp', async () => {
@@ -172,6 +177,15 @@ await section('T4 — xóa trong lúc lượt gửi đầu tiên còn chạy', a
   check('T4.1 ghi chú chưa tới lượt gửi: không được gửi nữa', !srv.notes.some((x) => x.id === 'x9') && !srv.note_bodies.some((x) => x.id === 'y9'), srv.notes.map((x) => x.id))
   check('T4.2 ghi chú đang gửi đúng lúc bị xóa: cũng không còn trên máy chủ', !srv.notes.some((x) => x.id === 'x2'), srv.notes.map((x) => x.id))
   check('T4.3 các ghi chú khác lên đủ', srv.notes.filter((x) => /^x/.test(x.id)).length === 10 && (local.m.get('bbqone_local_notes') ?? []).length === 0, [srv.notes.length, local.m.get('bbqone_local_notes')?.map((x) => x.id)])
+})
+
+await section('T9 — đăng nhập lần đầu: thư mục và ghi chú không biến mất trong lúc gửi', async () => {
+  const w = await reset({ signedIn: null }); srv.notes = []; srv.note_bodies = []; srv.folders = []
+  await w.notes.persistCache(); await w.folders.persistCache?.()
+  w.signIn('A'); await w.folders.loadAll(); await w.notes.loadAll()
+  check('T9.1 máy chủ chưa có gì: thư mục và ghi chú trên máy vẫn hiện', w.folders.folders.map((f) => f.id).join() === 'F' && w.notes.notes.length === 2, [w.folders.folders, w.notes.notes.length])
+  arrive(w, 'B'); await w.folders.loadAll()
+  check('T9.2 người khác đăng nhập: thư mục chờ gửi của người trước không hiện', w.folders.folders.length === 0, w.folders.folders)
 })
 
 await section('T6 — sổ lượt gửi không chậm dần', async () => {

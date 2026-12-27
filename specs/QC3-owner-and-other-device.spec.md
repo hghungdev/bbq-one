@@ -13,6 +13,9 @@ Nguồn: QC vòng 3 trên `8dfc169` (T1–T7). Test: `specs/QC3-owner-and-other-
 | T5 | Mở ghi chú mới đúng lúc nó vừa hiện: khung soạn trống, gõ tiếp là mất chữ trước | Hiện đủ chữ đã gõ |
 | T6 | Đăng nhập lần đầu 2.000 ghi chú: app mất thêm ~160 giây | Không tăng theo số ghi chú đã gửi |
 | T7 | Hộp xung đột mở ra mà rỗng | Hết mục thì đóng |
+| T8 | Máy khác vừa đổi tên (hoặc chuyển thư mục) vừa viết nội dung; máy này đổi tên lúc mất mạng → tên của máy kia bị đè im lặng (có từ U44) | Hai cái tên đều còn |
+| T8b | Máy này chỉ viết nội dung lúc mất mạng, máy khác đổi tên → báo xung đột dù không ai đụng ai | Cả hai đều lên, không báo |
+| T9 | Đăng nhập lần đầu với ghi chú có sẵn trên máy: trong lúc gửi, màn hình báo "Chưa có thư mục", ghi chú biến mất (cũ) | Thư mục, ghi chú vẫn hiện suốt lúc gửi |
 
 ## Cách làm
 
@@ -21,4 +24,6 @@ Nguồn: QC vòng 3 trên `8dfc169` (T1–T7). Test: `specs/QC3-owner-and-other-
 - **Chốt ở từng store** (`rowsOwner` trong `dataOwner.service.ts`): hàng đọc kèm tên chủ trong cùng một lượt. Kho của người khác thì không đọc vào; hàng trong RAM của
   người khác thì không ghi xuống. Quên một chỗ gọi cửa ở trên thì chốt này vẫn chặn.
 - **Bản cất ghi tên người bắt đầu lượt gửi**, không phải người đang đăng nhập lúc nó thua. Đổi người giữa chừng thì lượt gửi dừng.
+- **Bản gốc của ghi chú sắp sửa** (T8): lúc hàng sạch trên đĩa bị thay bằng bản chưa gửi, `writeCache` ghi dấu của nó vào sổ (`base`). "Giờ đổi chỉ vì lưu nội dung" (U44) chỉ được
+  tin khi tên + thư mục + thẻ trên máy chủ đúng là thứ máy này đã biết; ở đây không đổi gì so với bản gốc thì nhận bản máy chủ, không báo.
 - **Sổ lượt gửi** ghi thêm giờ máy chủ trả về (`got`). Chia 64 ngăn theo id hàng, mỗi lượt chỉ đọc–ghi một ngăn.

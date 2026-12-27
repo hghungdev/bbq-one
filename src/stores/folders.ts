@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { BBQ_DATA_OWNER_USER_ID_KEY, FOLDERS_CACHE_KEY } from '@/constants/storage'
 import { trackRowsOwner } from '@/services/localFirst/rowsOwner'
 import { useAuthStore } from '@/stores/auth'
+import { LOCAL_STORAGE_KEYS, type LocalFolder } from '@/types/localFirst'
 import { foldersService } from '@/services/folders.service'
 import { localFoldersService } from '@/services/localFirst/localNotes.service'
 import { useNotesStore } from '@/stores/notes'
@@ -67,6 +68,19 @@ export const useFoldersStore = defineStore('folders', () => {
     rowsOwner.forget()
   }
 
+  /**
+   * T9: thư mục tạo lúc chưa đăng nhập hoặc mất mạng, còn chờ gửi. Máy chủ chưa có nó → không thêm vào thì trong lúc gửi lần đầu, màn hình báo "Chưa có thư mục"
+   * và mọi ghi chú biến mất.
+   */
+  async function waitingToBeSent(): Promise<Folder[]> {
+    const { user, isAuthenticated } = useAuthStore()
+    if (!isAuthenticated) return []
+    const stored = await chrome.storage.local.get([LOCAL_STORAGE_KEYS.folders, BBQ_DATA_OWNER_USER_ID_KEY])
+    if (rowsOwner.foreign(stored[BBQ_DATA_OWNER_USER_ID_KEY], user?.id)) return []
+    const rows: unknown = stored[LOCAL_STORAGE_KEYS.folders]
+    return (Array.isArray(rows) ? (rows as LocalFolder[]) : []).filter((f) => !f.__synced).map(({ __synced: _s, ...f }) => ({ ...f, user_id: '' }) as Folder)
+  }
+
   async function loadAll(signedOut = false): Promise<void> {
     if (signedOut) signOuts++
     const started = signOuts
@@ -80,10 +94,13 @@ export const useFoldersStore = defineStore('folders', () => {
         NETWORK_LOAD_MS,
         'Load folders timed out',
       )
+      const waiting = await waitingToBeSent()
       if (started !== signOuts) return
       // U40: thư mục vừa tạo trong lúc lượt tải còn chạy chưa có trong bản chụp → giữ, không thì ghi chú đang gõ mất chỗ.
-      const created = folders.value.filter((f) => !known.has(f.id) && !fresh.some((x) => x.id === f.id))
-      folders.value = sortFoldersByUpdatedDesc([...fresh, ...created])
+      const onServer = new Set(fresh.map((f) => f.id))
+      const created = folders.value.filter((f) => !known.has(f.id) && !onServer.has(f.id))
+      const shown = new Set([...onServer, ...created.map((f) => f.id)])
+      folders.value = sortFoldersByUpdatedDesc([...fresh, ...created, ...waiting.filter((f) => !shown.has(f.id))])
       await persistCache()
     } catch (e) {
       loadError.value = e instanceof Error ? e.message : 'Load folders failed'

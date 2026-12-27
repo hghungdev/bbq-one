@@ -20,17 +20,17 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const b64u = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
 
 // ── GoTrue giả ──
-function makeServer({ mfa }) {
+function makeServer({ mfa, uid = '11111111-1111-4111-8111-111111111111', email = EMAIL }) {
   const srv = { password: 'OldPass-2026x', mfa, sessions: new Map(), seq: 0, log: [], challenges: new Set(), failGetUser: 0, cutPutAfterApply: false }
   const now = () => Math.floor(Date.now() / 1000)
   const user = () => ({
-    id: '11111111-1111-4111-8111-111111111111', aud: 'authenticated', role: 'authenticated', email: EMAIL, email_confirmed_at: '2026-01-01T00:00:00Z',
+    id: uid, aud: 'authenticated', role: 'authenticated', email, email_confirmed_at: '2026-01-01T00:00:00Z',
     app_metadata: { provider: 'email', providers: ['email'] }, user_metadata: {}, identities: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
     factors: srv.mfa || srv.pending ? [{ id: 'f0000000-0000-4000-8000-000000000001', factor_type: 'totp', status: srv.mfa ? 'verified' : 'unverified', friendly_name: 'BBQOne', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' }] : [],
   })
   const mint = (s) => {
     s.gen = (s.gen ?? 0) + 1
-    s.access = `${b64u({ alg: 'HS256', typ: 'JWT' })}.${b64u({ sub: user().id, email: EMAIL, aud: 'authenticated', role: 'authenticated', aal: s.aal, amr: [{ method: 'password', timestamp: now() }], session_id: s.id, iat: now(), exp: now() + 3600, gen: s.gen })}.${Buffer.from('sig').toString('base64url')}`
+    s.access = `${b64u({ alg: 'HS256', typ: 'JWT' })}.${b64u({ sub: user().id, email, aud: 'authenticated', role: 'authenticated', aal: s.aal, amr: [{ method: 'password', timestamp: now() }], session_id: s.id, iat: now(), exp: now() + 3600, gen: s.gen })}.${Buffer.from('sig').toString('base64url')}`
     s.refresh = `rt-${s.id}-${s.gen}`
     return { access_token: s.access, token_type: 'bearer', expires_in: 3600, expires_at: now() + 3600, refresh_token: s.refresh, user: user() }
   }
@@ -52,7 +52,7 @@ function makeServer({ mfa }) {
       const s = byToken(req)
       srv.log.push(`${tag}${s ? ` [${s.id}/${s.aal}]` : ''}`)
       if (p === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
-        if (body.email !== EMAIL || body.password !== srv.password) return json(route, 400, { code: 'invalid_credentials', error_code: 'invalid_credentials', msg: 'Invalid login credentials' })
+        if (body.email !== email || body.password !== srv.password) return json(route, 400, { code: 'invalid_credentials', error_code: 'invalid_credentials', msg: 'Invalid login credentials' })
         const ns = { id: `s${++srv.seq}`, aal: 'aal1' }
         srv.sessions.set(ns.id, ns)
         return json(route, 200, mint(ns))

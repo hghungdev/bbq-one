@@ -49,7 +49,7 @@ export function makeRest(uid) {
     }
     const eq = [...url.searchParams].filter(([, v]) => v.startsWith('eq.')).map(([k, v]) => [k, v.slice(3)])
     const hit = db[t].filter((r) => eq.every(([k, v]) => String(r[k]) === v))
-    if (m === 'DELETE') { db[t] = db[t].filter((r) => !hit.includes(r)); return send([]) }
+    if (m === 'DELETE') { db[t] = db[t].filter((r) => !hit.includes(r)); if (t === 'notes') db.note_bodies = db.note_bodies.filter((b) => !hit.some((n) => n.id === b.note_id)); return send([]) }
     if (m === 'PATCH') { hit.forEach((r) => Object.assign(r, body, { updated_at: stamp() })); return send(one ? hit[0] : hit) }
     const snap = JSON.parse(JSON.stringify(one ? hit[0] ?? null : hit)) // bản chụp lúc hỏi, trả về muộn
     if (api.getDelay) await wait(api.getDelay)
@@ -63,11 +63,18 @@ export async function open({ lang = 'vi', theme = 'light', local = {}, session =
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bbq-u40-'))
   const ctx = await chromium.launchPersistentContext(dir, { channel: 'chromium', headless: true, viewport: { width: 800, height: 600 }, args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`] })
   const errors = []
-  let rest = null
+  let rest = null, auth = null, become = null
   if (online) {
-    const auth = makeServer({ mfa: false })
+    auth = makeServer({ mfa: false })
     rest = makeRest('11111111-1111-4111-8111-111111111111')
     online(rest)
+    const users = { a: { auth, rest } }
+    /** Từ giờ máy chủ là của người `k` ('a' = người đầu). Người mới: tài khoản <k>@example.com, dữ liệu do `seed` đặt. Trả về máy chủ của người đó. */
+    become = (k, seed) => {
+      if (!users[k]) { const uid = `${k.charCodeAt(0).toString(16)}000000-0000-4000-8000-000000000000`; users[k] = { auth: makeServer({ mfa: false, uid, email: `${k}@example.com` }), rest: makeRest(uid) }; seed?.(users[k].rest) }
+      ;({ auth, rest } = users[k])
+      return rest
+    }
     await ctx.route(`${HOST}/**`, async (r) => rest.down ? r.abort('internetdisconnected').catch(() => {}) : (rest.hangLogout && r.request().url().includes('/logout') && r.request().method() !== 'OPTIONS') ? wait(60000).then(() => r.abort().catch(() => {})) : (r.request().method() !== 'OPTIONS' && new URL(r.request().url()).pathname.startsWith('/rest/v1/') ? rest.handle(r) : auth.handle(r)))
   }
   const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker'))
@@ -83,17 +90,11 @@ export async function open({ lang = 'vi', theme = 'light', local = {}, session =
     return page
   }
   const page = await newPage()
-  if (online) {
-    await page.locator('.account-menu__signin, .shell__header-right button').last().click()
-    await page.locator('input[type="email"]').fill(EMAIL)
-    await page.locator('input[type="password"]').first().fill(PASS)
-    await page.keyboard.press('Enter')
-    await wait(2500)
-  }
+  if (online) await signIn(page)
   await page.locator('.shell__rail-item').nth(1).click()
   await wait(400)
   const store = async (k) => Object.values((await sw.evaluate((x) => chrome.storage.local.get(x), k))[k] ?? {})
-  return { ctx, page, sw, rest, errors, store, newPage, close: async () => { await ctx.close(); fs.rmSync(dir, { recursive: true, force: true }) } }
+  return { ctx, page, sw, rest, become, errors, store, newPage, close: async () => { await ctx.close(); fs.rmSync(dir, { recursive: true, force: true }) } }
 }
 export const shot = async (page, n) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${n}.png`) }) }
 export const add = (p) => p.locator('.note-list__head .ds-icon-action--accent').click()
@@ -106,4 +107,11 @@ export const note = (n, t, c, f = F1) => ({ n: { id: id(n), folder_id: f, title:
 export const seedNotes = (...ns) => ({ ...localSeed, bbqone_local_notes: ns.map((x) => x.n), bbqone_local_note_bodies: ns.map((x) => x.b) })
 
 export const seed2 = (r) => { r.db.folders.push({ ...FOLDER(F1, 'Công việc'), user_id: 'x' }); for (const x of [note(1, 'Alpha', '<p>alpha</p>'), note(2, 'Bravo', '<p>bravo</p>')]) for (const [t, v] of [['notes', x.n], ['note_bodies', x.b]]) { const { __synced, ...q } = v; r.db[t].push({ ...q, synced_at: iso, user_id: 'x' }) } }
+export const signIn = async (page, email = EMAIL, ms = 2500) => {
+  await page.locator('.account-menu__signin, .shell__header-right button').last().click()
+  await page.locator('input[type="email"]').fill(email)
+  await page.locator('input[type="password"]').first().fill(PASS)
+  await page.keyboard.press('Enter')
+  await wait(ms)
+}
 export const signOut = async (p) => { await p.locator('button:has(> .account__avatar), button.account__avatar').first().click(); await wait(200); await p.locator('.account__item[role=menuitem]').last().click() }
