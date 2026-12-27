@@ -46,8 +46,8 @@ const block = (text, head, tail) => {
 }
 const en = block(read('docs', 'chrome-store-detailed-description.txt'), "WHAT'S NEW IN 2.5.1", 'Earlier (2.1 – 2.5.0):')
 const vi = block(read('docs', 'chrome-store-detailed-description.vi.txt'), 'CÓ GÌ MỚI TRONG 2.5.1', 'Trước đó (2.1 – 2.5.0):')
-check('R12.3 mô tả Store en + vi: 4 dòng mới (âm lịch tắt được, ngày của thế giới, hộp gọn, sửa lỗi) trước khối cũ',
-  en.map((l) => l.split(':')[0]).join('|') === 'New|New|Changed|Fix' && vi.map((l) => l.split(':')[0]).join('|') === 'Mới|Mới|Thay đổi|Sửa' && /lunar/i.test(en[0]) && /turn them off/.test(en[0]) && /âm lịch/.test(vi[0]) && /tắt được/.test(vi[0]), JSON.stringify({ en, vi }))
+check('R12.3 mô tả Store en + vi: 6 dòng mới (âm lịch tắt được, ngày của thế giới, hộp gọn, ba dòng sửa lỗi — QC1) trước khối cũ',
+  en.map((l) => l.split(':')[0]).join('|') === 'New|New|Changed|Fix|Fix|Fix' && vi.map((l) => l.split(':')[0]).join('|') === 'Mới|Mới|Thay đổi|Sửa|Sửa|Sửa' && /lunar/i.test(en[0]) && /turn them off/.test(en[0]) && /âm lịch/.test(vi[0]) && /tắt được/.test(vi[0]), JSON.stringify({ en, vi }))
 const rel = (/\*\*Release 2\.5\.1 \(highlights\):\*\*[^\n]*/.exec(read('docs', 'CHROME-STORE-LISTING.md')) ?? [''])[0]
 check('R12.4 listing: "Release 2.5.1 (highlights)" + No new permission; không tài liệu Store nào gọi lễ riêng của Việt Nam', /lunar/i.test(rel) && /No new permission/.test(rel) && ![...en, ...vi, rel, sec].some((l) => /Reunification|National Day|Quốc khánh|30\/4|2\/9/.test(l)), rel || 'chưa có')
 

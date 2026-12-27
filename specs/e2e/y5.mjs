@@ -66,7 +66,7 @@ await wait(200)
 ok('Esc đóng menu, focus về nút, Cài đặt không mở', (await page.locator('.lang-menu__menu').count()) === 0 && (await page.evaluate(() => document.activeElement?.classList.contains('lang-menu__trigger'))) && (await page.locator('.settings-scroll').count()) === 0)
 // bấm ra ngoài đóng
 await trigger.click(); await page.waitForSelector('.lang-menu__menu')
-await page.mouse.click(300, 400); await wait(200)
+await page.mouse.click(28, 420); await wait(200) // chỗ trống của thanh dọc — giữa lịch thì có hôm trúng ngày sắp tới, mở hộp sự kiện
 ok('Bấm ra ngoài → menu đóng', (await page.locator('.lang-menu__menu').count()) === 0)
 // bàn phím: mở, ↑ lên Tiếng Việt, Enter
 await trigger.focus(); await page.keyboard.press('Enter'); await page.waitForSelector('.lang-menu__menu')
