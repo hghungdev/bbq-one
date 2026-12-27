@@ -223,6 +223,10 @@ await section('Lỗi nhỏ M1–M6', async () => {
   await authService.logout().catch(() => {})
   const left = JSON.stringify([...session.m.values()])
   check('M4 B đăng xuất: nháp của A (phiên hết hạn giữa chừng) còn chờ A, nháp của B đã dọn', /nháp A/.test(left) && !/nháp B/.test(left), left)
+  w = await reset(); const slow = w.notes.loadAll(); w.notes.forgetRows()
+  const dropped = await slow, full = await w.notes.loadAll()
+  srv.fail = () => NET; const failed = await w.notes.loadAll(); srv.fail = null
+  check('M4b lượt tải bị bỏ vì vừa đổi tài khoản, hoặc tải lỗi, không được coi là "đã tải đủ" (nháp sẽ bị tưởng là của ghi chú đã xóa)', dropped === false && full === true && failed === false, [dropped, full, failed])
   check('M3 cửa sổ khác còn chữ chưa lưu: đăng xuất ở cửa sổ này cũng biết', await (async () => { const a = await reset(); await a.drafts.saveNoteDraft({ kind: 'body', noteId: 'nA', bodyId: 'bA', content: 'x', at: soon() }); const b = openWindow(); b.signIn('A'); return (await b.drafts.readNoteDrafts()).length === 0 && (await b.drafts.readNoteDrafts(undefined, true)).length === 1 })())
   w = await reset(); await w.notes.updateBody('bA', { content: '<p>bản cất</p>', label: '' }, '<p>bản cất</p>')
   check('M2 khôi phục một bản cất: bản đang có được cất lại', body(w, 'bA') === '<p>bản cất</p>' && (await kept(w)).join() === 'theirs:<p>gốc A</p>', await kept(w))

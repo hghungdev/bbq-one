@@ -151,13 +151,20 @@
 
   /** Ghi chú về tới nơi là áp nháp ngay (R2: ghi chú vừa tạo không hiện trống trong lúc chờ lịch / thư mục). */
   async function loadStores(): Promise<void> {
-    await Promise.all([folders.loadAll(), notes.loadAll().then(() => maybeRestoreNoteDraft()), calendarEvents.loadAll()])
+    const loadNotes = async (): Promise<boolean> => {
+      // M4: vừa đổi tài khoản thì lượt đầu bị bỏ giữa chừng (không lỗi, nhưng cũng chưa có gì) → tải lại.
+      const ok = (await notes.loadAll()) || (isOnline() && !notes.loadError && (await notes.loadAll()))
+      await maybeRestoreNoteDraft()
+      return ok
+    }
+    const [, complete] = await Promise.all([folders.loadAll(), loadNotes(), calendarEvents.loadAll()])
+    // Chỉ khi chắc chắn đủ danh sách thì "không thấy ghi chú" mới có nghĩa là nó đã bị xóa.
+    notesLoaded = complete ? 'yes' : 'failed'
   }
 
   /** Tải lại cả ba kho rồi áp nốt nháp còn chờ. */
   async function reloadStores(): Promise<void> {
     await loadStores()
-    notesLoaded = notes.loadError ? 'failed' : 'yes'
     await maybeRestoreNoteDraft()
   }
 
@@ -183,7 +190,6 @@
     // Row có entry pending-delete chưa hết hạn: server chưa xóa nên pull mang nó về lại —
     // ẩn khỏi state để không "hồi sinh" trong UI (context sở hữu undo window tự quyết số phận nó).
     await suppressUnexpiredPendingDeletes()
-    notesLoaded = notes.loadError ? 'failed' : 'yes'
     // QC1: ghi chú chưa tạo xong ở lần mở trước → giờ biết máy chủ đã có nó chưa.
     await maybeRestoreNoteDraft()
   }

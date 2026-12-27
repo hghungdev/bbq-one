@@ -359,7 +359,8 @@ export const useNotesStore = defineStore('notes', () => {
     lastOnDisk.clear()
   }
 
-  async function loadAll(signedOut = false): Promise<void> {
+  /** Trả true = danh sách đang có là đủ và mới. False = mất mạng, máy chủ lỗi, hoặc lượt này bị bỏ vì vừa đăng xuất / đổi tài khoản. */
+  async function loadAll(signedOut = false): Promise<boolean> {
     if (signedOut) signOuts++
     const started = signOuts
     loadError.value = null
@@ -369,14 +370,14 @@ export const useNotesStore = defineStore('notes', () => {
       // No-op khi chưa unlock (sessionKeys rỗng). PHẢI đứng TRƯỚC early-return offline.
       await useSecureFolderStore().decryptLoadedSecureRows()
       await useAccountCryptoStore().decryptLoadedAccountRows()
-      if (!isOnline() && !signedOut) return
+      if (!isOnline() && !signedOut) return false
       const before = { notes: stampsOf(notes.value), bodies: stampsOf(bodies.value) }
       const [freshNotes, freshBodies] = await withTimeout(
         Promise.all([notesService.getAll(), noteBodiesService.getAll()]),
         NETWORK_LOAD_MS,
         'Load notes timed out',
       )
-      if (started !== signOuts) return
+      if (started !== signOuts) return false
       // Không đè row đang dirty (sửa offline chưa push) bằng bản server cũ.
       // U43: vừa xóa ở đây trong lúc đang tải → bản chụp cũ không được làm nó hiện lại.
       const here = new Set([...notes.value, ...bodies.value].map((r) => r.id))
@@ -394,17 +395,19 @@ export const useNotesStore = defineStore('notes', () => {
         sameRows(mergedNotes, disk.notes) &&
         sameRows(mergedBodies, disk.bodies)
       ) {
-        return
+        return true
       }
       notes.value = mergedNotes
       bodies.value = mergedBodies
       await persistCache()
+      return true
     } catch (e) {
       loadError.value = e instanceof Error ? e.message : 'Load notes failed'
       await hydrateFromCache()
       // S1: cache-reload trong catch cũng nạp envelope từ đĩa → overlay lại.
       await useSecureFolderStore().decryptLoadedSecureRows()
       await useAccountCryptoStore().decryptLoadedAccountRows()
+      return false
     }
   }
 
