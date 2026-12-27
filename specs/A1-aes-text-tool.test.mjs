@@ -174,11 +174,12 @@ if (C) {
     'nhận nhầm định dạng')
   const formatCodes = [
     await errCode(C.decryptText('hello world', PW)),
-    await errCode(C.decryptText('', PW)),
     await errCode(C.decryptText('bbqaes:2:' + body1, PW)),
   ]
-  check('A1.10 không phải chuỗi mã hóa → code "format" (không thử dẫn khóa)',
-    formatCodes.every((c) => c === 'format'), formatCodes.join(','))
+  // P20 (đổi có chủ đích): ô trống là "chưa dán gì", không phải "sai định dạng".
+  const blank = await errCode(C.decryptText('', PW))
+  check('A1.10 không phải chuỗi mã hóa → code "format", rỗng → "emptyText" (không thử dẫn khóa)',
+    formatCodes.every((c) => c === 'format') && blank === 'emptyText', [...formatCodes, blank].join(','))
 
   console.log('\nT4 — đầu vào + tạo mật khẩu')
   const inputCodes = [

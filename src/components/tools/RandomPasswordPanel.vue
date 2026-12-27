@@ -7,7 +7,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import RetroButton from '@/components/ui/RetroButton.vue'
 import { useLangStore } from '@/stores/uiLang'
-import { copySecretToClipboard } from '@/utils/clipboard'
+import { copySecretToClipboard, guardSecretCopy } from '@/utils/clipboard'
 import {
   RANDOM_PASSWORD_DEFAULTS,
   RANDOM_PASSWORD_LIMITS,
@@ -71,7 +71,9 @@ const errorText = computed(() => {
       max: RANDOM_PASSWORD_LIMITS.maxLength,
     })
   }
-  return copyFailed.value ? t('crypto.error.copy') : ''
+  if (!copyFailed.value) return ''
+  // Trình duyệt không cho Ctrl+C ở ô đang ẩn → phải nhắc hiện mật khẩu trước.
+  return t(showPassword.value ? 'crypto.error.copy' : 'sitepw.error.copy')
 })
 
 function generate(): void {
@@ -132,13 +134,24 @@ async function copy(): Promise<void> {
   const ok = await copySecretToClipboard(text)
   // Trong lúc chờ đã tạo mật khẩu khác → "Đã chép" sẽ nói sai về chuỗi đang hiện.
   if (unmounted || text !== password.value) return
+  if (ok) return markCopied()
   clearTimeout(copiedTimer)
-  copied.value = ok
-  copyFailed.value = !ok
-  if (!ok) return
+  copied.value = false
+  copyFailed.value = true
+}
+
+function markCopied(): void {
+  clearTimeout(copiedTimer)
+  copied.value = true
+  copyFailed.value = false
   copiedTimer = setTimeout(() => {
     copied.value = false
   }, SECRET_COPIED_MS)
+}
+
+/** Ctrl+C / menu chuột phải: hẹn xóa clipboard như nút Sao chép. */
+function onManualCopy(e: ClipboardEvent): void {
+  if (guardSecretCopy(e)) markCopied()
 }
 
 onMounted(() => {
@@ -174,6 +187,7 @@ onBeforeUnmount(() => {
           readonly
           aria-describedby="randpw-status"
           :value="password"
+          @copy="onManualCopy"
         />
         <button
           type="button"

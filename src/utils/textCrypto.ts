@@ -4,6 +4,7 @@
  *
  * Định dạng ghi ra (`bbq1`): `bbqaes:1:` + base64url không đệm của salt(16) ‖ iv(12) ‖ ciphertext ‖ tag(16).
  * Định dạng chỉ đọc (`compat`): Base64 chuẩn không tiền tố, khóa PBKDF2-SHA256 150.000 vòng, không AAD.
+ * Đọc `bbq1` chấp nhận chữ bọc quanh khi dán (P20: dấu ngoặc, "> ", dấu câu cuối); chuỗi ghi ra không đổi.
  * Đổi thuật toán / tham số = tiền tố phiên bản mới (`bbqaes:2:`), KHÔNG sửa hằng số của phiên bản 1.
  */
 import { argon2idAsync } from '@noble/hashes/argon2.js'
@@ -33,7 +34,7 @@ const PASSWORD_MAX = 64
 const PASSWORD_DEFAULT = 20
 
 export type TextCryptoFormat = 'bbq1' | 'compat'
-export type TextCryptoErrorCode = 'emptyText' | 'emptyPassword' | 'tooLong' | 'format' | 'auth'
+export type TextCryptoErrorCode = 'emptyText' | 'emptyPassword' | 'tooLong' | 'format' | 'multiple' | 'auth'
 
 export class TextCryptoError extends Error {
   readonly code: TextCryptoErrorCode
@@ -69,14 +70,43 @@ function fromBase64(body: string): Uint8Array {
   return out
 }
 
+/** Dấu trích dẫn "> " (kể cả lồng nhau) ở đầu mỗi dòng của thư / chat. */
+const LINE_QUOTE = /^[^\S\r\n\u2028\u2029]*(?:>[^\S\r\n\u2028\u2029]*)+/gm
+/** Ký tự hay bọc quanh chuỗi khi dán. Không ký tự nào thuộc bảng chữ base64url nên bỏ đi không thể làm hỏng chuỗi. */
+const OPENERS = '"\'`“”„‘’«»([{<'
+const CLOSERS = '"\'`“”‘’«»)]}>.,;:!?…'
+
+function withoutQuoting(payload: string): string {
+  return payload.replace(LINE_QUOTE, '').replace(/\s+/g, '')
+}
+
+/** Chuỗi `bbq1` nằm trong chữ dán vào, đã bỏ mọi thứ bọc ngoài; không phải thì trả `null`. */
+function unwrapBbq(payload: string): string | null {
+  const compact = withoutQuoting(payload)
+  if (!compact.includes(TEXT_CRYPTO_PREFIX)) return null
+  // Vòng lặp thay cho regex `[…]+$`: chuỗi dài toàn dấu câu vẫn chạy tuyến tính.
+  let start = 0
+  let end = compact.length
+  while (start < end && OPENERS.includes(compact[start])) start++
+  while (end > start && CLOSERS.includes(compact[end - 1])) end--
+  const bare = compact.slice(start, end)
+  return bare.startsWith(TEXT_CRYPTO_PREFIX) ? bare : null
+}
+
+/** Dấu `:` không thuộc bảng chữ base64url nên mỗi tiền tố đúng là một chuỗi. */
+function countBbqBlocks(payload: string): number {
+  return withoutQuoting(payload).split(TEXT_CRYPTO_PREFIX).length - 1
+}
+
 /** Nhận dạng + trả phần thân đã bỏ khoảng trắng (chuỗi dán từ thư hay bị ngắt dòng). Chỉ tính độ dài, chưa giải Base64. */
 function parsePayload(payload: string): { format: TextCryptoFormat; body: string } | null {
-  const compact = payload.replace(/\s+/g, '')
-  if (compact.startsWith(TEXT_CRYPTO_PREFIX)) {
-    const body = compact.slice(TEXT_CRYPTO_PREFIX.length)
+  const bbq = unwrapBbq(payload)
+  if (bbq !== null) {
+    const body = bbq.slice(TEXT_CRYPTO_PREFIX.length)
     if (!/^[A-Za-z0-9_-]+$/.test(body) || body.length % 4 === 1) return null
     return Math.floor((body.length * 3) / 4) >= MIN_PAYLOAD_BYTES ? { format: 'bbq1', body } : null
   }
+  const compact = payload.replace(/\s+/g, '')
   // A6: công cụ tham khảo xuất Base64 chuẩn BỎ dấu đệm '=' — nhận cả hai dạng (có / không đệm).
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(compact)) return null
   const body = compact.replace(/=+$/, '')
@@ -153,7 +183,11 @@ export async function decryptText(
   password: string,
   onProgress?: ProgressFn,
 ): Promise<{ text: string; format: TextCryptoFormat }> {
-  if (payload.replace(/\s+/g, '').length > TEXT_CRYPTO_MAX_PAYLOAD_CHARS) throw new TextCryptoError('tooLong')
+  const size = payload.replace(/\s+/g, '').length
+  if (size === 0) throw new TextCryptoError('emptyText')
+  if (size > TEXT_CRYPTO_MAX_PAYLOAD_CHARS) throw new TextCryptoError('tooLong')
+  // Dán nhầm nhiều chuỗi: ghép lại thì chắc chắn sai, chọn hộ một chuỗi là đoán mò → nói thẳng.
+  if (countBbqBlocks(payload) > 1) throw new TextCryptoError('multiple')
   const parsed = parsePayload(payload)
   if (!parsed) throw new TextCryptoError('format')
   if (password === '') throw new TextCryptoError('emptyPassword')

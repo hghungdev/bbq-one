@@ -96,12 +96,13 @@ if (C) {
     'base64url không tiền tố': `${long.slice(0, 10)}-_${long.slice(12)}`,
     'quá ngắn': Buffer.alloc(20).toString('base64').replace(/=+$/, ''),
     'chữ thường': 'hello world',
-    'rỗng': '',
   }
   const r5 = {}
   for (const [k, v] of Object.entries(bad)) r5[k] = [(await outcome(C.decryptText(v, PW))).error, C.detectTextCryptoFormat(v)]
-  check('A6.5 vẫn từ chối ("format", detect = null): dư 1 ký tự, "=" ở giữa, ba dấu "=", base64url không tiền tố, quá ngắn, chữ thường, rỗng',
-    Object.values(r5).every(([e, d]) => e === 'format' && d === null), JSON.stringify(r5))
+  // P20 (đổi có chủ đích): rỗng → "emptyText" (giao diện nhắc dán chuỗi), không còn "format".
+  const blank = [(await outcome(C.decryptText('', PW))).error, C.detectTextCryptoFormat('')]
+  check('A6.5 vẫn từ chối ("format", detect = null): dư 1 ký tự, "=" ở giữa, ba dấu "=", base64url không tiền tố, quá ngắn, chữ thường; rỗng → "emptyText"',
+    Object.values(r5).every(([e, d]) => e === 'format' && d === null) && blank[0] === 'emptyText' && blank[1] === null, JSON.stringify({ ...r5, blank }))
 
   const own = await C.encryptText('BBQOne giữ nguyên', PW)
   const back = await outcome(C.decryptText(own, PW))

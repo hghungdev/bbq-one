@@ -93,6 +93,8 @@
   /** B1: Cài đặt mở từ route `?restore=1` (chọn file trong tab) / `?restore=done` (vừa khôi phục). */
   const backupFocus = ref<'restore' | 'done' | null>(null)
   const activeTab = ref<'notes' | 'bookmarks' | 'calendar' | 'crypto'>('calendar')
+  /** P20: mục vừa bấm bằng chuột — tooltip ẩn tới khi chuột rê vào lại. */
+  const railTipOff = ref<string | null>(null)
   /** U16 / U20 / U28 / A1: 4 mục chính — trên thanh dọc bên trái, chỉ icon (tên ở tooltip). */
   const HEADER_TABS = [
     { id: 'calendar', label: 'app.tabs.calendar', icon: 'calendar' },
@@ -790,10 +792,12 @@
             type="button"
             role="tab"
             class="shell__rail-btn shell__rail-item"
-            :class="{ 'shell__rail-item--active': activeTab === tab.id }"
+            :class="{ 'shell__rail-item--active': activeTab === tab.id, 'shell__rail-item--tip-off': railTipOff === tab.id }"
             :aria-selected="activeTab === tab.id"
             :tabindex="activeTab === tab.id ? 0 : -1"
             :aria-label="t(tab.label)"
+            @mousedown="railTipOff = tab.id"
+            @mouseenter="railTipOff = null"
             @click="activeTab = tab.id"
           >
             <AppIcon :name="tab.icon" :size="20" />
@@ -1100,6 +1104,12 @@
     opacity: 1;
     transform: translate(0, -50%);
     transition-delay: 0.15s;
+  }
+
+  /* P20: vừa bấm xong mà chuột còn nằm yên → ẩn tooltip kẻo che nội dung vừa mở; rê chuột vào lại thì hiện. */
+  .shell__rail-item--tip-off:not(:focus-visible) .shell__rail-tip {
+    opacity: 0;
+    transition: none;
   }
 
   @media (prefers-reduced-motion: reduce) {

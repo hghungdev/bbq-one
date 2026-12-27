@@ -185,7 +185,7 @@ mật khẩu.
   cũng không được nhớ.
 - **Ẩn mặc định (SEC-23):** ô mật khẩu che chữ cho tới khi bấm icon con mắt; Sao chép chạy được khi đang ẩn.
 - **Clipboard tự xóa sau 60 giây (SEC-23):** áp dụng khi chép mật khẩu ngẫu nhiên, mật khẩu tạo từ mật khẩu gốc, mật khẩu mã
-  hóa và văn bản đã giải mã. Trang chỉ gửi tín hiệu cho service worker (không kèm nội dung), alarm `bbqone-clipboard-clear` hết
+  hóa và văn bản đã giải mã — bằng nút Sao chép hoặc tự chép (Ctrl+C, Ctrl+X, menu chuột phải, kể cả một phần — P20). Trang chỉ gửi tín hiệu cho service worker (không kèm nội dung), alarm `bbqone-clipboard-clear` hết
   giờ thì ghi đè clipboard bằng một dấu cách; chép bí mật lần nữa thì tính lại từ đầu; sau đó dùng BBQOne
   chép thứ không bí mật (ghi chú, chuỗi đã mã hóa…) thì hủy lần hẹn, để không xóa oan thứ vừa chép.
   Chuỗi bí mật 2FA (Cài đặt › Xác thực 2 bước) và recovery key cũng tự xóa theo cơ chế này (SEC20c).

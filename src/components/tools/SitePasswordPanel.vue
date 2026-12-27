@@ -8,7 +8,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import AppIcon from '@/components/ui/AppIcon.vue'
 import RetroButton from '@/components/ui/RetroButton.vue'
 import { useLangStore } from '@/stores/uiLang'
-import { copySecretToClipboard } from '@/utils/clipboard'
+import { copySecretToClipboard, guardSecretCopy } from '@/utils/clipboard'
 import { secureFolderPasswordIssue } from '@/utils/passwordStrength'
 import {
   SITE_PASSWORD_DEFAULTS,
@@ -59,7 +59,8 @@ const showOutput = ref(false)
 const advancedOpen = ref(false)
 const busy = ref(false)
 const progress = ref(0)
-const copied = ref(false)
+/** `master`: người dùng tự Ctrl+C mật khẩu gốc đang hiện — có dòng báo tự xóa, nút Sao chép của kết quả giữ nguyên chữ. */
+const copied = ref<'output' | 'master' | null>(null)
 
 const rootRef = ref<HTMLElement | null>(null)
 const masterRef = ref<HTMLInputElement | null>(null)
@@ -76,7 +77,10 @@ const normalizedSite = computed(() => {
 })
 const hasSite = computed(() => normalizeSite(form.site) !== '')
 const summary = computed(() => {
+  const account = normalizeAccount(form.account)
   const settings = {
+    // Tài khoản cũng làm đổi mật khẩu → phải ghi ra; bỏ trống thì không để lại dấu "·" thừa.
+    account: account === '' ? '' : `${account} · `,
     length: form.length,
     sets: SETS.filter((name) => form[name])
       .map((name) => t(`sitepw.set.${name}`))
@@ -117,7 +121,7 @@ function resetResult(): void {
   output.value = ''
   error.value = null
   showOutput.value = false
-  copied.value = false
+  copied.value = null
 }
 
 // Đổi bất kỳ ô nào → kết quả cũ không còn đúng. `sync`: xóa ngay, không có khung hình nào còn mật khẩu cũ.
@@ -185,16 +189,24 @@ async function copy(): Promise<void> {
   if (!output.value) return
   const ok = await copySecretToClipboard(output.value)
   if (unmounted) return
+  if (ok) return markCopied('output')
   clearTimeout(copiedTimer)
-  copied.value = ok
-  if (!ok) {
-    error.value = 'copy'
-    return
-  }
+  copied.value = null
+  error.value = 'copy'
+}
+
+function markCopied(what: 'output' | 'master'): void {
+  clearTimeout(copiedTimer)
+  copied.value = what
   if (error.value === 'copy') error.value = null
   copiedTimer = setTimeout(() => {
-    copied.value = false
+    copied.value = null
   }, SECRET_COPIED_MS)
+}
+
+/** Ctrl+C / Ctrl+X / menu chuột phải: hẹn xóa clipboard như nút Sao chép. */
+function onManualCopy(what: 'output' | 'master', e: ClipboardEvent): void {
+  if (guardSecretCopy(e)) markCopied(what)
 }
 
 onMounted(() => masterRef.value?.focus())
@@ -224,6 +236,8 @@ onBeforeUnmount(() => {
           aria-describedby="sitepw-master-issue"
           :aria-invalid="error === 'emptyMaster'"
           :readonly="busy"
+          @copy="onManualCopy('master', $event)"
+          @cut="onManualCopy('master', $event)"
         />
         <button
           type="button"
@@ -300,6 +314,10 @@ onBeforeUnmount(() => {
           <span v-if="normalizedSite" class="sitepw__ellipsis" :title="normalizedSite">
             {{ t('sitepw.siteNormalized', { site: normalizedSite }) }}
           </span>
+          <template v-else-if="!hasSite">
+            <AppIcon name="alert" :size="14" class="sitepw__alert-icon" />
+            <span>{{ t('sitepw.noSiteShort') }}</span>
+          </template>
         </p>
 
         <label class="ds-label" for="sitepw-account">{{ t('sitepw.account') }}</label>
@@ -340,8 +358,11 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- SEC-20: nói TRƯỚC khi tạo, không đợi có kết quả. -->
-    <div v-if="!hasSite" id="sitepw-no-site" class="sitepw__no-site" role="note">
+    <!--
+      SEC-20: nói TRƯỚC khi tạo, không đợi có kết quả. Khối nâng cao đang mở thì lời nhắc nằm ngay cạnh ô Trang web (chỗ đã
+      chừa sẵn): gõ tên trang không làm nút "Tạo mật khẩu" nhảy chỗ (P20).
+    -->
+    <div v-if="!hasSite && !advancedOpen" id="sitepw-no-site" class="sitepw__no-site" role="note">
       <AppIcon name="alert" :size="14" class="sitepw__alert-icon" />
       <p class="sitepw__no-site-text">{{ t('sitepw.noSiteHint') }}</p>
       <button id="sitepw-add-site" type="button" class="ds-text-action" @click="openSiteField">
@@ -385,6 +406,7 @@ onBeforeUnmount(() => {
           readonly
           aria-describedby="sitepw-summary"
           :value="output"
+          @copy="onManualCopy('output', $event)"
         />
         <button
           type="button"
@@ -397,8 +419,8 @@ onBeforeUnmount(() => {
           <AppIcon :name="showOutput ? 'eye-off' : 'eye'" />
         </button>
         <button type="button" class="ds-text-action" :disabled="!output" @click="copy">
-          <AppIcon :name="copied ? 'check' : 'copy'" :size="14" />
-          {{ copied ? t('sitepw.copied') : t('sitepw.copy') }}
+          <AppIcon :name="copied === 'output' ? 'check' : 'copy'" :size="14" />
+          {{ copied === 'output' ? t('sitepw.copied') : t('sitepw.copy') }}
         </button>
       </div>
       <p id="sitepw-summary" class="sitepw__summary" role="status">
