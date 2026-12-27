@@ -97,26 +97,28 @@ try {
 } catch (e) {
   check('P2.3 highlight.ts load được', false, e.message)
 }
-if (H?.highlightCode) {
-  const { codeToHtml } = mocks.shiki
+// U42 (đổi có chủ đích): tô màu ngay trong trình soạn → hàm trả vị trí + màu từng đoạn thay cho HTML; vẫn so với bundle đầy đủ.
+check('P2.3a highlight.ts export highlightTokens', typeof H?.highlightTokens === 'function', 'chưa có — các ca dưới sẽ không chạy')
+if (H?.highlightTokens) {
+  const { codeToTokensBase } = mocks.shiki
   const diffs = []
   for (const theme of ['light', 'dark']) {
     globalThis.document = { documentElement: { dataset: { theme } } }
     for (const lang of LANGS) {
-      const got = await H.highlightCode(SAMPLES[lang], lang)
-      const want = await codeToHtml(SAMPLES[lang], { lang, theme: `github-${theme}` })
-      if (got !== want) diffs.push(`${lang}/${theme}`)
+      const code = SAMPLES[lang]
+      const got = await H.highlightTokens(code, lang)
+      const want = (await codeToTokensBase(code, { lang, theme: `github-${theme}` })).flat().filter((t) => t.content.trim() !== '').map((t) => `${t.content}|${t.color}`)
+      const mine = got.map((t) => `${code.slice(t.from, t.to)}|${t.color}`)
+      if (mine.length < 3 || mine.join('\n') !== want.join('\n')) diffs.push(`${lang}/${theme}`)
     }
-    const odd = await H.highlightCode('plain *text*', 'cobol')
-    const oddWant = await codeToHtml('plain *text*', { lang: 'markdown', theme: `github-${theme}` })
-    if (odd !== oddWant) diffs.push(`ngôn ngữ lạ → markdown/${theme}`)
+    if ((await H.highlightTokens('plain *text*', 'cobol')).length !== 0) diffs.push(`ngôn ngữ lạ phải không tô/${theme}`)
   }
-  check('P2.3 HTML tô màu giống hệt bundle đầy đủ (10 ngôn ngữ × 2 theme + ngôn ngữ lạ → markdown)', diffs.length === 0, diffs.join(', '))
+  check('P2.3 vị trí + màu từng đoạn giống hệt bundle đầy đủ (10 ngôn ngữ × 2 theme); ngôn ngữ lạ → không tô', diffs.length === 0, diffs.join(', '))
 
   // Highlighter tạo một lần; gọi đồng thời lúc "nguội" không tạo trùng (load lại module mới).
   created = 0
   const H2 = loadTsModule(src, mocks)
-  await Promise.all([H2.highlightCode('a', 'json'), H2.highlightCode('b', 'css'), H2.highlightCode('c', 'sql')])
+  await Promise.all([H2.highlightTokens('a', 'json'), H2.highlightTokens('b', 'css'), H2.highlightTokens('c', 'sql')])
   check('P2.4 3 lần gọi đồng thời khi chưa có highlighter → chỉ tạo 1 highlighter', created === 1, `tạo ${created}`)
 }
 

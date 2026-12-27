@@ -227,9 +227,10 @@ check('A1.16 App.vue: <AesTool> chỉ mount khi mở tab (v-if, không v-show) �
   /<div v-if="activeTab === 'crypto'"[^>]*>\s*<AesTool\b/.test(app) && /import AesTool from '@\/components\/tools\/AesTool\.vue'/.test(app),
   'chưa mount AesTool bằng v-if')
 const keydown = (/function onGlobalKeydown\(e: KeyboardEvent\): void \{[\s\S]*?\n  \}\n/.exec(app) ?? [''])[0]
+// U40 (đổi có chủ đích): Ctrl+N chỉ chạy ở tab Ghi chú (gồm cả việc không chạy ở tab crypto).
 check('A1.17 App.vue: ở tab crypto, Ctrl+F không mở ô tìm ghi chú và Ctrl+N không tạo ghi chú',
   /else if \(activeTab\.value === 'notes'\) notes\.requestSearchFocus\(\)/.test(keydown) &&
-    /key\.toLowerCase\(\) === 'n'\) \{\s*e\.preventDefault\(\)\s*if \(activeTab\.value === 'crypto'\) return/.test(keydown),
+    /key\.toLowerCase\(\) === 'n'\) \{\s*e\.preventDefault\(\)\s*(?:\/\/[^\n]*\s*)?if \(activeTab\.value !== 'notes' \|\|[^\n]*\) return/.test(keydown),
   'onGlobalKeydown chưa phân biệt tab crypto')
 
 const tool = read('src', 'components', 'tools', 'AesTool.vue')

@@ -31,7 +31,7 @@ const scriptOf = (src) => (src.indexOf('<template>') > 0 ? src.slice(0, src.inde
 const DIALOGS = {
   'src/components/calendar/CalendarEventModal.vue': /name="close"/,
   'src/components/calendar/CalendarOverdueReminderDialog.vue': /name="close"/,
-  'src/components/ui/QuickCreateModal.vue': /name="close"/,
+  // U40 / U42: QuickCreateModal đã bỏ (nhập tên tại chỗ).
   'src/components/notes/MoveNoteModal.vue': /name="close"/,
   'src/components/folders/DeleteFolderModal.vue': /@click="emit\('close'\)"/,
   'src/components/bookmarks/DeleteBackupModal.vue': /@click="emit\('close'\)"/,

@@ -25,7 +25,7 @@ const CANCEL = /t\('(common\.cancel|calendar\.modal\.btn\.cancel)'\)/
 console.log('Hộp nhập liệu: không "Hủy", có ✕')
 const INPUT = [
   ['calendar', 'CalendarEventModal.vue'],
-  ['ui', 'QuickCreateModal.vue'],
+  // U40 / U42: QuickCreateModal đã bỏ (nhập tên tại chỗ).
   ['notes', 'MoveNoteModal.vue'],
   ['folders', 'SecureFolderModal.vue'],
   ['account', 'AccountEncryptionSetupModal.vue'],

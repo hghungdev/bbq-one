@@ -115,14 +115,14 @@ const bmSrc = read('src', 'components', 'bookmarks', 'BookmarkTab.vue')
 const bm = template(bmSrc)
 const tag = (tpl, key) => (tpl.match(/<EmptyState\b[\s\S]*?\/>/g) ?? []).find((t) => t.includes(key)) ?? ''
 const sbTag = tag(sidebar, 'sidebar.noFolders')
-check('X2.6a Sidebar: 0 thư mục → EmptyState có gợi ý + nút "tạo thư mục đầu tiên" gọi openCreateFolderModal',
-  /v-if="folders\.folders\.length === 0"/.test(sbTag) && /sidebar\.emptyHint/.test(sbTag) && /sidebar\.createFirst/.test(sbTag) &&
-    /@action="openCreateFolderModal"/.test(sbTag) && /compact/.test(sbTag),
+check('X2.6a Sidebar: 0 thư mục → EmptyState có gợi ý + nút "tạo thư mục đầu tiên" gọi startNewFolder (U42: nhập tại chỗ)',
+  /v-if="folders\.folders\.length === 0 && !creatingFolder"/.test(sbTag) && /sidebar\.emptyHint/.test(sbTag) && /sidebar\.createFirst/.test(sbTag) &&
+    /@action="startNewFolder"/.test(sbTag) && /compact/.test(sbTag),
   sbTag.replace(/\s+/g, ' ').slice(0, 200) || 'chưa có')
 const emptyTag = tag(list, "'notes.noNotes'")
 const searchTag = tag(list, 'notes.noSearchResults')
-check('X2.6b NoteList: thư mục trống → nút "tạo ghi chú đầu tiên" gọi openCreateNoteModal; đang tìm 0 kết quả → câu riêng có chữ đang tìm; dòng thư mục khóa còn',
-  /notes\.emptyHint/.test(emptyTag) && /notes\.createFirst/.test(emptyTag) && /@action="openCreateNoteModal"/.test(emptyTag) &&
+check('X2.6b NoteList: thư mục trống → nút "tạo ghi chú đầu tiên" gọi startNewNote (U40); đang tìm 0 kết quả → câu riêng có chữ đang tìm; dòng thư mục khóa còn',
+  /notes\.emptyHint/.test(emptyTag) && /notes\.createFirst/.test(emptyTag) && /@action="startNewNote"/.test(emptyTag) &&
     /notes\.searchQuery\.trim\(\)/.test(searchTag) && /q:\s*notes\.searchQuery\.trim\(\)/.test(searchTag) && !/@action/.test(searchTag) &&
     list.indexOf('notes.noSearchResults') < list.indexOf("'notes.noNotes'") && /t\('notes\.folderLocked'\)/.test(list) &&
     /notes\.createFolderFirst/.test(list) && /notes\.selectFolderFirst/.test(list),

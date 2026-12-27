@@ -59,7 +59,7 @@ check(
 )
 check(
   'A2 Thư mục: SectionHeader + nút ＋ (bỏ khối "Add folder" ở đáy)',
-  /<SectionHeader[\s\S]*?openCreateFolderModal/.test(sbT) && !sidebar.includes('sidebar__foot--add'),
+  /<SectionHeader[\s\S]*?startNewFolder/.test(sbT) && !sidebar.includes('sidebar__foot--add'),
   'còn khối Add folder ở đáy',
 )
 const noteList = read('src', 'components', 'layout', 'NoteList.vue')
@@ -68,7 +68,7 @@ check(
   'A3 Ghi chú: SectionHeader ghi rõ phạm vi (tên folder / kết quả mọi thư mục) + ＋; bỏ "Add note" ở đáy; không còn ô tìm ở đây',
   /<SectionHeader/.test(nlT) &&
     nlT.includes("t('notes.scopeAllFolders')") &&
-    /openCreateNoteModal/.test(nlT) &&
+    /startNewNote/.test(nlT) && // U40: không còn hộp thoại
     !noteList.includes('note-list__foot--add') &&
     !nlT.includes('<InlineSearch'),
   'đầu cột Ghi chú chưa ghi phạm vi / còn Add note ở đáy',
@@ -82,8 +82,8 @@ check(
 )
 const editor = read('src', 'components', 'notes', 'NoteEditor.vue')
 check(
-  'A5 vùng soạn thảo: SectionHeader + icon trong suốt (bỏ khung quanh nút)',
-  /<SectionHeader/.test(template(editor)) && /ds-icon-action/.test(template(editor)) && !/note-editor__head-actions/.test(editor),
+  'A5 vùng soạn thảo: dòng tên lớn (U40, thay SectionHeader) + icon trong suốt (bỏ khung quanh nút)',
+  /note-editor__title-row/.test(template(editor)) && /ds-icon-action/.test(template(editor)) && !/note-editor__head-actions/.test(editor),
   'còn khung nút',
 )
 

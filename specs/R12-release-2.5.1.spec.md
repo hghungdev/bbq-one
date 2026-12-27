@@ -3,7 +3,8 @@
 > **Failing test:** `specs/R12-release-2.5.1.test.mjs`.
 > **Sir (2026-12-27):** "Vì đây cho là sửa FE thì nên lên 2.5.1 chứ không phải lên 2.6.0".
 
-Gồm L1 (ngày âm lịch), L2 (ngày lễ thế giới), U37 (hộp sự kiện gọn), U38 (header chỉ logo). Không quyền mới, không migration, không đổi thư viện.
+Gồm L1 (ngày âm lịch), L2 (ngày lễ thế giới), U37 (hộp sự kiện gọn), U38 (header chỉ logo), U39 (ngày trống mở thẳng form), U40 (ghi chú mới trong khung soạn), U41 (đăng nhập),
+U42 (tab Ghi chú gọn). Không quyền mới, không migration, không đổi thư viện.
 
 | File | Sửa |
 |---|---|
