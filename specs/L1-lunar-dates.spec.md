@@ -1,6 +1,6 @@
 # L1 — Ngày âm lịch Việt Nam trong tab Lịch (mặc định bật, tắt được trong Cài đặt)
 
-> **Failing test:** `specs/L1-lunar-dates.test.mjs` (RED trên `cb7272b`). Bản 2.6.0.
+> **Failing test:** `specs/L1-lunar-dates.test.mjs` (RED trên `cb7272b`). Bản 2.5.1.
 > **Sir (2026-12-27):** "Mình muốn cải thiện thêm phần calendar có thể hiện lịch âm lên" · "nếu có lịch âm thì trong setting default luôn
 > active, có thể cho user disable đi" · "Không note theo lịch âm … lịch âm mục đích chỉ hiển thị trên calendar để user họ quan sát".
 
@@ -230,7 +230,7 @@ Chiều cao hàng lưới (`minmax(112px, auto)`); số pill trong ô; vòng tr�
 
 ## Không làm trong spec này
 
-Lặp theo âm lịch (Sir bỏ); tên lễ âm lịch (Sir: không hiện); giờ hoàng đạo, tiết khí; README "What changed", mô tả Store, tăng phiên bản (spec phát hành 2.6.0).
+Lặp theo âm lịch (Sir bỏ); tên lễ âm lịch (Sir: không hiện); giờ hoàng đạo, tiết khí; README "What changed", mô tả Store, tăng phiên bản (spec phát hành 2.5.1).
 
 ## Test
 

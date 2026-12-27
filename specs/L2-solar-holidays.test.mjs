@@ -58,16 +58,15 @@ if (H && C) {
   }
   const want = {
     '01-01': ["New Year's Day", 'Tết Dương lịch'], '02-14': ["Valentine's Day", 'Valentine'], '03-08': ["Women's Day", 'Quốc tế Phụ nữ'],
-    '04-30': ['Reunification Day', 'Ngày Chiến thắng'], '05-01': ['Labour Day', 'Quốc tế Lao động'], '06-01': ["Children's Day", 'Quốc tế Thiếu nhi'],
-    '09-02': ['National Day', 'Quốc khánh'], '10-20': ["VN Women's Day", 'Phụ nữ Việt Nam'], '10-31': ['Halloween', 'Halloween'],
-    '11-20': ["Teachers' Day", 'Ngày Nhà giáo'], '12-24': ['Merry Christmas', 'Merry Christmas'], '12-25': ['Christmas Day', 'Giáng sinh'],
+    '05-01': ["Workers' Day", 'Quốc tế Lao động'], '06-01': ["Children's Day", 'Quốc tế Thiếu nhi'], '10-31': ['Halloween', 'Halloween'],
+    '12-24': ['Merry Christmas', 'Merry Christmas'], '12-25': ['Christmas Day', 'Giáng sinh'],
   }
   const wrong = []
   for (const y of [2024, 2026, 2027, 2040]) {
     const got = Object.fromEntries(daysOf(y).filter((d) => H.solarHolidayKey(d)).map((d) => [d.slice(5), [EN[H.solarHolidayKey(d)], VI[H.solarHolidayKey(d)]]]))
     if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${y}: ${JSON.stringify(got)}`)
   }
-  check('L2.1 đúng 12 ngày lễ dương lịch, cùng ngày mỗi năm, có tên en + vi (24/12 = "Merry Christmas")', wrong.length === 0, wrong[0])
+  check('L2.1 đúng 8 ngày lễ dương lịch của thế giới, cùng ngày mỗi năm, có tên en + vi (24/12 = "Merry Christmas")', wrong.length === 0, wrong[0])
 
   // Lễ âm lịch rơi vào ngày thường thì ngày đó không được có tên lễ
   const LUNAR = { '1/1': 'Tết', '15/1': 'Rằm tháng Giêng', '10/3': 'Giỗ Tổ', '15/4': 'Phật Đản', '5/5': 'Đoan Ngọ', '15/7': 'Vu Lan', '15/8': 'Trung Thu', '23/12': 'Ông Táo' }
@@ -84,7 +83,9 @@ if (H && C) {
   }
   const names = [EN, VI].flatMap((x) => Object.entries(x).filter(([k]) => k.startsWith('calendar.holiday.')).map(([, v]) => v))
   check(`L2.2 lễ ÂM lịch không có trong danh sách (${seen} ngày Tết / Giỗ Tổ / Trung Thu… 2026–2035)`,
-    seen >= 80 && leaked.length === 0 && !names.some((n) => /Giỗ|Hùng|Nguyên Đán|Trung Thu|Vu Lan|Đoan Ngọ|Phật|Lunar|Hung King|Mid-Autumn/i.test(n)) && names.length === 24, leaked.join(' | ') || names.join(', '))
+    seen >= 80 && leaked.length === 0 && !names.some((n) => /Giỗ|Hùng|Nguyên Đán|Trung Thu|Vu Lan|Đoan Ngọ|Phật|Lunar|Hung King|Mid-Autumn/i.test(n)) && names.length === 16, leaked.join(' | ') || names.join(', '))
+  check('L2.8 không ngày lễ riêng của Việt Nam (app toàn cầu): 30/4, 2/9, 20/10, 20/11, 27/7, 22/12',
+    ['04-30', '09-02', '10-20', '11-20', '07-27', '12-22'].every((d) => H.solarHolidayKey(`2027-${d}`) === null) && !names.some((n) => /Việt Nam|Viet ?nam|Chiến thắng|Reunification|Quốc khánh|National Day|Nhà giáo/i.test(n)), names.join(', '))
   check('L2.3 khóa hỏng → null, không ném lỗi', ['', 'x', '2026', '2026-13-45'].every((k) => H.solarHolidayKey(k) === null), 'sai')
 }
 

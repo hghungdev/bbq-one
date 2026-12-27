@@ -1,6 +1,6 @@
 # U37 — Hộp sự kiện gọn
 
-> **Failing test:** `specs/U37-event-form-simple.test.mjs` (RED trên `cb7272b`). Bản 2.6.0.
+> **Failing test:** `specs/U37-event-form-simple.test.mjs` (RED trên `cb7272b`). Bản 2.5.1.
 > **Sir (2026-12-27, kèm ảnh form "Hằng tháng" 24 lần):** "Phần title làm không được đẹp cho lắm chưa được tối ưu. Mình cảm giác phần popup nó khá
 > cứng khi dồn quá nhiều vào, không có được sự đơn giản."
 

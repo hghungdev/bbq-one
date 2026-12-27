@@ -1,9 +1,9 @@
 # L2 — Ngày lễ dương lịch có sẵn trên lịch tháng (chỉ để xem)
 
-> **Failing test:** `specs/L2-solar-holidays.test.mjs` (RED trên `cb7272b`). Bản 2.6.0, cùng `L1-lunar-dates`.
+> **Failing test:** `specs/L2-solar-holidays.test.mjs` (RED trên `cb7272b`). Bản 2.5.1, cùng `L1-lunar-dates`.
 > **Sir (2026-12-27):** "event truyền thống lịch âm của VN không hiện lên trên calendar này (vd: Giỗ tổ hùng vương mùng 10 tháng 3 âm lịch…)" ·
 > "Nếu hiện event hệ thống thì hiện event của lịch dương thôi. Ví dụ 24/12 Merry Christmas. Những lịch này là mặc định không được xóa và
-> không cần OverTime".
+> không cần OverTime" · "Sự kiện lịch dương của **thế giới**, không phải sự kiện lịch dương của VN. Vì app này là làm cho Global".
 
 ## Quyết định
 
@@ -13,22 +13,20 @@
 | Không xóa được | Ngày lễ **không phải** sự kiện: không có ô tick, ✎, 🗑 |
 | Không "OverTime" (quá hạn) | Không vào kho sự kiện → không quá hạn, không vào chip "Lịch sắp tới", không tính vào 6 sự kiện / ngày, không đồng bộ, không vào file sao lưu và link Google Calendar |
 
-## Danh sách — **Sir xem lại, thêm bớt tùy ý**
+## Danh sách — chỉ ngày cố định, nhiều nước cùng biết
 
 | Ngày | vi | en |
 |---|---|---|
 | 01/01 | Tết Dương lịch | New Year's Day |
 | 14/02 | Valentine | Valentine's Day |
 | 08/03 | Quốc tế Phụ nữ | Women's Day |
-| 30/04 | Ngày Chiến thắng | Reunification Day |
-| 01/05 | Quốc tế Lao động | Labour Day |
+| 01/05 | Quốc tế Lao động | Workers' Day |
 | 01/06 | Quốc tế Thiếu nhi | Children's Day |
-| 02/09 | Quốc khánh | National Day |
-| 20/10 | Phụ nữ Việt Nam | VN Women's Day |
 | 31/10 | Halloween | Halloween |
-| 20/11 | Ngày Nhà giáo | Teachers' Day |
 | 24/12 | Merry Christmas | Merry Christmas |
 | 25/12 | Giáng sinh | Christmas Day |
+
+Không dùng "Labor Day" cho 01/05: ở Mỹ đó là ngày của tháng Chín. Bản đầu có thêm 30/4, 2/9, 20/10, 20/11 — Sir bỏ.
 
 Tên phải vừa một dòng trong ô 103 px (`specs/e2e/l1.mjs` đo từng tên).
 
@@ -40,21 +38,18 @@ Tên phải vừa một dòng trong ô 103 px (`specs/e2e/l1.mjs` đo từng tê
 import type { I18nKey } from '@/i18n/en'
 
 /**
- * L2: ngày lễ DƯƠNG lịch có sẵn trên lịch tháng, theo 'MM-DD'. Chỉ để xem: không phải sự kiện của người dùng → không sửa / xóa,
+ * L2: ngày lễ DƯƠNG lịch CỦA THẾ GIỚI có sẵn trên lịch tháng, theo 'MM-DD'. Chỉ để xem: không phải sự kiện của người dùng → không sửa / xóa,
  * không quá hạn, không tính vào giới hạn mỗi ngày, không đồng bộ / sao lưu.
- * Sir (2026-12-27): KHÔNG đưa lễ âm lịch (Tết Nguyên Đán, Giỗ Tổ, Trung Thu…) vào đây.
+ * Sir (2026-12-27): app làm cho toàn cầu → KHÔNG đưa ngày lễ riêng của một nước (30/4, 2/9, 20/10, 20/11…) và lễ âm lịch
+ * (Tết Nguyên Đán, Giỗ Tổ, Trung Thu…) vào đây.
  */
 const SOLAR_HOLIDAYS: Readonly<Record<string, I18nKey>> = {
   '01-01': 'calendar.holiday.newYear',
   '02-14': 'calendar.holiday.valentine',
   '03-08': 'calendar.holiday.womensDay',
-  '04-30': 'calendar.holiday.reunification',
-  '05-01': 'calendar.holiday.labourDay',
+  '05-01': 'calendar.holiday.workersDay',
   '06-01': 'calendar.holiday.childrensDay',
-  '09-02': 'calendar.holiday.nationalDay',
-  '10-20': 'calendar.holiday.vnWomensDay',
   '10-31': 'calendar.holiday.halloween',
-  '11-20': 'calendar.holiday.teachersDay',
   '12-24': 'calendar.holiday.christmasEve',
   '12-25': 'calendar.holiday.christmas',
 }
@@ -80,12 +75,12 @@ Hộp của ngày **không** nhắc lại tên lễ (đã có trên ô; Sir ch�
 
 | Ca | Kiểm |
 |---|---|
-| L2.1 | Đúng 12 ngày, cùng ngày mỗi năm, đủ tên en + vi |
-| L2.2 – L2.3 | Không lễ âm lịch nào; khóa hỏng → null |
+| L2.1 | Đúng 8 ngày, cùng ngày mỗi năm, đủ tên en + vi |
+| L2.2, L2.3, L2.8 | Không lễ âm lịch, không lễ riêng của Việt Nam; khóa hỏng → null |
 | L2.4 | Chỉ ô lịch dùng tới (quét cả `src/`) |
 | L2.5 – L2.6 | Dòng chữ không bấm được riêng; số pill ngày lễ |
 
 ## Nghiệm thu
 
-Test GREEN · mọi harness PASS · Chromium (`specs/e2e/l1.mjs`): 12 tên không bị cắt ở cả hai ngôn ngữ; 24/12 có 3 việc quá hạn thì chip vẫn ghi 3; kho
+Test GREEN · mọi harness PASS · Chromium (`specs/e2e/l1.mjs`): 8 tên không bị cắt ở cả hai ngôn ngữ; 24/12 có 3 việc quá hạn thì chip vẫn ghi 3; kho
 không có thêm sự kiện nào.

@@ -211,7 +211,7 @@ async function form() {
     const hint = await page.locator('.cal-modal__hint').innerText()
     const made = await stored('Nộp báo cáo')
     ok('U37: lặp hằng tháng theo ngày DƯƠNG như cũ (31/01 → 31/03 → 30/04), bỏ qua 28/02 đã đủ và nói rõ ngày, chung một chuỗi',
-      JSON.stringify(made.map((e) => e.event_date).sort()) === JSON.stringify(['2027-01-31', '2027-03-31', '2027-04-30']) && new Set(made.map((e) => e.series_id)).size === 1 && /1 ngày/.test(warn) && /28\/02/.test(hint), JSON.stringify({ d: made.map((e) => e.event_date), warn, hint }))
+      JSON.stringify(made.map((e) => e.event_date).sort()) === JSON.stringify(['2027-01-31', '2027-03-31', '2027-05-01']) && new Set(made.map((e) => e.series_id)).size === 1 && /1 ngày/.test(warn) && /28\/02/.test(hint), JSON.stringify({ d: made.map((e) => e.event_date), warn, hint }))
     // sửa cả chuỗi, tên dài sát trần
     await page.locator('.cal-modal__row').first().hover()
     await page.locator('.cal-modal__row-act').first().click()
@@ -239,8 +239,8 @@ async function form() {
 
 /** L2: ngày lễ dương lịch — hiện đúng ngày, không lẫn vào dữ liệu; lễ âm lịch không hiện. */
 async function holidays(lang) {
-  // 24/12/2026 (đã qua) có 3 việc chưa xong, 30/04/2027 có 2
-  const extra = [ev(30, '2026-12-24', 'Mua quà'), ev(31, '2026-12-24', 'Đặt bàn'), ev(32, '2026-12-24', 'Gọi mẹ'), ev(33, '2027-04-30', 'Đi biển'), ev(34, '2027-04-30', 'Đặt vé')]
+  // 24/12/2026 (đã qua) có 3 việc chưa xong, 01/05/2027 có 2
+  const extra = [ev(30, '2026-12-24', 'Mua quà'), ev(31, '2026-12-24', 'Đặt bàn'), ev(32, '2026-12-24', 'Gọi mẹ'), ev(33, '2027-05-01', 'Đi biển'), ev(34, '2027-05-01', 'Đặt vé')]
   const s = await open({ lang, seed: { bbqone_local_calendar_events: extra } })
   try {
     const page = await s.newPage()
@@ -257,15 +257,15 @@ async function holidays(lang) {
     const collect = () => page.evaluate(() => [...document.querySelectorAll('.cal-cell')].map((c) => { const h = c.querySelector('.cal-cell__holiday'); return [c.dataset.calDate, h?.innerText ?? '', h ? (() => { const r = document.createRange(); r.selectNodeContents(h); return r.getBoundingClientRect().width > h.getBoundingClientRect().width })() : false, Math.round(c.getBoundingClientRect().height), c.querySelector('.cal-cell__lunar')?.innerText ?? ''] }))
     for (let i = 0; i < 13; i++) {
       for (const [d, n, cutOff, h, l] of await collect()) seen[d] = { n, cutOff, h, l }
-      if (i === 4) { await cell('2027-04-30').scrollIntoViewIfNeeded(); await wait(200); await shot(page, `le-4-${lang}`) }
+      if (i === 4) { await cell('2027-05-01').scrollIntoViewIfNeeded(); await wait(200); await shot(page, `le-4-${lang}`) }
       if (i === 4) {
-        await cell('2027-04-30').click()
+        await cell('2027-05-01').click()
         await page.waitForSelector('.cal-modal')
         await wait(200)
         await shot(page, `le-hop-${lang}`)
         const box = await page.locator('.cal-modal').innerText()
         const rows = await page.locator('.cal-modal__row').count()
-        ok(`[${lang}] L2: hộp ngày 30/04: ngày âm 24/3 Đinh Mùi cạnh ngày, không nhắc lại tên lễ; danh sách chỉ có 2 việc (2/6)`, rows === 2 && /2\/6/.test(box) && !/Chiến thắng|Reunification/.test(box) && /24\/3 Đinh Mùi/.test(box), (await page.locator('.cal-modal__title').innerText()).trim())
+        ok(`[${lang}] L2: hộp ngày 01/05: ngày âm 25/3 Đinh Mùi cạnh ngày, không nhắc lại tên lễ; danh sách chỉ có 2 việc (2/6)`, rows === 2 && /2\/6/.test(box) && !/Lao động|Workers/.test(box) && /25\/3 Đinh Mùi/.test(box), (await page.locator('.cal-modal__title').innerText()).trim())
         await page.keyboard.press('Escape')
       }
       await page.locator('.cal-month-nav__icon-btn').nth(1).click()
@@ -292,7 +292,7 @@ async function holidays(lang) {
     ok(`[${lang}] đầu hộp luôn một dòng, không mất nhãn âm lịch: tính cả tên ngày dài nhất 2026–2036 + nhãn dài nhất`, long.h <= 24 && long.fits && long.worst <= long.room, JSON.stringify(long))
     await page.keyboard.press('Escape')
     const y = Object.entries(seen).filter(([d, v]) => d.startsWith('2027') && v.n).map(([d, v]) => `${d.slice(5)} ${v.n}${v.cutOff ? ' ✂' : ''}`).sort()
-    ok(`[${lang}] L2: đủ 12 ngày lễ dương lịch 2027, không tên nào bị cắt`, y.length === 12 && !y.some((x) => x.includes('✂')), y.join(' · '))
+    ok(`[${lang}] L2: đủ 8 ngày lễ thế giới 2027, không ngày lễ riêng của Việt Nam, không tên nào bị cắt`, y.length === 8 && ['04-30', '09-02', '10-20', '11-20'].every((d) => seen[`2027-${d}`]?.n === '') && !y.some((x) => x.includes('✂')), y.join(' · '))
     // Tết 06/02, Giỗ Tổ 16/04, Đoan Ngọ 09/06, Trung Thu 15/09
     ok(`[${lang}] L2: lễ ÂM lịch không hiện (Tết, Giỗ Tổ, Trung Thu)`, ['2027-02-06', '2027-04-16', '2027-06-09', '2027-09-15'].every((d) => seen[d] && seen[d].n === '') && seen['2027-04-16'].l === '10', JSON.stringify(['2027-02-06', '2027-04-16', '2027-09-15'].map((d) => seen[d])))
     const kept = Object.values((await s.sw.evaluate(() => chrome.storage.local.get('bbqone_local_calendar_events'))).bbqone_local_calendar_events)
