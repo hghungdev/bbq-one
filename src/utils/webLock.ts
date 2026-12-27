@@ -17,3 +17,20 @@ export const SYNC_LOCK = 'bbqone-sync'
 
 /** N13: serialize luồng copy qua offscreen document (create → sendMessage → close). */
 export const OFFSCREEN_CLIPBOARD_LOCK = 'bbqone-offscreen-clipboard'
+
+/** B3: một lượt ghi lớn vào bookmark của trình duyệt tại một thời điểm (khôi phục ở service worker / xóa tất cả). */
+export const BOOKMARK_WRITE_LOCK = 'bbqone-bookmark-write'
+
+/** Như withWebLock nhưng không chờ: khóa đang bị giữ → không chạy `fn`, trả `false`. */
+export async function tryWebLock(name: string, fn: () => Promise<void>): Promise<boolean> {
+  const locks = (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks
+  if (!locks) {
+    await fn()
+    return true
+  }
+  return locks.request(name, { ifAvailable: true }, async (lock) => {
+    if (!lock) return false
+    await fn()
+    return true
+  }) as Promise<boolean>
+}

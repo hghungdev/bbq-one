@@ -173,6 +173,8 @@ const inlineSrc = read('src', 'components', 'ui', 'InlineSearch.vue')
       vue: vueMock,
       '@/constants/storage': { BOOKMARKS_CACHE_KEY: 'bm' },
       '@/services/bookmarks.service': { bookmarksService: {} },
+      // B1 (vá mock)
+      '@/services/bookmarkRestore.service': {},
       '@/services/networkReachability.service': { isOnline: () => true },
       '@/stores/undoToast': { useUndoToastStore: () => ({}) },
       '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },

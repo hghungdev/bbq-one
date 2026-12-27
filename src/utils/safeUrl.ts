@@ -29,3 +29,19 @@ export function filterUnsafeBookmarks(nodes: readonly BookmarkNode[]): { tree: B
 export function countUnsafeBookmarks(nodes: readonly BookmarkNode[]): number {
   return filterUnsafeBookmarks(nodes).skipped
 }
+
+const BLOCKED_PROTOCOLS = new Set(['javascript:', 'data:', 'vbscript:', 'blob:', 'filesystem:'])
+/** Trang extension không mở được các link này bằng thẻ <a> — phải qua chrome.tabs. */
+const TAB_ONLY_PROTOCOLS = new Set(['chrome:', 'about:', 'edge:', 'brave:', 'opera:', 'vivaldi:', 'chrome-extension:', 'view-source:', 'file:'])
+
+/** B10: cách mở một bookmark — 'link' = thẻ <a> thường; 'tab' = chrome.tabs; 'blocked' = không mở (chạy được mã). */
+export function bookmarkOpenMode(url: string): 'link' | 'tab' | 'blocked' {
+  let protocol: string
+  try {
+    protocol = new URL(url).protocol
+  } catch {
+    return 'blocked'
+  }
+  if (BLOCKED_PROTOCOLS.has(protocol)) return 'blocked'
+  return TAB_ONLY_PROTOCOLS.has(protocol) ? 'tab' : 'link'
+}

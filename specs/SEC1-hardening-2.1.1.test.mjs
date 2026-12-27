@@ -80,13 +80,22 @@ console.log('\nT2 — xuất bookmark HTML escape HREF; khôi phục bookmark l�
 const SAFE = tryLoad('src/utils/safeUrl.ts')
 let lastBlob = null
 const created = []
+// B1 (đổi có chủ đích): khôi phục đi qua một thư mục tạm rồi mới dời ra → chrome.bookmarks giả giữ cây thật.
+const nodes = new Map([['0', { id: '0', title: '' }], ['1', { id: '1', parentId: '0', title: 'Bar' }], ['2', { id: '2', parentId: '0', title: 'Other' }]])
+const kidsOf = (id) => [...nodes.values()].filter((n) => n.parentId === id).map((n) => (n.url ? n : { ...n, children: kidsOf(n.id) }))
+const restoreStore = {}
 const chromeMock = {
   downloads: { download: (opts) => { void opts } },
+  storage: { local: { get: async (k) => ({ [k]: restoreStore[k] }), set: async (o) => { Object.assign(restoreStore, o) } } },
   bookmarks: {
-    getTree: async () => [{ id: '0', title: '', children: [{ id: '1', title: 'Bar', children: [] }, { id: '2', title: 'Other', children: [] }] }],
-    getChildren: async () => [],
-    removeTree: async () => {},
-    create: async (o) => { created.push(o); return { id: `n${created.length}`, ...o } },
+    getTree: async () => [{ id: '0', title: '', children: kidsOf('0') }],
+    getSubTree: async (id) => [{ ...nodes.get(id), children: kidsOf(id) }],
+    getChildren: async (id) => kidsOf(id),
+    search: async ({ title }) => [...nodes.values()].filter((n) => n.title === title),
+    create: async (o) => { created.push(o); const n = { id: `n${created.length}`, ...o }; nodes.set(n.id, n); return n },
+    move: async (id, { parentId }) => { const n = { ...nodes.get(id), parentId }; nodes.delete(id); nodes.set(id, n) },
+    remove: async (id) => { nodes.delete(id) },
+    removeTree: async (id) => { nodes.delete(id) },
   },
 }
 const svc = SAFE.__error
@@ -97,7 +106,9 @@ const svc = SAFE.__error
       '@/utils/bookmarkTree': { unwrapBookmarkRoot: (nodes) => nodes },
       '@/services/localFirst/authMode': { isAuthenticated: async () => false },
       '@/services/localFirst/localBookmarks.service': { localBookmarksService: {} },
-      '@/utils/safeUrl': SAFE,
+      // B1 (vá mock): import mới (tìm bỏ dấu, khóa ghi).
+      '@/utils/foldText': tryLoad('src/utils/foldText.ts'),
+      '@/utils/webLock': tryLoad('src/utils/webLock.ts'),
     }, { chrome: chromeMock, URL: { createObjectURL: (b) => { lastBlob = b; return 'blob:x' }, revokeObjectURL: () => {} } })
 const tree = [{ id: '0', title: '', children: [{ id: '1', title: 'Bar', children: [
   { id: '3', title: 'Ok', url: 'https://ok.example/?a=1&b="2"' },
@@ -115,12 +126,23 @@ if (svc.__error) {
     html.includes('HREF="https://ok.example/?a=1&amp;b=&quot;2&quot;"') && !html.includes('"><script>') && html.includes('&lt;script&gt;'),
     html.split('\n').filter((l) => l.includes('HREF')).join(' | '),
   )
-  const r = await svc.bookmarksService.restoreToChrome(tree)
-  const urls = created.map((c) => c.url).filter(Boolean)
+  const engine = tryLoad('src/services/bookmarkRestore.service.ts', {
+    '@/constants/storage': { BBQ_BOOKMARK_RESTORE_KEY: 'restore' },
+    '@/services/bookmarks.service': svc,
+    '@/utils/bookmarkBackupLabel': tryLoad('src/utils/bookmarkBackupLabel.ts'),
+    '@/utils/bookmarkFingerprint': { hashBookmarkTree: async (t) => JSON.stringify(t) },
+    '@/utils/bookmarkTree': tryLoad('src/utils/bookmarkTree.ts'),
+    '@/utils/cacheWrite': {},
+    '@/utils/safeUrl': SAFE,
+    '@/utils/webLock': tryLoad('src/utils/webLock.ts'),
+  }, { chrome: chromeMock })
+  const r = engine.__error ? { ok: engine.__error } : await engine.restoreBookmarks(tree)
+  const urls = kidsOf('1').flatMap(function flat(n) { return n.url ? [n.url] : n.children.flatMap(flat) })
   check(
-    'SEC1.4 restoreToChrome: chỉ tạo link http(s)/ftp/file (bỏ javascript:/data: kể cả hoa thường, khoảng trắng đầu), giữ thư mục; trả số bị bỏ',
-    urls.join() === 'https://ok.example/?a=1&b="2",http://in.example' && created.some((c) => c.title === 'Folder' && !c.url) && r?.skipped === 3,
-    `${JSON.stringify(urls)} skipped=${r?.skipped}`,
+    // B1 (đổi có chủ đích): restoreToChrome → restoreBookmarks (service worker); số bị bỏ do hộp xác nhận tự đếm (SEC1.6).
+    'SEC1.4 khôi phục: chỉ tạo link http(s)/ftp/file (bỏ javascript:/data: kể cả hoa thường, khoảng trắng đầu), giữ thư mục',
+    urls.join() === 'https://ok.example/?a=1&b="2",http://in.example' && created.some((c) => c.title === 'Folder' && !c.url) && !created.some((c) => /^\s*(javascript|data):/i.test(c.url ?? '')) && r?.ok === true && r.restored === 2,
+    `${JSON.stringify(urls)} ${JSON.stringify(r)}`,
   )
 }
 if (!SAFE.__error) {

@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import type { BookmarkNode } from '@/types/bookmark'
 import AppIcon from '@/components/ui/AppIcon.vue'
+import BookmarkLink from './BookmarkLink.vue'
 
 const props = defineProps<{ nodes: BookmarkNode[]; depth?: number }>()
 const depth = props.depth ?? 0
@@ -17,18 +18,22 @@ function toggle(id: string): void {
   <ul class="bm-tree" :class="depth > 0 ? 'bm-tree--child' : ''">
     <li v-for="node in nodes" :key="node.id" class="bm-tree__item">
       <!-- Folder -->
-      <div v-if="!node.url" class="bm-tree__row bm-tree__row--folder" @click="toggle(node.id)">
+      <button
+        v-if="!node.url"
+        type="button"
+        class="bm-tree__row bm-tree__row--folder"
+        :aria-expanded="!collapsed.has(node.id)"
+        @click="toggle(node.id)"
+      >
         <AppIcon name="chevron-right" :size="14" class="bm-tree__icon bm-tree__chevron" :class="{ 'bm-tree__chevron--open': !collapsed.has(node.id) }" />
         <span class="bm-tree__title">{{ node.title || '(no name)' }}</span>
         <span v-if="node.children" class="bm-tree__count">{{ node.children.length }}</span>
-      </div>
+      </button>
       <!-- Bookmark link -->
       <div v-else class="bm-tree__row bm-tree__row--link">
         <!-- U15: lá = 🔗 (› trước đây trông như thư mục đang đóng). -->
         <AppIcon name="link" :size="13" class="bm-tree__icon bm-tree__icon--link" />
-        <a :href="node.url" target="_blank" rel="noopener noreferrer" class="bm-tree__link" :title="node.url">
-          {{ node.title || node.url }}
-        </a>
+        <BookmarkLink :url="node.url" class="bm-tree__link">{{ node.title || node.url }}</BookmarkLink>
       </div>
       <!-- Children đệ quy -->
       <BookmarkTree
@@ -62,7 +67,18 @@ function toggle(id: string): void {
 .bm-tree__row:hover {
   background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
-.bm-tree__row--folder { color: var(--text-primary); font-weight: 600; }
+.bm-tree__row--folder {
+  width: 100%;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.bm-tree__row--folder:focus-visible { outline-offset: -2px; }
 .bm-tree__row--link { color: var(--text-secondary); cursor: default; }
 .bm-tree__icon {
   font-size: 10px;
@@ -91,14 +107,11 @@ function toggle(id: string): void {
   flex-shrink: 0;
 }
 .bm-tree__link {
-  color: var(--text-secondary);
-  text-decoration: none;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   flex: 1;
 }
-.bm-tree__link:hover { color: var(--accent); text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) {
   .bm-tree__chevron { transition: none; }
 }

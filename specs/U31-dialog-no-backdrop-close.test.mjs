@@ -34,7 +34,7 @@ const DIALOGS = {
   // U40 / U42: QuickCreateModal đã bỏ (nhập tên tại chỗ).
   'src/components/notes/MoveNoteModal.vue': /name="close"/,
   'src/components/folders/DeleteFolderModal.vue': /@click="emit\('close'\)"/,
-  'src/components/bookmarks/DeleteBackupModal.vue': /@click="emit\('close'\)"/,
+  // B8: DeleteBackupModal đã bỏ (dùng RetroConfirm).
   'src/components/ui/RetroConfirm.vue': /name="close"/,
   'src/components/auth/LoginModal.vue': /name="close"/,
   'src/components/folders/SecureFolderModal.vue': /name="close"/,

@@ -1,5 +1,5 @@
-/** Nguồn backup: nút tay vs debounce trong background; S11: tự sao lưu ngay trước khi "Xóa tất cả". */
-export type BookmarkBackupLabelSource = 'manual' | 'auto' | 'before-delete'
+/** Nguồn backup: nút tay vs debounce trong background; S11 / B2: tự sao lưu ngay trước khi "Xóa tất cả" / Khôi phục. */
+export type BookmarkBackupLabelSource = 'manual' | 'auto' | 'before-delete' | 'before-restore'
 
 /** Ngày theo Calendar sv → YYYY-mm-dd */
 function bookmarkBackupDateSv(d: Date): string {

@@ -20,3 +20,26 @@ export function countBookmarkUrls(nodes: BookmarkNode[]): number {
   }
   return n
 }
+
+/** Mọi nút (link + thư mục) trong danh sách, tính cả con. */
+export function countBookmarkNodes(nodes: BookmarkNode[]): number {
+  return nodes.reduce((n, node) => n + 1 + countBookmarkNodes(node.children ?? []), 0)
+}
+
+export type BookmarkRootKind = 'bar' | 'other' | 'mobile' | 'managed'
+
+const KIND_BY_TYPE: Record<string, BookmarkRootKind> = {
+  'bookmarks-bar': 'bar',
+  other: 'other',
+  mobile: 'mobile',
+  managed: 'managed',
+}
+/** Chromium cố định id của ba thư mục gốc — dùng cho Chrome cũ và bản sao lưu cũ (chưa có `folderType`). */
+const KIND_BY_ID: Record<string, BookmarkRootKind> = { '1': 'bar', '2': 'other', '3': 'mobile' }
+
+/** B1: loại của một thư mục gốc. Không theo thứ tự — Chrome ẩn thư mục Mobile khi trống nên thứ tự đổi. */
+export function bookmarkRootKind(node: BookmarkNode): BookmarkRootKind | null {
+  if (node.unmodifiable) return 'managed'
+  if (node.folderType) return KIND_BY_TYPE[node.folderType] ?? null
+  return KIND_BY_ID[node.id] ?? null
+}

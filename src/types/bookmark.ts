@@ -7,6 +7,12 @@ export interface BookmarkNode {
   title: string
   dateAdded?: number
   dateGroupModified?: number
+  /** Loại thư mục gốc (Chrome 134+): 'bookmarks-bar' | 'other' | 'mobile' | 'managed'. */
+  folderType?: string
+  /** Thư mục gốc thuộc tài khoản Chrome (true) hay chỉ ở máy — một loại có thể có cả hai. */
+  syncing?: boolean
+  /** 'managed' = do quản trị viên đặt, không sửa được. */
+  unmodifiable?: string
   children?: BookmarkNode[]
 }
 

@@ -97,8 +97,9 @@ try {
     '@/utils/bookmarkTree': { unwrapBookmarkRoot: (nodes) => nodes },
     '@/services/localFirst/authMode': { isAuthenticated: async () => true },
     '@/services/localFirst/localBookmarks.service': { localBookmarksService: {} },
-    // SEC1: import mới (lọc link khi khôi phục) — không đổi assertion.
-    '@/utils/safeUrl': loadTs('src/utils/safeUrl.ts'),
+    // B1 (vá mock): import mới (tìm bỏ dấu, khóa ghi) — không đổi assertion.
+    '@/utils/foldText': loadTs('src/utils/foldText.ts'),
+    '@/utils/webLock': loadTs('src/utils/webLock.ts'),
   }).bookmarksService
 } catch (e) {
   check('S3a.3 bookmarks.service load được không cần code PIN', false, e.message)

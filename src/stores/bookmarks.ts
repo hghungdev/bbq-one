@@ -1,6 +1,13 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { BOOKMARKS_CACHE_KEY } from '@/constants/storage'
+import {
+  peekBookmarkRestore,
+  requestBookmarkRestore,
+  takeBookmarkRestoreResult,
+  type BookmarkRestoreFailure,
+  type BookmarkRestoreResult,
+} from '@/services/bookmarkRestore.service'
 import { bookmarksService } from '@/services/bookmarks.service'
 import { isOnline } from '@/services/networkReachability.service'
 import { useUndoToastStore } from '@/stores/undoToast'
@@ -15,8 +22,13 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
   const liveTree = ref<BookmarkNode[]>([])
   const backups = ref<BookmarkBackup[]>([])
   const selectedBackupId = ref<string | null>(null)
-  const loading = ref(false)
+  const working = ref(false)
+  /** Service worker đang khôi phục (kể cả lượt bắt đầu từ lần mở trước). */
+  const restoring = ref(false)
+  const loading = computed(() => working.value || restoring.value)
   const error = ref<string | null>(null)
+  /** Dòng báo dưới header: kết quả xóa tất cả / khôi phục, link không mở được. */
+  const notice = ref('')
   const lastBackupAt = ref<string | null>(null)
   /** Chuỗi lọc tree (ô 🔍 trên thanh công cụ tab Bookmark). */
   const searchQuery = ref('')
@@ -64,26 +76,29 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
 
   /** Load bookmark từ Chrome (live) — không cần mạng. */
   async function loadLive(): Promise<void> {
-    loading.value = true
+    working.value = true
     try {
       liveTree.value = await bookmarksService.getFromBrowser()
       error.value = null
     } catch (e) {
       setErrorFromCaught(e)
     } finally {
-      loading.value = false
+      working.value = false
     }
   }
 
   /** Load danh sách backup từ Supabase; offline dùng cache, không báo lỗi mạng thô. */
   async function loadBackups(): Promise<void> {
-    loading.value = true
+    working.value = true
     try {
       if (!isOnline()) {
         await hydrateBackupsFromCache()
         return
       }
-      backups.value = await bookmarksService.listBackups()
+      const list = await bookmarksService.listBackups()
+      // Bản đang chờ hoàn tác vẫn còn trong kho tới khi hết 5 giây — không hiện lại nó.
+      const undoing = new Set(useUndoToastStore().items.map((i) => i.id))
+      backups.value = list.filter((b) => !undoing.has(`bookmark-backup:${b.id}`))
       await persistBackupsCache()
     } catch (e) {
       if (isNetworkError(e)) {
@@ -93,13 +108,13 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
       }
       setErrorFromCaught(e)
     } finally {
-      loading.value = false
+      working.value = false
     }
   }
 
   /** Backup live tree lên Supabase */
   async function backup(label?: string): Promise<void> {
-    loading.value = true
+    working.value = true
     error.value = null
     try {
       const tree = await bookmarksService.getFromBrowser()
@@ -110,23 +125,67 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     } catch (e) {
       setErrorFromCaught(e)
     } finally {
-      loading.value = false
+      working.value = false
     }
   }
 
-  /** Restore backup được chọn vào Chrome */
+  const RESTORE_ERROR = {
+    busy: 'bookmark.restoreBusy',
+    empty: 'bookmark.restoreEmpty',
+    'backup-failed': 'bookmark.restoreBackupFailed',
+    failed: 'bookmark.restoreFailed',
+    interrupted: 'bookmark.restoreInterrupted',
+  } as const satisfies Record<BookmarkRestoreFailure, string>
+
+  /** Nạp lại cây + danh sách (có thêm bản sao lưu an toàn) rồi mới báo — nạp xong là xóa dòng lỗi. */
+  async function showRestoreResult(result: BookmarkRestoreResult): Promise<void> {
+    const { t } = useLangStore()
+    if (result.ok) selectedBackupId.value = null
+    await loadLive()
+    await loadBackups()
+    if (!result.ok) {
+      notice.value = ''
+      error.value = t(RESTORE_ERROR[result.reason] ?? RESTORE_ERROR.failed)
+      return
+    }
+    notice.value = [
+      t('bookmark.restoreDone', { n: result.restored }),
+      result.safetyLabel ? t('bookmark.restorePrevious', { label: result.safetyLabel }) : '',
+      result.kept > 0 ? t('bookmark.restoreKept') : '',
+    ].filter(Boolean).join(' ')
+  }
+
+  /** Khôi phục bản được chọn. B3: chạy ở service worker — đóng popup không cắt ngang. */
   async function restore(backupId: string): Promise<void> {
     const bk = backups.value.find(b => b.id === backupId)
-    if (!bk) return
-    loading.value = true
+    if (!bk || restoring.value) return
     error.value = null
+    notice.value = useLangStore().t('bookmark.restoring')
+    restoring.value = true
     try {
-      await bookmarksService.restoreToChrome(bk.tree_json)
-      await loadLive()
-    } catch (e) {
-      setErrorFromCaught(e)
+      await showRestoreResult(await requestBookmarkRestore(bk.tree_json))
     } finally {
-      loading.value = false
+      restoring.value = false
+    }
+  }
+
+  /** B3: mở tab khi lượt khôi phục trước còn chạy / vừa xong / bị ngắt → chờ xong rồi báo. Không có gì → `false`. */
+  async function resumeRestore(): Promise<boolean> {
+    if (restoring.value) return true
+    const state = await peekBookmarkRestore()
+    if (!state) return false
+    if (state === 'running') notice.value = useLangStore().t('bookmark.restoring')
+    restoring.value = true
+    try {
+      const result = await takeBookmarkRestoreResult()
+      if (!result) {
+        notice.value = ''
+        return false
+      }
+      await showRestoreResult(result)
+      return true
+    } finally {
+      restoring.value = false
     }
   }
 
@@ -197,7 +256,7 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
    * S11: Chrome không có thùng rác bookmark → LUÔN sao lưu trước; sao lưu lỗi thì không xóa gì (trả null).
    */
   async function deleteAllFromBrowser(): Promise<{ deleted: number; label: string } | null> {
-    loading.value = true
+    working.value = true
     error.value = null
     try {
       const tree = await bookmarksService.getFromBrowser()
@@ -212,21 +271,24 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
       backups.value.unshift(saved)
       await persistBackupsCache()
       const deleted = countBookmarkUrls(tree)
-      await bookmarksService.deleteAllFromBrowser()
+      if ((await bookmarksService.deleteAllFromBrowser()) === false) {
+        error.value = useLangStore().t('bookmark.restoreBusy')
+        return null
+      }
       await loadLive()
       return { deleted, label: saved.label ?? label }
     } catch (e) {
       setErrorFromCaught(e)
       return null
     } finally {
-      loading.value = false
+      working.value = false
     }
   }
 
   return {
     liveTree, backups, selectedBackupId, selectedBackup,
-    loading, error, lastBackupAt, searchQuery, searchFocusRequest,
-    loadLive, loadBackups, backup, restore, deleteBackup, exportHTML,
+    loading, error, notice, lastBackupAt, searchQuery, searchFocusRequest,
+    loadLive, loadBackups, backup, restore, resumeRestore, deleteBackup, exportHTML,
     setSearchQuery, clearBookmarkSearch, requestSearchFocus, deleteAllFromBrowser,
   }
 })

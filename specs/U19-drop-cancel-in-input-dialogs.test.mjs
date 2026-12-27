@@ -53,7 +53,8 @@ console.log('\nHộp xác nhận / quyết định: GIỮ "Hủy"')
 for (const p of [['ui', 'RetroConfirm.vue'], ['folders', 'DeleteFolderModal.vue'], ['sync', 'SyncConflictDialog.vue']]) {
   check(`U19 giữ: ${p[1]} còn "Hủy"`, CANCEL.test(tpl('components', ...p)), 'bị bỏ nhầm')
 }
-check('U19 giữ: DeleteBackupModal còn "Hủy"', /bookmark\.deleteBackup\.cancelBtn/.test(tpl('components', 'bookmarks', 'DeleteBackupModal.vue')), 'bị bỏ nhầm')
+// B8 (đổi có chủ đích): DeleteBackupModal bỏ hẳn — xóa bản sao lưu dùng RetroConfirm (còn "Hủy" — kiểm ở vòng lặp trên).
+check('U19 giữ: xóa bản sao lưu hỏi bằng RetroConfirm', /<RetroConfirm\s+v-model:open="confirmDeleteBackup"/.test(tpl('components', 'bookmarks', 'BookmarkTab.vue')), 'bị bỏ nhầm')
 
 console.log('\n──────────────────────────────────────────────')
 if (failures.length > 0) {

@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import { recoverSupabaseAuthFromStaleSession } from '@/services/supabaseAuthRecovery.service'
+import { isBookmarkRestoreRunning } from './bookmarkRestore.service'
 import { bookmarksService } from './bookmarks.service'
 import { mfaService } from './mfa.service'
 import { buildBookmarkBackupLabel } from '@/utils/bookmarkBackupLabel'
@@ -27,6 +28,8 @@ export function scheduleBookmarkAutoBackup(): void {
 }
 
 async function runBookmarkAutoBackup(): Promise<void> {
+  // B3: không chụp cây đang khôi phục dở — khôi phục xong background hẹn lại.
+  if (isBookmarkRestoreRunning()) return
   try {
     const {
       data: { session },

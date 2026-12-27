@@ -7,6 +7,8 @@ export const BOOKMARKS_CACHE_KEY = 'bookmarks_cache'
 export const ACTIVE_TAB_KEY = 'active_tab'
 /** SHA-256 hex của tree bookmark đã sync lên Supabase lần cuối (manual hoặc auto). */
 export const BOOKMARK_LAST_TREE_HASH_KEY = 'bookmark_last_tree_hash'
+/** B3: lượt khôi phục bookmark đang chạy, hoặc kết quả chưa kịp báo (services/bookmarkRestore.service.ts). */
+export const BBQ_BOOKMARK_RESTORE_KEY = 'bbqone_bookmark_restore'
 
 /** Chuột phải icon → mở popup tới route này (login hoặc dashboard). */
 export const BBQ_PENDING_ROUTE_KEY = 'bbq_pending_route'
