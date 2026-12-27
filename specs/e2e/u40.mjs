@@ -13,9 +13,10 @@ const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 /** PostgREST giả: bảng trong RAM, insert chậm `delay` ms. */
 function makeRest(uid) {
   const db = { folders: [], notes: [], note_bodies: [] }
-  const api = { db, delay: 0, updateDelay: 0, getDelay: 0, fail: 0, failTable: null, log: [] }
+  const api = { db, strict: true, delay: 0, updateDelay: 0, getDelay: 0, fail: 0, failTable: null, log: [] }
   let seq = 0
   const stamp = () => new Date(Date.UTC(2026, 11, 27, 2, 0, 0) + ++seq * 1000).toISOString()
+  const touch = (b) => { const n = db.notes.find((x) => x.id === b.note_id); if (n) n.updated_at = b.updated_at } // trigger note_bodies_touch_note
   api.handle = async (route) => {
     const req = route.request(), url = new URL(req.url()), m = req.method(), t = url.pathname.replace('/rest/v1/', '')
     const one = /vnd\.pgrst\.object/.test(req.headers().accept ?? '')
@@ -29,6 +30,7 @@ function makeRest(uid) {
         return send({ code: 'P0001', message: 'conflict' }, 400)
       for (const k of ['title', 'folder_id', 'tags', 'label', 'content']) if (`p_${k}` in body) row[k] = body[`p_${k}`]
       row.updated_at = row.synced_at = stamp()
+      if (t.includes('body')) touch(row)
       api.log.push(`update ${t.includes('body') ? 'body' : 'note'} ${JSON.stringify(row.title ?? row.content).slice(0, 40)}`)
       return send(row)
     }
@@ -37,7 +39,7 @@ function makeRest(uid) {
       if (api.delay) await wait(api.delay)
       if (api.fail > 0 && (!api.failTable || api.failTable === t)) { api.fail--; return send({ code: '23514', message: 'máy chủ từ chối' }, 400) }
       const rows = [body].flat().map((b) => ({ id: b.id ?? crypto.randomUUID(), user_id: uid, position: 0, label: '', content: '', tags: [], created_at: stamp(), ...b, updated_at: stamp(), synced_at: stamp() }))
-      for (const r of rows) { const i = db[t].findIndex((x) => x.id === r.id); if (i >= 0) db[t][i] = r; else db[t].push(r) }
+      for (const r of rows) { const i = db[t].findIndex((x) => x.id === r.id); if (i >= 0) db[t][i] = r; else db[t].push(r); if (t === 'note_bodies') touch(r) }
       api.log.push(`insert ${t} ${rows.map((r) => r.title ?? '').join()}`)
       return send(one ? rows[0] : rows, 201)
     }
@@ -469,6 +471,23 @@ async function conflict() {
     ok('U43 Xung đột: màn hình hiện bản máy kia, gõ tiếp không xóa chữ máy kia', /máy kia/.test(shown) && /máy kia tiếp/.test(srv.content), JSON.stringify([shown, srv.content]))
   } finally { await s.close() }
 }
+async function rename() {
+  const s = await open({ online: seed2 })
+  try {
+    const { ctx, page: p, rest, store } = s
+    await p.locator('.note-item__main').filter({ hasText: 'Alpha' }).first().click(); await wait(400)
+    await prose(p).click(); await p.keyboard.press('Control+End'); await p.keyboard.type(' có mạng'); await wait(3000)
+    rest.down = true; await ctx.setOffline(true); await wait(300)
+    await title(p).fill('Alpha đổi tên'); await wait(200); await prose(p).click(); await p.keyboard.press('Control+End'); await p.keyboard.type(' mất mạng'); await wait(3000)
+    rest.down = false; await ctx.setOffline(false); await p.evaluate(() => window.dispatchEvent(new Event('online'))); await wait(7000)
+    const n = rest.db.notes.find((x) => x.id === id(1)), mine = (await store('notes_cache')).find((x) => x.id === id(1)), kept = JSON.stringify(await s.sw.evaluate(() => chrome.storage.local.get('bbqone_conflict_backups')))
+    ok('U44 Lưu nội dung khi có mạng rồi đổi tên khi mất mạng: tên mới lên máy chủ, không báo xung đột nhầm', n.title === 'Alpha đổi tên' && mine.title === 'Alpha đổi tên' && (await title(p).inputValue()) === 'Alpha đổi tên' && !/Alpha/.test(kept) && /có mạng mất mạng/.test(rest.db.note_bodies.find((b) => b.note_id === id(1)).content), JSON.stringify([n.title, mine.title, /Alpha/.test(kept)]))
+    // xung đột thật ở tên: máy kia đổi tên → máy kia thắng
+    rest.down = true; await ctx.setOffline(true); await wait(300); n.title = 'Máy kia đặt'; n.updated_at = '2026-12-27T09:00:00.000Z'
+    await title(p).fill('Mình đặt'); await wait(2500); rest.down = false; await ctx.setOffline(false); await p.evaluate(() => window.dispatchEvent(new Event('online'))); await wait(7000)
+    ok('U44 Hai máy cùng đổi tên: bản máy kia thắng, bản của mình được cất lại', n.title === 'Máy kia đặt' && /Mình đặt/.test(JSON.stringify(await s.sw.evaluate(() => chrome.storage.local.get('bbqone_conflict_backups')))), n.title)
+  } finally { await s.close() }
+}
 async function signOuts() {
   for (const kind of ['mất mạng', 'máy chủ treo']) {
     const s = await open({ online: seed2 })
@@ -484,7 +503,7 @@ async function signOuts() {
     } finally { await s.close() }
   }
 }
-const jobs = [conflict, signOuts, stalePull, lostLocal, lostOnline, restoreDraft, () => tidy('vi', 'light'), () => tidy('en', 'dark'), () => basic('vi', 'light'), () => basic('vi', 'dark'), () => basic('en', 'light'), slow, switching, secure]
+const jobs = [rename, conflict, signOuts, stalePull, lostLocal, lostOnline, restoreDraft, () => tidy('vi', 'light'), () => tidy('en', 'dark'), () => basic('vi', 'light'), () => basic('vi', 'dark'), () => basic('en', 'light'), slow, switching, secure]
 if (process.env.ONLY) jobs.splice(0, jobs.length, ...jobs.filter((j) => process.env.ONLY.split(',').includes(j.name)))
 const run = async () => { while (jobs.length) { const j = jobs.shift(); try { await j() } catch (e) { ok(`kịch bản dừng giữa chừng: ${e.message.split('\n')[0]}`, false) } } }
 await Promise.all([run(), run(), run()])

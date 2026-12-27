@@ -156,6 +156,8 @@ export type OptimisticUpdateOptions = {
   expectedServerUpdatedAt?: string
   /** UI edit trực tiếp: conflict → refetch server row, retry 1 lần với baseline mới (user intent thắng). */
   retryOnConflictWithServerState?: boolean
+  /** U44: chỉ thử lại khi giờ của ghi chú trên máy chủ đổi do LƯU NỘI DUNG (trigger `note_bodies_touch_note`), không phải do sửa tên / thư mục / thẻ. */
+  retryIfTouchedByBody?: boolean
 }
 
 export function resolveExpectedServerUpdatedAt(

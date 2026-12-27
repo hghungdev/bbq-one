@@ -76,14 +76,25 @@ export const notesService = {
         if (
           attempt.error
           && isSyncConflictError(attempt.error)
-          && options?.retryOnConflictWithServerState
+          && (options?.retryOnConflictWithServerState || options?.retryIfTouchedByBody)
         ) {
           const { data: fresh, error: freshErr } = await supabase
             .from('notes')
             .select('*')
             .eq('id', id)
             .single()
-          if (!freshErr && fresh) {
+          // U44: lưu nội dung làm máy chủ đổi giờ của ghi chú theo, cùng một giao dịch nên hai giờ bằng nhau → không phải máy khác sửa.
+          let retry = !freshErr && !!fresh
+          if (retry && !options?.retryOnConflictWithServerState) {
+            const { data: touched } = await supabase
+              .from('note_bodies')
+              .select('id')
+              .eq('note_id', id)
+              .eq('updated_at', fresh.updated_at)
+              .limit(1)
+            retry = Array.isArray(touched) && touched.length > 0
+          }
+          if (retry) {
             attempt = await supabase.rpc(
               'bbq_update_note_if_current',
               rpcArgs(fresh.updated_at, fresh),

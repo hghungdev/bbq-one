@@ -162,7 +162,7 @@ export const syncService = {
               tags: n.tags,
               synced_at: ts,
             },
-            { row: n },
+            { row: n, retryIfTouchedByBody: true },
           )
           n.updated_at = savedNote.updated_at
           n.synced_at = savedNote.synced_at
