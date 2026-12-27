@@ -211,7 +211,7 @@ async function form() {
     const hint = await page.locator('.cal-modal__hint').innerText()
     const made = await stored('Nộp báo cáo')
     ok('U37: lặp hằng tháng theo ngày DƯƠNG như cũ (31/01 → 31/03 → 30/04), bỏ qua 28/02 đã đủ và nói rõ ngày, chung một chuỗi',
-      JSON.stringify(made.map((e) => e.event_date).sort()) === JSON.stringify(['2027-01-31', '2027-03-31', '2027-05-01']) && new Set(made.map((e) => e.series_id)).size === 1 && /1 ngày/.test(warn) && /28\/02/.test(hint), JSON.stringify({ d: made.map((e) => e.event_date), warn, hint }))
+      JSON.stringify(made.map((e) => e.event_date).sort()) === JSON.stringify(['2027-01-31', '2027-03-31', '2027-04-30']) && new Set(made.map((e) => e.series_id)).size === 1 && /1 ngày/.test(warn) && /28\/02/.test(hint), JSON.stringify({ d: made.map((e) => e.event_date), warn, hint }))
     // sửa cả chuỗi, tên dài sát trần
     await page.locator('.cal-modal__row').first().hover()
     await page.locator('.cal-modal__row-act').first().click()

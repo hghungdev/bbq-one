@@ -22,7 +22,7 @@ BOOKMARKS
 Snapshot, browse, search, and restore your Chrome bookmark tree. Export as HTML. Delete all browser bookmarks safely: BBQOne saves a backup first and asks you to type DELETE. Backups sync to your account when you sign in.
 
 CALENDAR
-Month view with up to 6 events per day. Repeat events weekly, monthly, or yearly. Search across all events. Today and tomorrow at a glance in the header. Mark an event done with one click, and tick off overdue items one by one.
+Month view with up to 6 events per day, Vietnamese lunar dates (optional) and well-known days such as Christmas. Repeat events weekly, monthly, or yearly. Search across all events. Today and tomorrow at a glance in the header. Mark an event done with one click, and tick off overdue items one by one.
 
 GOOGLE CALENDAR LINK (OPTIONAL)
 Signed in? Create a private, one-way link in Settings › Google Calendar and add it in Google Calendar ("From URL"). Your BBQOne events then appear in Google Calendar. Google decides when to refresh the link — usually within several hours. Turn the link off or replace it at any time.
@@ -51,17 +51,21 @@ Encrypted before upload: notes in secure folders. Regular notes, folders, bookma
 Google Calendar link: created only if you ask for it. Anyone with the link can read your calendar, so keep it private — you can replace or turn it off in Settings.
 
 ═══════════════════════════════════════════════════
-WHAT'S NEW IN 2.5.0
+WHAT'S NEW IN 2.5.1
 ═══════════════════════════════════════════════════
 
+New: Vietnamese lunar dates in the calendar — on by default, turn them off in Settings › Calendar
+New: Well-known days such as New Year's Day, Valentine's Day and Christmas appear on the calendar
+Changed: A simpler window for adding events — the event name comes first, with less to read
+Fix: The "title required" message disappears as soon as you type
+
+Earlier (2.1 – 2.5.0):
 New: Optional password encryption for backup files — set a backup password in Settings; restoring needs only the file and that password
 New: BBQOne opens in Vietnamese when your browser language is Vietnamese — you can switch language at any time
 Fix: Changing your account password no longer signs you out when the 6-digit code is mistyped or the connection drops, and it now confirms when done
 Safer: Turning on two-step verification asks you to confirm that you saved the secret
 Fix: The welcome card no longer shows when you already have data; the password length box no longer flashes an error while typing
 Security: Editor, router and build tools updated; automated checks are pinned and now block medium-severity issues too
-
-Earlier (2.1 – 2.4.0):
 New: Random passwords — one is ready when you open Passwords & encryption; choose the length and characters, copy with one click
 New: Passwords from a master password — type it again to get the same strong password; add a site name for a different one per site; nothing stored
 New: Encrypt and decrypt text with a password (AES-256-GCM, Argon2id)

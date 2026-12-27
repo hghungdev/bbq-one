@@ -4,7 +4,7 @@
  *
  * Chạy:   node specs/R11-release-2.5.0.test.mjs
  * GREEN sau khi áp specs/R11-release-2.5.0.spec.md.
- * (Bản sau 2.5.0: các ca ghi "phiên bản hiện tại" sẽ được đổi sang ≥ 2.5.0 như R9 / R10 đã làm.)
+ * R12 (đổi có chủ đích, 2.5.1): chỗ ghi "phiên bản hiện tại" kiểm theo manifest (≥ 2.5.0); 6 dòng của 2.5.0 nay nằm trong khối "Earlier".
  */
 
 import fs from 'node:fs'
@@ -35,15 +35,16 @@ const json = (...p) => {
 }
 
 console.log('R11 — phát hành 2.5.0')
-const V = '2.5.0'
 const manifest = json('public', 'manifest.json')
+const V = manifest.version ?? ''
+const atLeast250 = V.localeCompare('2.5.0', 'en', { numeric: true }) >= 0
 const pkg = json('package.json')
 const lock = json('package-lock.json')
 // Bản các gói phải y như lúc viết spec (R11 chỉ được đổi hai dòng version của lock).
 const PINNED = { 'vue-tsc': '3.4.2', '@tiptap/core': '3.35.2', 'vue-router': '4.6.5', '@noble/hashes': '2.5.1', typescript: '5.6.3', vite: '6.4.6' }
 const drift = Object.entries(PINNED).filter(([n, v]) => lock.packages?.[`node_modules/${n}`]?.version !== v).map(([n, v]) => `${n} ${lock.packages?.[`node_modules/${n}`]?.version} ≠ ${v}`)
-check('R11.1 manifest / package.json / lock = 2.5.0; quyền + host + commands + default_locale y như 2.4.0; lock không đổi bản gói nào',
-  manifest.version === V && pkg.version === V && lock.version === V && lock.packages?.['']?.version === V &&
+check('R11.1 manifest / package.json / lock cùng phiên bản hiện tại (≥ 2.5.0); quyền + host + commands + default_locale y như 2.4.0; lock không đổi bản gói nào',
+  atLeast250 && pkg.version === V && lock.version === V && lock.packages?.['']?.version === V &&
     JSON.stringify(manifest.permissions) === JSON.stringify(['storage', 'unlimitedStorage', 'contextMenus', 'alarms', 'clipboardWrite', 'offscreen', 'bookmarks', 'downloads']) &&
     JSON.stringify(manifest.host_permissions) === JSON.stringify(['https://*.supabase.co/*']) && (manifest.optional_permissions ?? []).length === 0 && !manifest.content_scripts &&
     manifest.commands?._execute_action?.suggested_key?.default === 'Alt+Shift+O' && manifest.default_locale === 'en' && drift.length === 0,
@@ -52,7 +53,7 @@ check('R11.1 manifest / package.json / lock = 2.5.0; quyền + host + commands +
 const readme = read('README.md')
 const sec = readme.slice(readme.indexOf('## What changed in 2.5.0'), readme.indexOf('## What changed in 2.4.0'))
 const backupRow = readme.split('\n').find((l) => l.startsWith('|') && /back up now|backup file/i.test(l)) ?? ''
-check('R11.2 README: Version 2.5.0; mục lục + "What changed in 2.5.0" trước 2.4.0 — mã hóa file sao lưu (ECDH P-256, AES-256-GCM, Argon2id, tùy chọn / mặc định tắt, quên mật khẩu), đổi mật khẩu tài khoản, 2FA, npm audit, commit SHA, No new permission; bảng Features nhắc mã hóa sao lưu',
+check('R11.2 README: Version hiện tại; mục lục + "What changed in 2.5.0" trước 2.4.0 — mã hóa file sao lưu (ECDH P-256, AES-256-GCM, Argon2id, tùy chọn / mặc định tắt, quên mật khẩu), đổi mật khẩu tài khoản, 2FA, npm audit, commit SHA, No new permission; bảng Features nhắc mã hóa sao lưu',
   readme.includes(`**Version:** ${V}`) && /\[What changed in 2\.5\.0\]\(#what-changed-in-250\)/.test(readme) &&
     readme.indexOf('- [What changed in 2.5.0]') > 0 && readme.indexOf('- [What changed in 2.5.0]') < readme.indexOf('- [What changed in 2.4.0]') &&
     readme.indexOf('## What changed in 2.5.0') > 0 && sec.length > 400 &&
@@ -75,26 +76,29 @@ const OLD_240 = ['New: Random passwords —', 'New: Passwords from a master pass
 const en = read('docs', 'chrome-store-detailed-description.txt')
 const enLocale = json('public', '_locales', 'en', 'messages.json').extDescription?.message ?? '(thiếu)'
 const at = en.indexOf(`WHAT'S NEW IN ${V}`)
-const earlierAt = en.indexOf('Earlier (2.1 – 2.4.0):', at)
-const newest = at < 0 || earlierAt < 0 ? '' : en.slice(at, earlierAt)
+const NEXT = 'New: Random passwords —' // dòng đầu của 2.4.0 — 6 dòng của 2.5.0 đứng ngay trước nó
+const first250 = en.indexOf(NEW_EN[0], at)
+const earlierAt = en.indexOf(NEXT, at)
+const newest = first250 < 0 || earlierAt < 0 ? '' : en.slice(first250, earlierAt)
 const earlier = earlierAt < 0 ? '' : en.slice(earlierAt, en.indexOf('PRIVACY POLICY', earlierAt))
 const newestLines = newest.split('\n').map((l) => l.trim()).filter((l) => /^(New|Fix|Safer|Security|Changed|Privacy): /.test(l))
 const enBackupLine = en.slice(0, Math.max(at, 0)).split('\n').find((l) => /backup file/i.test(l) && /encrypt/i.test(l) && /password/i.test(l)) ?? ''
-check("R11.3 mô tả Store (en): WHAT'S NEW IN 2.5.0 có ĐÚNG 6 dòng quy định (5 của R11 + 1 của Y4) trước \"Earlier (2.1 – 2.4.0):\"; 6 dòng New: của 2.4.0 + dòng cũ còn trong khối Earlier; không còn tiêu đề 2.4.0; dòng đầu = extDescription; phần giới thiệu (trước WHAT'S NEW) có câu file sao lưu mã hóa được bằng mật khẩu; ≤ 16.000 ký tự",
+check("R11.3 mô tả Store (en): khối WHAT'S NEW còn ĐÚNG 6 dòng của 2.5.0 (5 của R11 + 1 của Y4) ngay trước các dòng 2.4.0; 6 dòng New: của 2.4.0 + dòng cũ còn đủ; không còn tiêu đề 2.4.0; dòng đầu = extDescription; phần giới thiệu (trước WHAT'S NEW) có câu file sao lưu mã hóa được bằng mật khẩu; ≤ 16.000 ký tự",
   at > 0 && JSON.stringify(newestLines) === JSON.stringify(NEW_EN) && OLD_240.every((l) => earlier.includes(l)) && OLD_240.every((l) => !newest.includes(l)) &&
     /Alt\+Enter copies just that section/.test(earlier) && /two-step verification/i.test(earlier) && /Backup files for use without an account/.test(earlier) &&
-    !en.includes("WHAT'S NEW IN 2.4.0") && !en.includes('Earlier (2.1 – 2.3.2):') && en.split('\n')[0].trim() === enLocale &&
+    !en.includes("WHAT'S NEW IN 2.4.0") && !en.includes('Earlier (2.1 – 2.3.2):') && !en.includes('Earlier (2.1 – 2.4.0):') && en.split('\n')[0].trim() === enLocale &&
     enBackupLine !== '' && en.length <= 16000,
   `6 dòng mới: ${JSON.stringify(newestLines) === JSON.stringify(NEW_EN)} (${newestLines.length} dòng) · dài ${en.length}`)
 
 const vi = read('docs', 'chrome-store-detailed-description.vi.txt')
 const viAt = vi.indexOf(`CÓ GÌ MỚI TRONG ${V}`)
-const viEarlierAt = vi.indexOf('Trước đó (2.1 – 2.4.0):', viAt)
-const viNewest = viAt < 0 || viEarlierAt < 0 ? '' : vi.slice(viAt, viEarlierAt)
+const vi250 = vi.indexOf('Mới: Mã hóa file sao lưu bằng mật khẩu', viAt)
+const viEarlierAt = vi.indexOf('Mới: Mật khẩu ngẫu nhiên —', viAt)
+const viNewest = vi250 < 0 || viEarlierAt < 0 ? '' : vi.slice(vi250, viEarlierAt)
 const viEarlier = viEarlierAt < 0 ? '' : vi.slice(viEarlierAt, vi.indexOf('CHÍNH SÁCH RIÊNG TƯ', viEarlierAt))
 const viLines = viNewest.split('\n').map((l) => l.trim()).filter((l) => /^(Mới|Sửa|An toàn hơn|Bảo mật|Thay đổi|Riêng tư): /.test(l))
 const viBackupLine = vi.slice(0, Math.max(viAt, 0)).split('\n').find((l) => /file sao lưu/i.test(l) && /mã hóa/i.test(l) && /mật khẩu/i.test(l)) ?? ''
-check('R11.4 mô tả Store (vi): CÓ GÌ MỚI TRONG 2.5.0 có 6 dòng (Mới / Mới / Sửa / An toàn hơn / Sửa / Bảo mật — dòng 2 của Y4) trước "Trước đó (2.1 – 2.4.0):"; 6 dòng Mới: của 2.4.0 còn trong khối cũ; phần giới thiệu có câu file sao lưu mã hóa được bằng mật khẩu; ≤ 16.000 ký tự',
+check('R11.4 mô tả Store (vi): khối CÓ GÌ MỚI còn 6 dòng của 2.5.0 (Mới / Mới / Sửa / An toàn hơn / Sửa / Bảo mật — dòng 2 của Y4) ngay trước các dòng 2.4.0; 6 dòng Mới: của 2.4.0 còn trong khối cũ; phần giới thiệu có câu file sao lưu mã hóa được bằng mật khẩu; ≤ 16.000 ký tự',
   viAt > 0 && viLines.length === 6 && viLines.map((l) => l.split(':')[0]).join('|') === 'Mới|Mới|Sửa|An toàn hơn|Sửa|Bảo mật' && /mã hóa/i.test(viLines[0]) && /sao lưu/i.test(viLines[0]) &&
     /tiếng Việt/.test(viLines[1]) && /trình duyệt/.test(viLines[1]) && /mật khẩu tài khoản/i.test(viLines[2]) && /(2 bước|hai bước)/i.test(viLines[3]) && (viEarlier.match(/^Mới: /gm) ?? []).length >= 6 && /Mật khẩu ngẫu nhiên/.test(viEarlier) &&
     /Alt\+Shift\+O/.test(viEarlier) && !vi.includes('CÓ GÌ MỚI TRONG 2.4.0') && viBackupLine !== '' && vi.length <= 16000,
@@ -104,7 +108,7 @@ const listing = read('docs', 'CHROME-STORE-LISTING.md')
 const perms = read('docs', 'CHROME-STORE-PERMISSIONS.md')
 const rel = (/\*\*Release 2\.5\.0 \(highlights\):\*\*[^\n]*/.exec(listing) ?? [''])[0]
 const permRow = (name) => (new RegExp('\\n### `' + name + '`\\n([\\s\\S]*?)(?=\\n### |$)').exec(perms) ?? ['', ''])[1]
-check('R11.5 listing: "Release 2.5.0 (highlights)" trước 2.4.0 (mã hóa sao lưu, đổi mật khẩu, No new permission); permissions **v2.5.0**, ô downloads + storage nhắc mã hóa, nói rõ không thêm quyền',
+check('R11.5 listing: "Release 2.5.0 (highlights)" trước 2.4.0 (mã hóa sao lưu, đổi mật khẩu, No new permission); permissions ghi phiên bản hiện tại, ô downloads + storage nhắc mã hóa, nói rõ không thêm quyền',
   rel.length > 150 && /encrypt/i.test(rel) && /password/i.test(rel) && /No new permission/.test(rel) && listing.indexOf('Release 2.5.0') < listing.indexOf('Release 2.4.0') &&
     perms.includes(`**v${V}**`) && /encrypt/i.test(permRow('downloads')) && /encrypt/i.test(permRow('storage')) && /(no new permission|does not add any permission|adds no permission)/i.test(perms),
   `listing: ${rel.length} ký tự · downloads: ${/encrypt/i.test(permRow('downloads'))} · storage: ${/encrypt/i.test(permRow('storage'))}`)
@@ -122,7 +126,7 @@ check('R11.6 docs/DEPLOY-2.5.0.md: đủ 8 mục theo thứ tự; khối npm ci 
 
 const design = read('DESIGN.md')
 const security = read('SECURITY.md')
-check('R11.7 DESIGN.md version 2.5.0; SECURITY.md có mục file sao lưu mã hóa (ECDH P-256, Argon2id, format 2) + đổi mật khẩu trên phiên tạm (SEC15)',
+check('R11.7 DESIGN.md version hiện tại; SECURITY.md có mục file sao lưu mã hóa (ECDH P-256, Argon2id, format 2) + đổi mật khẩu trên phiên tạm (SEC15)',
   design.includes(`\nversion: ${V}\n`) && /ECDH P-256/.test(security) && /bbqone-backup:2/.test(security) && /Argon2id/.test(security) && /SEC15/.test(security) && /phiên tạm/.test(security),
   `DESIGN: ${design.includes(`\nversion: ${V}\n`)}`)
 

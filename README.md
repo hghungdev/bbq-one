@@ -2,7 +2,7 @@
 
 A **Chrome extension** (Manifest V3) for **notes**, **bookmarks**, a **calendar**, and **password & encryption tools**—with a distinctive retro / terminal-inspired UI. Use it **without an account** (local-first), or **sign in** when you want cloud sync and backup.
 
-**Version:** 2.5.0
+**Version:** 2.5.1
 
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-BBQOne-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/bbqone/ceapgalokgiaajogfjjkcaidnkpmplll)
 
@@ -12,6 +12,7 @@ A **Chrome extension** (Manifest V3) for **notes**, **bookmarks**, a **calendar*
 
 - [Overview](#overview)
 - [Features](#features)
+- [What changed in 2.5.1](#what-changed-in-251)
 - [What changed in 2.5.0](#what-changed-in-250)
 - [What changed in 2.4.0](#what-changed-in-240)
 - [What changed in 2.3.2](#what-changed-in-232)
@@ -65,6 +66,16 @@ BBQOne brings together everyday knowledge capture and daily planning inside the 
 | **Theme** | Light + dark UI (`data-theme`); dark uses a deeper charcoal stack and a mid blue accent tuned for dense popup chrome. |
 
 ---
+
+## What changed in 2.5.1
+
+A calendar and interface update. No new permission, no database migration; the lunar dates and well-known days are built in, so nothing is downloaded.
+
+- **Vietnamese lunar dates:** each day in the month grid shows its lunar date in the top right corner (day 1 and day 15 highlighted), and the day window shows the full lunar date with the year name, for example *29/8 Đinh Mùi*. On by default; turn it off in Settings › Calendar. Display only — events still use the regular calendar (`specs/L1-lunar-dates.spec.md`).
+- **Well-known days:** eight fixed days known around the world, such as New Year's Day, Valentine's Day, Halloween and Christmas, appear on the calendar. They are not events: they cannot be edited or deleted, are never overdue, and are not synced or backed up (`specs/L2-solar-holidays.spec.md`).
+- **Simpler event window:** the event name is now the main line, the date is short ("Sunday, December 27"), and repeated labels, counts and the date preview are gone (`specs/U37-event-form-simple.spec.md`).
+- **Header:** logo only (`specs/U38-header-logo-only.spec.md`).
+- **Small fixes:** the "Title required" message disappears as soon as you type; short Vietnamese dates are written `31/12` everywhere (some showed `31-12`).
 
 ## What changed in 2.5.0
 
