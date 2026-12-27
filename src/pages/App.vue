@@ -733,10 +733,8 @@
     <header class="shell__header">
       <div class="shell__header-row shell__header-row--top">
         <div class="shell__header-left">
-          <span class="shell__brand">
-            <img class="shell__brand-logo" :src="brandLogo" :srcset="brandLogoSrcset" alt="" width="32" height="32" />
-            <span class="shell__brand-name">BBQOne</span>
-          </span>
+          <!-- U38: chỉ logo (Sir) — tên nằm ở alt + tooltip, ở tiêu đề trang và chân hộp Cài đặt. -->
+          <img class="shell__brand-logo" :src="brandLogo" :srcset="brandLogoSrcset" alt="BBQOne" title="BBQOne" width="32" height="32" />
         </div>
         <!-- U6: lịch hôm nay / ngày mai gọn trong một chip (thay 2 banner xếp chồng dưới header). -->
         <div class="shell__header-mid">
@@ -1113,15 +1111,6 @@
     min-width: 0;
   }
 
-  /* U23: cụm logo + tên kiểu Gmail — logo mang màu xanh, tên màu chữ thường (không tranh nhau). */
-  .shell__brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    flex: 0 0 auto;
-    white-space: nowrap;
-  }
-
   /* U25: 32 px — cùng cỡ avatar / nút header; ảnh đã cắt sát viền (design/transparent-tight). */
   .shell__brand-logo {
     display: block;
@@ -1130,13 +1119,6 @@
     height: 32px;
     /* U26: viền tóc theo hình — giao diện sáng, dải giấy trắng của logo không còn lẫn vào nền. */
     filter: drop-shadow(0 0 0.6px var(--brand-logo-edge));
-  }
-
-  .shell__brand-name {
-    font-size: 16px;
-    font-weight: 650;
-    color: var(--text-primary);
-    letter-spacing: -0.02em;
   }
 
   /* Khoảng giữa nhóm tab và nhóm icon — chứa chip lịch (canh phải, sát nhóm icon). Không overflow:

@@ -107,7 +107,7 @@ Search focus intentionally uses **yellow**; “today” in the grid uses **blue*
 
 - **Letter-spacing:** body text uses normal/tight spacing; headings and tabs use `-0.012em` to `-0.035em`. Avoid wide terminal-style tracking except for monospace metadata.
 - **Weights:** 400 body, 600 labels/buttons, 700 section/card headings. Avoid 500 unless a component already uses it intentionally.
-- **Brand line:** `BBQOne` in header — `font-size: 17px`, `font-weight: 700`, `letter-spacing: -0.035em`, `color: var(--accent)`.
+- **Brand:** logo only in the header (32 px, `alt` + tooltip "BBQOne"); the name appears in the page title and the Settings footer.
 - **Font files:** Inter is bundled with the extension (`src/assets/fonts/inter/`, declared in `src/assets/styles/fonts.css`) — no external font requests.
 
 ---
@@ -127,7 +127,7 @@ The shell is a **flex column**: full-width header → body row (56 px icon rail 
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ [logo] BBQOne     [● Today titles | count · Tomorrow n ⌄]   ☀ ⚙ 👤│  ← header, full width
+│ [logo]            [● Today titles | count · Tomorrow n ⌄]   ☀ ⚙ 👤│  ← header, full width
 ├────┬─────────────────────────────────────────────────────────┤
 │ 📅 │ OfflineBanner / error strip (conditional)                │
 │ 📝 │ Tab content (calendar | notes 3-col grid | bookmarks |   │
@@ -370,7 +370,7 @@ Shared pattern:
 - Body: accordion sections (`SettingsAccordionSection`)
 - Footer: `BBQOne v{version}` (mono) + Close button
 
-**Settings sections (current):** Address-bar search (`bbq`), Keyboard shortcuts, Backup (signed-out only), Account — password (signed-in only), Two-step verification (signed-in only), Google Calendar (signed-in only).
+**Settings sections (current):** Calendar (Vietnamese lunar dates on / off — on by default), Address-bar search (`bbq`), Keyboard shortcuts, Backup (signed-out only), Account — password (signed-in only), Two-step verification (signed-in only), Google Calendar (signed-in only).
 
 ### Sync badges
 
@@ -389,6 +389,7 @@ Shared pattern:
 | Month nav | `CalendarMonthNav.vue` |
 | Event modal | `CalendarEventModal.vue` |
 | Search panel | `CalendarSearchPanel.vue` |
+| Lunar date (cell top right + day dialog) | `utils/lunarCalendar.ts` (table 1970–2070), switch in `stores/calendarPrefs.ts` |
 
 Upcoming (1-day) banner dismiss state: `chrome.storage.session` via `calendarBannerDismiss.service.ts`; cleared on sign-in.
 
