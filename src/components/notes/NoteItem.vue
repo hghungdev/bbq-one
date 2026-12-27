@@ -7,7 +7,6 @@ import {
   firstLinePreview,
   highlightQueryHtml,
   noteListLabel,
-  noteSearchBreadcrumbPath,
   plainTextFromHtml,
   searchBodySnippetPlain,
 } from '@/utils/text'
@@ -71,13 +70,6 @@ const folderNameForNote = computed((): string | null => {
   return folders.folders.find((f) => f.id === id)?.name ?? null
 })
 
-const searchBreadcrumbPlain = computed(() =>
-  noteSearchBreadcrumbPath(t('notes.header'), folderNameForNote.value, label.value),
-)
-
-const searchBreadcrumbHtml = computed(() =>
-  highlightQueryHtml(searchBreadcrumbPlain.value, props.highlightQuery ?? ''),
-)
 
 const searchSnippetHtml = computed((): string => {
   if (!props.showFolderPath || !props.highlightQuery?.trim()) return ''
@@ -119,7 +111,8 @@ function onDblClick(e: MouseEvent): void {
 async function commitRename(): Promise<void> {
   const raw = draft.value.trim()
   const prev = props.note.title.trim()
-  if (raw !== prev) {
+  // U40: tên là bắt buộc — xóa trắng thì giữ tên cũ.
+  if (raw !== '' && raw !== prev) {
     try {
       await notes.updateNote(props.note.id, { title: raw })
     } catch (e) {
@@ -169,7 +162,7 @@ function onRenameKeydown(e: KeyboardEvent): void {
         <button
           type="button"
           class="note-item__main"
-          :title="showFolderPath ? searchBreadcrumbPlain : label"
+          :title="showFolderPath && folderNameForNote ? `${folderNameForNote} · ${label}` : label"
           @click="onMainClick"
           @dblclick="onDblClick"
         >
@@ -180,7 +173,8 @@ function onRenameKeydown(e: KeyboardEvent): void {
             <template v-if="highlightQuery?.trim()">
               <template v-if="showFolderPath">
                 <span class="note-item__search-title" v-html="titleHtml" />
-                <span class="note-item__search-path" v-html="searchBreadcrumbHtml" />
+                <!-- U42: chỉ tên thư mục — tên ghi chú đã ở dòng trên. -->
+                <span v-if="folderNameForNote" class="note-item__search-path">{{ folderNameForNote }}</span>
                 <span
                   v-if="searchSnippetHtml"
                   class="note-item__search-snippet"

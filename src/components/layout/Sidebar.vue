@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import DeleteFolderModal from '@/components/folders/DeleteFolderModal.vue'
 import FolderItem from '@/components/folders/FolderItem.vue'
 import SecureFolderModal from '@/components/folders/SecureFolderModal.vue'
@@ -8,7 +8,7 @@ import InlineSearch from '@/components/ui/InlineSearch.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import SectionHeader from '@/components/ui/SectionHeader.vue'
-import QuickCreateModal from '@/components/ui/QuickCreateModal.vue'
+import RetroInput from '@/components/ui/RetroInput.vue'
 import { useFoldersStore } from '@/stores/folders'
 import { useNotesStore } from '@/stores/notes'
 import { useSecureFolderStore } from '@/stores/secureFolder'
@@ -35,7 +35,9 @@ const uniqueTags = computed(() => {
   return [...set].sort().slice(0, 48)
 })
 
-const createFolderOpen = ref(false)
+/** U42: ô nhập tên thư mục mới nằm ngay đầu danh sách (như lúc đổi tên), không mở hộp thoại. */
+const creatingFolder = ref(false)
+const newFolderRef = ref<InstanceType<typeof RetroInput> | null>(null)
 const newName = ref('')
 const createFolderError = ref<string | null>(null)
 const busy = ref(false)
@@ -71,6 +73,10 @@ function onSelectFolder(id: string): void {
     }
   }
   folders.selectFolder(id)
+  // U42: thư mục trống → mở sẵn dòng tên ghi chú (chưa nhập tên thì chưa tạo gì).
+  if (!secure.isFolderLocked(id) && notes.notesForFolder(id).length === 0 && notes.newNote?.folderId !== id) {
+    notes.startNewNote(id)
+  }
 }
 
 function openSecureModal(
@@ -143,9 +149,11 @@ async function onCreateFolder(): Promise<void> {
   createFolderError.value = null
   busy.value = true
   try {
-    await folders.createFolder(trimmed)
+    const folder = await folders.createFolder(trimmed)
     newName.value = ''
-    createFolderOpen.value = false
+    creatingFolder.value = false
+    // Vừa tạo thư mục thì việc tiếp theo là ghi chú đầu tiên.
+    notes.startNewNote(folder.id)
   } catch (e) {
     createFolderError.value =
       e instanceof Error ? e.message : t('sidebar.deleteFolderFailed')
@@ -155,17 +163,38 @@ async function onCreateFolder(): Promise<void> {
   }
 }
 
-function openCreateFolderModal(): void {
+async function startNewFolder(): Promise<void> {
   notes.clearSearch()
   newName.value = ''
   createFolderError.value = null
-  createFolderOpen.value = true
+  creatingFolder.value = true
+  await nextTick()
+  newFolderRef.value?.focus()
 }
 
-function closeCreateFolderModal(): void {
+function cancelNewFolder(): void {
   if (busy.value) return
-  createFolderOpen.value = false
+  creatingFolder.value = false
   createFolderError.value = null
+}
+
+/** Bấm ra ngoài: có tên thì tạo, chưa có thì thôi (cùng cách với đổi tên). */
+function onNewFolderBlur(): void {
+  if (busy.value || !creatingFolder.value) return
+  if (newName.value.trim() === '') cancelNewFolder()
+  else void onCreateFolder()
+}
+
+function onNewFolderKeydown(e: KeyboardEvent): void {
+  if (e.isComposing) return
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    void onCreateFolder()
+  } else if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    cancelNewFolder()
+  }
 }
 </script>
 
@@ -198,12 +227,26 @@ function closeCreateFolderModal(): void {
         :aria-label="t('sidebar.aria.addFolder')"
         :title="t('sidebar.aria.addFolder')"
         :disabled="busy"
-        @click="openCreateFolderModal"
+        @click="startNewFolder"
       >
         <AppIcon name="plus" :size="17" />
       </button>
     </SectionHeader>
     <div class="sidebar__list">
+      <div v-if="creatingFolder" class="sidebar__new-folder">
+        <RetroInput
+          id="new-folder-name"
+          ref="newFolderRef"
+          v-model="newName"
+          :placeholder="t('sidebar.folderPlaceholder')"
+          :aria-label="t('sidebar.aria.addFolder')"
+          autocomplete="off"
+          :disabled="busy"
+          @blur="onNewFolderBlur"
+          @keydown="onNewFolderKeydown"
+        />
+        <p v-if="createFolderError" class="sidebar__new-folder-error" role="alert">{{ createFolderError }}</p>
+      </div>
       <FolderItem
         v-for="f in folders.folders"
         :key="f.id"
@@ -217,14 +260,14 @@ function closeCreateFolderModal(): void {
         @open-secure-modal="openSecureModal"
       />
       <EmptyState
-        v-if="folders.folders.length === 0"
+        v-if="folders.folders.length === 0 && !creatingFolder"
         compact
         icon="folder"
         :title="t('sidebar.noFolders')"
         :hint="t('sidebar.emptyHint')"
         :action-label="t('sidebar.createFirst')"
         :action-disabled="busy"
-        @action="openCreateFolderModal"
+        @action="startNewFolder"
       />
     </div>
 
@@ -240,19 +283,6 @@ function closeCreateFolderModal(): void {
         />
       </div>
     </div>
-
-    <QuickCreateModal
-      v-model:name="newName"
-      :open="createFolderOpen"
-      :heading="t('sidebar.modal.createFolderTitle')"
-      :field-label="t('sidebar.modal.createFolderField')"
-      :placeholder="t('sidebar.folderPlaceholder')"
-      :busy="busy"
-      :error="createFolderError"
-      input-id="new-folder-name"
-      @close="closeCreateFolderModal"
-      @save="onCreateFolder"
-    />
 
     <SecureFolderModal
       v-if="secureModal.open"
@@ -293,6 +323,16 @@ function closeCreateFolderModal(): void {
   padding-right: 4px;
   color: var(--text-muted);
   font-size: 12px;
+}
+
+.sidebar__new-folder {
+  padding: 2px 2px 6px;
+}
+
+.sidebar__new-folder-error {
+  margin: 4px 8px 0;
+  font-size: 12px;
+  color: var(--danger);
 }
 
 .sidebar__list {

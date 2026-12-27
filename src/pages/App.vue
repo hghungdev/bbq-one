@@ -29,6 +29,7 @@
   import { useBookmarksStore } from '@/stores/bookmarks'
   import { maybeAutoBackup } from '@/services/backupFile.service'
   import { BBQ_RESTORE_EPOCH_KEY, BBQ_WELCOME_SEEN_KEY } from '@/constants/storage'
+  import { isDialogOpen } from '@/utils/dialogs'
   import { shouldShowWelcome, storedRowCount } from '@/utils/welcome'
   import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
   import CloudSyncStatusBadge from '@/components/sync/CloudSyncStatusBadge.vue'
@@ -236,10 +237,11 @@
     }
     if (e.ctrlKey && e.key.toLowerCase() === 'n') {
       e.preventDefault()
-      if (activeTab.value === 'crypto') return
+      // U40: chỉ ở tab Ghi chú, nơi thấy được dòng tên (trước đây ở tab Lịch / Bookmark tạo ghi chú rỗng mà không báo).
+      if (activeTab.value !== 'notes' || isSearchActive.value || isDialogOpen()) return
       const fid = folders.activeFolderId
       if (!fid || secure.isFolderLocked(fid)) return
-      void notes.createNote(fid)
+      notes.startNewNote(fid)
     }
     if (e.ctrlKey && e.key.toLowerCase() === 's') {
       e.preventDefault()
@@ -823,6 +825,7 @@
             />
             <NoteList
               v-model:renaming-note-id="renamingNoteId"
+              :active="activeTab === 'notes'"
               class="shell__col shell__col--notes"
               :class="{ 'shell__col--notes--search': isSearchActive }"
               :style="noteListColumnStyle"

@@ -78,7 +78,7 @@ export const vi: Record<I18nKey, string> = {
   'search.placeholderNotes': 'Tìm ghi chú…',
   'search.placeholderBookmarks': 'Tìm trong bookmark và bản sao lưu…',
   'search.placeholderCalendar': 'Tìm sự kiện…',
-  'search.placeholderAllNotes': 'Tìm trong tất cả ghi chú…',
+  'search.placeholderAllNotes': 'Tìm mọi ghi chú…',
   'search.openNotes': 'Tìm ghi chú (Ctrl+F)',
   'search.openBookmarks': 'Tìm bookmark (Ctrl+F)',
   'search.close': 'Đóng tìm kiếm (Esc)',
@@ -92,8 +92,6 @@ export const vi: Record<I18nKey, string> = {
   'sidebar.addFolder': '+ THƯ MỤC',
   'sidebar.aria.addFolder': 'Thêm thư mục',
   'sidebar.folderPlaceholder': 'Tên thư mục',
-  'sidebar.modal.createFolderTitle': 'Thư mục mới',
-  'sidebar.modal.createFolderField': 'Tên',
   'sidebar.validation.folderNameRequired': 'Cần nhập tên thư mục',
   'sidebar.deleteFolderFailed': 'Không xóa được thư mục',
 
@@ -124,9 +122,8 @@ export const vi: Record<I18nKey, string> = {
   'notes.deleteConfirmDetail': 'Ghi chú và nội dung sẽ bị xóa. Bạn có thể hoàn tác trong 5 giây.',
   'notes.addNote': 'Thêm ghi chú',
   'notes.aria.addNote': 'Thêm ghi chú',
-  'notes.modal.createNoteTitle': 'Ghi chú mới',
-  'notes.modal.createNoteField': 'Tiêu đề',
-  'notes.modal.createNotePlaceholder': 'Tiêu đề (tuỳ chọn)',
+  'notes.title': 'Tiêu đề ghi chú',
+  'notes.titleRequired': 'Cần nhập tiêu đề',
   'notes.untitled': 'Chưa đặt tên',
 
   // ── Note item ──
@@ -147,7 +144,7 @@ export const vi: Record<I18nKey, string> = {
   'editor.emptyHint': 'Mẹo: gõ bbq + dấu cách trên thanh địa chỉ để tìm ghi chú.',
   'editor.noBody': 'Chưa có nội dung',
   'editor.addFirstBody': 'Thêm nội dung',
-  'editor.bodyLabel': 'Phần nội dung',
+  'editor.contentPlaceholder': 'Viết nội dung…',
   'editor.addBodyTitle': 'Thêm phần nội dung',
   'editor.deleteBodyTitle': 'Xóa phần nội dung này',
   'editor.copied': 'Đã sao chép',
@@ -443,6 +440,8 @@ export const vi: Record<I18nKey, string> = {
   'login.email': 'Email',
   'login.password': 'Mật khẩu',
   'login.btn': 'Đăng nhập',
+  'login.errCredentials': 'Email hoặc mật khẩu không đúng. Hãy nhập lại mật khẩu.',
+  'login.errNetwork': 'Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.',
   'login.loading': '...',
 
   // ── Calendar ──

@@ -56,8 +56,8 @@ CÓ GÌ MỚI TRONG 2.5.1
 
 Mới: Ngày âm lịch Việt Nam trên lịch tháng — bật sẵn, tắt được trong Cài đặt › Lịch
 Mới: Lịch hiện các ngày quen thuộc trên thế giới như Tết Dương lịch, Valentine và Giáng sinh
-Thay đổi: Hộp thêm sự kiện gọn hơn — tên sự kiện đứng đầu, bớt chữ
-Sửa: Lời báo "Cần nhập tiêu đề" biến mất ngay khi bạn gõ; ngày ngắn luôn viết kiểu 31/12
+Thay đổi: Thêm sự kiện và ghi chú nhanh hơn — ghi chú mới mở ngay trong khung soạn, hộp sự kiện bớt chữ
+Sửa: Tên ghi chú trong thư mục bảo mật được lưu ngay khi tạo; nhập sai mật khẩu thì ô mật khẩu được xóa để gõ lại
 
 Trước đó (2.1 – 2.5.0):
 Mới: Mã hóa file sao lưu bằng mật khẩu (tùy chọn) — đặt mật khẩu sao lưu trong Cài đặt; khi khôi phục chỉ cần file và mật khẩu đó

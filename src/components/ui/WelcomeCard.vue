@@ -81,7 +81,7 @@ function onKeydown(e: KeyboardEvent): void {
 </template>
 
 <style scoped>
-/* Cùng khuôn QuickCreateModal. */
+/* Hộp chào: một tấm, không hộp lồng hộp. */
 .welcome__backdrop {
   position: fixed;
   inset: 0;

@@ -72,6 +72,17 @@ export function firstLinePreview(text: string, maxLen = 80): string {
   return line.slice(0, maxLen)
 }
 
+/** U42: khối đầu tiên có chữ (đoạn, mục danh sách, dòng code) — nhãn của một phần nội dung, không ghép cả bài. */
+export function firstBlockText(html: string): string {
+  for (const block of html.split(/<\/(?:p|div|li|pre|blockquote|h[1-6])\s*>|<br\s*\/?>/i)) {
+    for (const line of /<pre[\s>]/i.test(block) ? block.split('\n') : [block]) {
+      const text = plainTextFromHtml(line)
+      if (text) return text
+    }
+  }
+  return ''
+}
+
 /** Nhãn trong list: title nếu có, không thì preview từ body đầu tiên. */
 export function noteListLabel(
   note: Note,
@@ -95,19 +106,6 @@ export function noteSearchPathLine(
 ): string {
   const folder = folderName?.trim() ? folderName.trim() : '—'
   return `${folder} > ${noteLabel}`
-}
-
-/**
- * Breadcrumb kết quả search note — đồng bộ với bookmark: `Notes · folder · tên`.
- * Không có folder → segment `—`.
- */
-export function noteSearchBreadcrumbPath(
-  sectionLabel: string,
-  folderName: string | null,
-  noteLabel: string,
-): string {
-  const folder = folderName?.trim() ? folderName.trim() : '—'
-  return `${sectionLabel} · ${folder} · ${noteLabel}`
 }
 
 /** Escape text for safe insertion into HTML (except we wrap in mark). */

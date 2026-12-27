@@ -48,23 +48,20 @@ function getHighlighter(): Promise<HighlighterCore> {
   return highlighter
 }
 
-/** Lazy-load Shiki and return highlighted HTML (call from async contexts). */
-export async function highlightCode(
-  code: string,
-  lang: string,
-): Promise<string> {
-  const theme = bundledThemeForDocument()
-  const safeLang: Lang = LANGS.includes(lang as Lang) ? (lang as Lang) : 'markdown'
+export interface CodeToken {
+  /** Vị trí trong chuỗi code: [from, to). */
+  from: number
+  to: number
+  color: string
+}
+
+/** Nạp Shiki khi cần, trả màu từng đoạn chữ theo giao diện đang dùng. Ngôn ngữ không hỗ trợ → không tô ([]). */
+export async function highlightTokens(code: string, lang: string): Promise<CodeToken[]> {
+  if (!LANGS.includes(lang as Lang)) return []
   const h = await getHighlighter()
-  try {
-    return h.codeToHtml(code, {
-      lang: safeLang,
-      theme,
-    })
-  } catch {
-    return h.codeToHtml(code, {
-      lang: 'markdown',
-      theme,
-    })
-  }
+  return h
+    .codeToTokensBase(code, { lang: lang as Lang, theme: bundledThemeForDocument() })
+    .flat()
+    .filter((t) => t.color && t.content.trim() !== '')
+    .map((t) => ({ from: t.offset, to: t.offset + t.content.length, color: t.color as string }))
 }

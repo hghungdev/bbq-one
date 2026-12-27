@@ -316,7 +316,27 @@ export const useNotesStore = defineStore('notes', () => {
     }
   }
 
-  async function createNote(folderId: string | null, initialTitle = ''): Promise<Note> {
+  /** U40: đang nhập tên cho ghi chú mới (chưa có trong kho). Mỗi lần bấm ＋ là một object mới — NoteEditor nghe theo tham chiếu. */
+  const newNote = ref<{ folderId: string } | null>(null)
+
+  /**
+   * U40: "＋" / Ctrl+N — mở dòng tên trong khung soạn; ghi chú chỉ được tạo khi có tên.
+   * Gán `newNote` TRƯỚC khi bỏ chọn: NoteEditor (watch sync) kịp cất chữ đang gõ của ghi chú cũ.
+   */
+  function startNewNote(folderId: string): void {
+    newNote.value = { folderId }
+    activeNoteId.value = null
+    activeBodyId.value = null
+  }
+
+  /**
+   * `select` (U40): gọi khi ghi chú đã có trong RAM; trả false = người dùng đã chuyển đi chỗ khác → không giật họ về ghi chú mới.
+   */
+  async function createNote(
+    folderId: string | null,
+    initialTitle = '',
+    select?: (note: Note, body: NoteBody) => boolean,
+  ): Promise<Note> {
     const folders = useFoldersStore()
     const secure = useSecureFolderStore()
     const folder = folderId ? folders.folders.find((f) => f.id === folderId) : null
@@ -329,7 +349,8 @@ export const useNotesStore = defineStore('notes', () => {
     let bodyLabel = ''
     let bodyContent = ''
     if (folder?.is_secure && key) {
-      title = await encryptField('', key)
+      // U40: trước đây mã hóa chuỗi rỗng → tên gõ trong thư mục bảo mật bị mất.
+      title = await encryptField(title, key)
       bodyLabel = await encryptField('', key)
       bodyContent = await encryptField('', key)
     }
@@ -392,11 +413,13 @@ export const useNotesStore = defineStore('notes', () => {
     }
     notes.value = [storedNote, ...notes.value]
     bodies.value = [storedBody, ...bodies.value]
-    if (!acct || keyStillHeld(acct.key)) {
+    const selected = (!acct || keyStillHeld(acct.key)) && (select?.(storedNote, storedBody) ?? true)
+    if (selected) {
       activeNoteId.value = storedNote.id
       activeBodyId.value = storedBody.id
+      newNote.value = null
     }
-    isDirty.value = createdOffline
+    if (selected || !select) isDirty.value = createdOffline
     await persistCache()
     if (createdOffline) scheduleAutoSync('note-create-offline')
     return storedNote
@@ -883,6 +906,7 @@ export const useNotesStore = defineStore('notes', () => {
     preferredBodyId?: string | null,
   ): void {
     if (id && searchQuery.value.trim()) clearSearch()
+    newNote.value = null
     activeNoteId.value = id
     if (!id) {
       activeBodyId.value = null
@@ -943,6 +967,8 @@ export const useNotesStore = defineStore('notes', () => {
     setFilterTag,
     loadAll,
     hydrateFromCache,
+    newNote,
+    startNewNote,
     createNote,
     createBodyForNote,
     updateNote,

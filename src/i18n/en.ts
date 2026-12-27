@@ -90,8 +90,6 @@ export const en = {
   'sidebar.addFolder': '+ FOLDER',
   'sidebar.aria.addFolder': 'Add folder',
   'sidebar.folderPlaceholder': 'Folder name',
-  'sidebar.modal.createFolderTitle': 'New folder',
-  'sidebar.modal.createFolderField': 'Name',
   'sidebar.validation.folderNameRequired': 'Folder name is required',
   'sidebar.deleteFolderFailed': 'Delete folder failed',
 
@@ -122,9 +120,8 @@ export const en = {
   'notes.deleteConfirmDetail': 'This note and its content will be removed. You can undo within 5 seconds.',
   'notes.addNote': 'Add note',
   'notes.aria.addNote': 'Add note',
-  'notes.modal.createNoteTitle': 'New note',
-  'notes.modal.createNoteField': 'Title',
-  'notes.modal.createNotePlaceholder': 'Note title (optional)',
+  'notes.title': 'Note title',
+  'notes.titleRequired': 'Title is required',
   'notes.untitled': 'Untitled',
 
   // ── Note item ──
@@ -145,7 +142,7 @@ export const en = {
   'editor.emptyHint': 'Tip: type bbq + Space in the address bar to find a note.',
   'editor.noBody': 'No content yet',
   'editor.addFirstBody': 'Add content',
-  'editor.bodyLabel': 'Section',
+  'editor.contentPlaceholder': 'Write your note…',
   'editor.addBodyTitle': 'Add section',
   'editor.deleteBodyTitle': 'Delete this section',
   'editor.copied': 'Copied',
@@ -441,6 +438,8 @@ export const en = {
   'login.email': 'Email',
   'login.password': 'Password',
   'login.btn': 'Log in',
+  'login.errCredentials': 'Wrong email or password. Please enter your password again.',
+  'login.errNetwork': 'Cannot reach the server. Check your internet connection and try again.',
   'login.loading': '...',
 
   // ── Calendar ──

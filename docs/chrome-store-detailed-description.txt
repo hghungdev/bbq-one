@@ -56,8 +56,8 @@ WHAT'S NEW IN 2.5.1
 
 New: Vietnamese lunar dates in the calendar — on by default, turn them off in Settings › Calendar
 New: Well-known days such as New Year's Day, Valentine's Day and Christmas appear on the calendar
-Changed: A simpler window for adding events — the event name comes first, with less to read
-Fix: The "title required" message disappears as soon as you type
+Changed: Adding events and notes takes fewer steps — new notes open straight in the editor, and the event window has less to read
+Fix: Note titles in secure folders are saved when you create the note; a wrong password is cleared so you can type it again
 
 Earlier (2.1 – 2.5.0):
 New: Optional password encryption for backup files — set a backup password in Settings; restoring needs only the file and that password

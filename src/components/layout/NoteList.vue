@@ -5,7 +5,6 @@ import MoveNoteModal from '@/components/notes/MoveNoteModal.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import SectionHeader from '@/components/ui/SectionHeader.vue'
-import QuickCreateModal from '@/components/ui/QuickCreateModal.vue'
 import RetroConfirm from '@/components/ui/RetroConfirm.vue'
 import SecureFolderModal from '@/components/folders/SecureFolderModal.vue'
 import { useFoldersStore } from '@/stores/folders'
@@ -13,10 +12,12 @@ import { useNotesStore } from '@/stores/notes'
 import { useSecureFolderStore } from '@/stores/secureFolder'
 import { useLangStore } from '@/stores/uiLang'
 import { useProgressiveList } from '@/composables/useProgressiveList'
-import { DEFAULT_PBKDF2_ITERATIONS } from '@/utils/secureCrypto'
+import { DEFAULT_PBKDF2_ITERATIONS, isEncryptedEnvelope } from '@/utils/secureCrypto'
 
-defineProps<{
+const props = defineProps<{
   renamingNoteId: string | null
+  /** Tab Ghi chú đang mở (cột này luôn được dựng, kể cả khi đang ở tab khác). */
+  active: boolean
 }>()
 
 const emit = defineEmits<{
@@ -29,9 +30,6 @@ const secure = useSecureFolderStore()
 const { t } = useLangStore()
 
 const busy = ref(false)
-const createNoteOpen = ref(false)
-const newNoteTitle = ref('')
-const createNoteError = ref<string | null>(null)
 const confirmOpen = ref(false)
 const pendingDeleteId = ref<string | null>(null)
 const moveOpen = ref(false)
@@ -55,13 +53,6 @@ const canAddNote = computed(
     !!folders.activeFolderId &&
     !folderLocked.value &&
     !notes.searchQuery.trim(),
-)
-
-watch(
-  () => folders.activeFolderId,
-  (id) => {
-    if (!id) closeCreateNoteModal()
-  },
 )
 
 function sortNotesByUpdatedDesc<T extends { updated_at: string }>(list: T[]): T[] {
@@ -106,6 +97,20 @@ const displayedNotes = computed(() => {
   return list
 })
 
+/**
+ * U42: vào thư mục là thấy ngay ghi chú đầu danh sách — bớt một lần bấm. Chỉ khi đang ở tab Ghi chú (không nạp trình tô màu lúc
+ * mở popup ở tab Lịch); không giành chỗ của ghi chú đang mở hay dòng tên đang nhập.
+ */
+watch(
+  () => [props.active, folders.activeFolderId, displayedNotes.value.length > 0, searching.value] as const,
+  ([active, folderId, hasNotes, isSearching]) => {
+    if (!active || !folderId || !hasNotes || isSearching || notes.activeNoteId || notes.newNote) return
+    const first = displayedNotes.value[0]
+    if (!isEncryptedEnvelope(first.title)) notes.selectNote(first.id)
+  },
+  { immediate: true },
+)
+
 /** P3: vẽ dần — 60 dòng đầu, cuộn gần cuối thì vẽ thêm; ghi chú đang chọn nằm trong phần đã vẽ. */
 const { visible, hasMore, sentinel: sentinelTarget } = useProgressiveList(() => displayedNotes.value, {
   resetKey: () => [folders.activeFolderId, notes.searchQuery, notes.filterTag],
@@ -122,38 +127,9 @@ const highlightQuery = computed(() =>
   notes.searchQuery.trim() ? notes.searchQuery : '',
 )
 
-function openCreateNoteModal(): void {
-  if (!canAddNote.value) return
-  newNoteTitle.value = ''
-  createNoteError.value = null
-  createNoteOpen.value = true
-}
-
-function closeCreateNoteModal(): void {
-  if (busy.value) return
-  createNoteOpen.value = false
-  createNoteError.value = null
-}
-
-async function onCreateNote(): Promise<void> {
-  if (busy.value || !canAddNote.value) return
-  busy.value = true
-  createNoteError.value = null
-  try {
-    await notes.createNote(folders.activeFolderId, newNoteTitle.value)
-    newNoteTitle.value = ''
-    createNoteOpen.value = false
-  } catch (e) {
-    if (e instanceof Error && e.message === 'Folder locked') {
-      createNoteError.value = t('notes.folderLocked')
-    } else {
-      createNoteError.value =
-        e instanceof Error ? e.message : t('common.operationFailed')
-    }
-    console.error(e)
-  } finally {
-    busy.value = false
-  }
+/** U40: không còn hộp "Ghi chú mới" — nhập tên ngay trong khung soạn. */
+function startNewNote(): void {
+  if (canAddNote.value && folders.activeFolderId) notes.startNewNote(folders.activeFolderId)
 }
 
 function requestDelete(id: string): void {
@@ -231,8 +207,8 @@ async function onMovePick(folderId: string): Promise<void> {
         class="ds-icon-action ds-icon-action--accent"
         :aria-label="t('notes.aria.addNote')"
         :title="t('notes.aria.addNote')"
-        :disabled="busy || folderLocked"
-        @click="openCreateNoteModal"
+        :disabled="folderLocked"
+        @click="startNewNote"
       >
         <AppIcon name="plus" :size="17" />
       </button>
@@ -281,25 +257,11 @@ async function onMovePick(folderId: string): Promise<void> {
         v-else-if="displayedNotes.length === 0 && !searching"
         icon="notes"
         :title="t('notes.noNotes')"
-        :hint="t('notes.emptyHint')"
-        :action-label="t('notes.createFirst')"
-        :action-disabled="busy"
-        @action="openCreateNoteModal"
+        :hint="notes.newNote ? undefined : t('notes.emptyHint')"
+        :action-label="notes.newNote ? undefined : t('notes.createFirst')"
+        @action="startNewNote"
       />
     </div>
-
-    <QuickCreateModal
-      v-model:name="newNoteTitle"
-      :open="createNoteOpen"
-      :heading="t('notes.modal.createNoteTitle')"
-      :field-label="t('notes.modal.createNoteField')"
-      :placeholder="t('notes.modal.createNotePlaceholder')"
-      :busy="busy"
-      :error="createNoteError"
-      input-id="new-note-title"
-      @close="closeCreateNoteModal"
-      @save="onCreateNote"
-    />
 
     <RetroConfirm
       v-model:open="confirmOpen"

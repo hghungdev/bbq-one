@@ -6,7 +6,7 @@
   import { useAuthStore } from '@/stores/auth'
   import { useLangStore } from '@/stores/uiLang'
   import { isSupabaseConfigured, missingEnvHint } from '@/env'
-  import { formatAuthErrorMessage } from '@/utils/authErrors'
+  import { useLoginForm } from '@/composables/useLoginForm'
   import MfaChallengeForm from '@/components/auth/MfaChallengeForm.vue'
 
   const router = useRouter()
@@ -14,10 +14,8 @@
   const langStore = useLangStore()
   const { t } = langStore
 
-  const email = ref('')
-  const password = ref('')
-  const loading = ref(false)
-  const errorMessage = ref<string | null>(null)
+  const passwordRef = ref<InstanceType<typeof RetroInput> | null>(null)
+  const { email, password, loading, error: errorMessage, initWarning, submit: onSubmit } = useLoginForm(() => passwordRef.value?.focus())
 
   onMounted(async () => {
     await langStore.loadLang()
@@ -31,22 +29,6 @@
     },
   )
 
-  async function onSubmit(): Promise<void> {
-    errorMessage.value = null
-    if (!isSupabaseConfigured) {
-      errorMessage.value = missingEnvHint
-      return
-    }
-    loading.value = true
-    try {
-      // S2: bật 2FA → hiện bước nhập mã (auth.mfaPending); đăng nhập xong → watch bên dưới chuyển trang.
-      await auth.login(email.value.trim(), password.value)
-    } catch (e) {
-      errorMessage.value = formatAuthErrorMessage(e)
-    } finally {
-      loading.value = false
-    }
-  }
 </script>
 
 <template>
@@ -74,18 +56,18 @@
         <label class="login__label" for="bbqone-password">{{ t('login.password') }}</label>
         <RetroInput
           id="bbqone-password"
+          ref="passwordRef"
           v-model="password"
           type="password"
           autocomplete="current-password"
-          placeholder="••••••••••"
           :disabled="loading"
         />
 
         <p v-if="errorMessage" class="login__error" role="alert">
           {{ errorMessage }}
         </p>
-        <p v-if="auth.initError && !errorMessage" class="login__warn" role="status">
-          {{ formatAuthErrorMessage(auth.initError) }}
+        <p v-if="initWarning && !errorMessage" class="login__warn" role="status">
+          {{ initWarning }}
         </p>
 
         <div class="login__actions">

@@ -6,7 +6,7 @@ import IconButton from '@/components/ui/IconButton.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useLangStore } from '@/stores/uiLang'
 import { isSupabaseConfigured, missingEnvHint } from '@/env'
-import { formatAuthErrorMessage } from '@/utils/authErrors'
+import { useLoginForm } from '@/composables/useLoginForm'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import MfaChallengeForm from '@/components/auth/MfaChallengeForm.vue'
 
@@ -18,11 +18,9 @@ const emit = defineEmits<{
 const auth = useAuthStore()
 const { t } = useLangStore()
 
-const email = ref('')
-const password = ref('')
-const loading = ref(false)
-const errorMessage = ref<string | null>(null)
 const emailRef = ref<InstanceType<typeof RetroInput> | null>(null)
+const passwordRef = ref<InstanceType<typeof RetroInput> | null>(null)
+const { email, password, loading, error: errorMessage, initWarning, submit: onSubmit } = useLoginForm(() => passwordRef.value?.focus())
 
 /** C14: Esc đóng như mọi hộp thoại khác (C12) — trừ lúc đang gửi đăng nhập. */
 function onKeydown(e: KeyboardEvent): void {
@@ -53,22 +51,6 @@ watch(
   },
 )
 
-async function onSubmit(): Promise<void> {
-  errorMessage.value = null
-  if (!isSupabaseConfigured) {
-    errorMessage.value = missingEnvHint
-    return
-  }
-  loading.value = true
-  try {
-    // S2: tài khoản bật 2FA → hộp chuyển sang bước nhập mã (auth.mfaPending); đăng nhập xong → watch bên dưới đóng hộp.
-    await auth.login(email.value.trim(), password.value)
-  } catch (e) {
-    errorMessage.value = formatAuthErrorMessage(e)
-  } finally {
-    loading.value = false
-  }
-}
 </script>
 
 <template>
@@ -77,7 +59,7 @@ async function onSubmit(): Promise<void> {
       <div class="lm-panel" role="dialog" aria-modal="true" aria-labelledby="lm-title">
         <header class="lm-header">
           <h2 id="lm-title" class="lm-title">
-            BBQOne<span class="cursor-blink" aria-hidden="true"></span>
+            BBQOne
           </h2>
           <IconButton
             variant="default"
@@ -109,18 +91,18 @@ async function onSubmit(): Promise<void> {
           <label class="lm-label" for="lm-password">{{ t('login.password') }}</label>
           <RetroInput
             id="lm-password"
+            ref="passwordRef"
             v-model="password"
             type="password"
             autocomplete="current-password"
-            placeholder="••••••••••"
             :disabled="loading"
           />
 
           <p v-if="errorMessage" class="lm-error" role="alert">
             {{ errorMessage }}
           </p>
-          <p v-if="auth.initError && !errorMessage" class="lm-warn" role="status">
-            {{ formatAuthErrorMessage(auth.initError) }}
+          <p v-if="initWarning && !errorMessage" class="lm-warn" role="status">
+            {{ initWarning }}
           </p>
 
           <div class="lm-actions">

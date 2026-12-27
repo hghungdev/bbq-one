@@ -1,26 +1,29 @@
-/** Chuẩn hóa thông báo lỗi đăng nhập (extension thường gặp TypeError: Failed to fetch). */
-export function formatAuthErrorMessage(error: unknown): string {
-  const raw =
-    typeof error === 'string'
-      ? error
-      : error instanceof Error
-        ? error.message
-        : String(error)
-  const lower = raw.toLowerCase()
+import type { I18nKey } from '@/i18n/en'
 
-  if (
-    lower.includes('failed to fetch') ||
-    lower.includes('networkerror') ||
-    lower.includes('network request failed') ||
-    lower.includes('load failed')
-  ) {
-    return (
-      '[NETWORK] Không gọi được Supabase. Kiểm tra: (1) Internet / VPN / firewall; ' +
-      '(2) Project Supabase không bị pause; (3) File .env có VITE_SUPABASE_URL (https://…project….supabase.co) và VITE_SUPABASE_ANON_KEY; ' +
-      '(4) Sau khi sửa .env chạy lại npm run build; (5) chrome://extensions → Reload extension; ' +
-      '(6) Tắt extension chặn request (adblock) thử lại.'
-    )
-  }
+/** Hai lỗi đăng nhập thường gặp; null = lỗi khác (hiện nguyên thông báo của máy chủ). */
+export type AuthErrorKind = 'credentials' | 'network'
 
-  return raw
+const NETWORK_HINTS = ['failed to fetch', 'networkerror', 'network request failed', 'load failed']
+
+function rawMessage(error: unknown): string {
+  if (typeof error === 'string') return error
+  return error instanceof Error ? error.message : String(error)
+}
+
+export function authErrorKind(error: unknown): AuthErrorKind | null {
+  const code = (error as { code?: unknown } | null)?.code
+  const lower = rawMessage(error).toLowerCase()
+  if (code === 'invalid_credentials' || lower.includes('invalid login credentials')) return 'credentials'
+  return NETWORK_HINTS.some((h) => lower.includes(h)) ? 'network' : null
+}
+
+/**
+ * Thông báo lỗi đăng nhập theo ngôn ngữ giao diện. "Email hoặc mật khẩu không đúng" — cố ý không nói cái nào sai (không để
+ * dò xem email nào có tài khoản).
+ */
+export function formatAuthErrorMessage(error: unknown, t: (key: I18nKey) => string): string {
+  const kind = authErrorKind(error)
+  if (kind === 'credentials') return t('login.errCredentials')
+  if (kind === 'network') return t('login.errNetwork')
+  return rawMessage(error)
 }

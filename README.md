@@ -69,13 +69,16 @@ BBQOne brings together everyday knowledge capture and daily planning inside the 
 
 ## What changed in 2.5.1
 
-A calendar and interface update. No new permission, no database migration; the lunar dates and well-known days are built in, so nothing is downloaded.
+A calendar, notes and interface update. No new permission, no database migration; the lunar dates and well-known days are built in, so nothing is downloaded.
 
 - **Vietnamese lunar dates:** each day in the month grid shows its lunar date in the top right corner (day 1 and day 15 highlighted), and the day window shows the full lunar date with the year name, for example *29/8 Đinh Mùi*. On by default; turn it off in Settings › Calendar. Display only — events still use the regular calendar (`specs/L1-lunar-dates.spec.md`).
 - **Well-known days:** eight fixed days known around the world, such as New Year's Day, Valentine's Day, Halloween and Christmas, appear on the calendar. They are not events: they cannot be edited or deleted, are never overdue, and are not synced or backed up (`specs/L2-solar-holidays.spec.md`).
 - **Simpler event window:** the event name is now the main line, the date is short ("Sunday, December 27"), and repeated labels, counts and the date preview are gone (`specs/U37-event-form-simple.spec.md`). Clicking a day without events opens the new-event form right away (`specs/U39-empty-day-opens-form.spec.md`).
+- **New notes without a dialog:** ＋ opens a title line right in the editor — type the title, press Enter, keep typing. One click instead of three. The title is required, and nothing is created until you type one (`specs/U40-new-note-inline.spec.md`).
+- **Tidier Notes tab:** a new folder is named in place and leads straight to its first note; opening a folder shows its first note; code is coloured inside the note instead of in a second copy below it (`specs/U42-notes-tidy.spec.md`).
+- **Sign-in:** a wrong password is cleared so you type it again from the start; messages follow the interface language; the blinking cursor next to the title is gone (`specs/U41-login-wrong-password.spec.md`).
 - **Header:** logo only (`specs/U38-header-logo-only.spec.md`).
-- **Small fixes:** the "Title required" message disappears as soon as you type; short Vietnamese dates are written `31/12` everywhere (some showed `31-12`).
+- **Small fixes:** a note title typed while creating a note in a secure folder is no longer lost; Ctrl+N no longer creates an invisible empty note from another tab; the "Title required" message disappears as soon as you type; short Vietnamese dates are written `31/12` everywhere (some showed `31-12`).
 
 ## What changed in 2.5.0
 

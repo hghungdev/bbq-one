@@ -7,7 +7,7 @@ Design reference for the **BBQOne Chrome extension** (Manifest V3). The UI is **
 | File | Role |
 |------|------|
 | `src/assets/styles/global.css` | Semantic CSS variables, light/dark overrides, popup shell constraints |
-| `src/assets/styles/retro.css` | Shared utilities (scrollbar, selection, loading dots, `cursor-blink`) |
+| `src/assets/styles/retro.css` | Shared utilities (scrollbar, selection, loading dots) |
 | `src/pages/App.vue` | Dashboard shell, header,  tab layout |
 | `src/components/ui/*` | Reusable controls (`RetroButton`, `RetroInput`, `IconButton`, …) |
 
@@ -412,7 +412,7 @@ Upcoming (1-day) banner dismiss state: `chrome.storage.session` via `calendarBan
 
 | Area | Key components |
 |------|----------------|
-| Notes | `Sidebar`, `NoteList`, `NoteItem`, `NoteEditor`, `CodeBlock`, `MoveNoteModal` |
+| Notes | `Sidebar`, `NoteList`, `NoteItem`, `NoteEditor` (title line + in-place code colours), `MoveNoteModal` |
 | Folders | `FolderItem`, `SecureFolderModal`, `DeleteFolderModal` |
 | List row actions | `ListItemSettingsMenu` on `FolderItem` / `NoteItem` (gear → rename / move / delete). Folder secure actions stay on **right-click** context menu. |
 | Bookmarks | `BookmarkTab`, `BookmarkTree`, `PinKeypad`, `DeleteBackupModal` |
@@ -430,7 +430,6 @@ Active list items use `--surface-accent-muted` + `--accent-soft-border`. Avoid a
 | `.search-hit` | Highlight matched search text |
 | `.retro-empty` | Empty / loading placeholder copy |
 | `.retro-loading__dots` | Animated `...` after loading label |
-| `.cursor-blink` | Legacy blinking `\|`; avoid in new UI unless intentionally preserving old branding |
 | Scrollbar | 6px; track `--bg-secondary`, thumb `--color-hairline` |
 
 **Removed:** CRT scanlines / terminal chrome — class `.crt-scanlines` is a no-op stub for backward compatibility.
