@@ -403,9 +403,9 @@ Upcoming (1-day) banner dismiss state: `chrome.storage.session` via `calendarBan
 
 - Four modes in a segmented `role="tablist"`, one row in both languages: **Random** · **From master password** · **Encrypt** · **Decrypt** (← → switch).
 - **Random** has a password ready on open and makes a new one on every setting change; the strength line and the error share one row, so nothing jumps.
-- **From master password** asks only for the master password. Site name, account and change number sit in a collapsed *Advanced* block (`aria-expanded`); when it is closed but in use, the toggle says so.
-- Key derivation takes a moment: show a `role="progressbar"` and lock the inputs while it runs. Changing any input clears the old result.
-- Password fields are hidden by default with an eye toggle, except the random password, which is shown. Weak-password hints warn but never block.
+- **From master password** asks only for the master password. Site name, account and change number sit in a collapsed *Advanced* block (`aria-expanded`); when it is closed but in use, the toggle says so. The "no site name" warning is a banner while the block is closed and a short hint beside the Website field while it is open, so nothing moves while typing.
+- Key derivation takes a moment: show a `role="progressbar"` and lock the inputs while it runs. Changing any input clears the old result. **Enter** in a password field runs the tool; in a text box it is a new line and **Ctrl / ⌘ + Enter** runs. After a wrong password the old one is selected, so typing replaces it.
+- Password fields are hidden by default with an eye toggle, except one the dice has just made, which hides again when the user types their own or changes mode. Weak-password hints warn but never block.
 - Nothing typed here is stored, sent or logged; every text field sets `spellcheck="false"` and `autocomplete="off"`.
 
 ### Notes & bookmarks

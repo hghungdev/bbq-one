@@ -10,7 +10,7 @@ import RetroButton from '@/components/ui/RetroButton.vue'
 import RandomPasswordPanel from '@/components/tools/RandomPasswordPanel.vue'
 import SitePasswordPanel from '@/components/tools/SitePasswordPanel.vue'
 import { useLangStore } from '@/stores/uiLang'
-import { copySecretToClipboard, copyTextToClipboard } from '@/utils/clipboard'
+import { copySecretToClipboard, copyTextToClipboard, guardSecretCopy } from '@/utils/clipboard'
 import { secureFolderPasswordIssue } from '@/utils/passwordStrength'
 import {
   TEXT_CRYPTO_MAX_PAYLOAD_CHARS,
@@ -25,8 +25,8 @@ import {
 
 type Mode = 'random' | 'site' | 'encrypt' | 'decrypt'
 type PaneMode = Exclude<Mode, 'random' | 'site'>
-/** `copy` / `unknown`: lỗi ngoài mật mã (clipboard bị chặn, hết bộ nhớ…). */
-type ToolError = TextCryptoErrorCode | 'copy' | 'unknown'
+/** `copy` / `copyPassword` / `unknown`: lỗi ngoài mật mã (clipboard bị chặn, hết bộ nhớ…). */
+type ToolError = TextCryptoErrorCode | 'copy' | 'copyPassword' | 'unknown'
 
 interface Pane {
   input: string
@@ -52,6 +52,8 @@ const pane = computed(() => panes[paneMode.value])
 
 const password = ref('')
 const showPassword = ref(false)
+/** P20: chữ đang hiện là do xúc xắc vừa tạo (không phải người dùng bấm 👁) → tự gõ mật khẩu khác thì ẩn lại. */
+let shownByDice = false
 const busy = ref(false)
 const progress = ref(0)
 const copied = ref<'output' | 'password' | null>(null)
@@ -74,14 +76,30 @@ const progressPercent = computed(() => Math.round(progress.value * 100))
 const passwordIssue = computed(() =>
   mode.value === 'encrypt' && password.value !== '' ? secureFolderPasswordIssue(password.value) : null,
 )
+const errorText = computed(() => {
+  switch (pane.value.error) {
+    case null:
+      return ''
+    case 'unknown':
+      return t('common.operationFailed')
+    case 'emptyText':
+      return t(mode.value === 'decrypt' ? 'crypto.error.emptyCipher' : 'crypto.error.emptyText')
+    case 'copyPassword':
+      // Trình duyệt không cho Ctrl+C ở ô đang ẩn → phải nhắc hiện mật khẩu trước.
+      return t(showPassword.value ? 'crypto.error.copy' : 'sitepw.error.copy')
+    default:
+      return t(`crypto.error.${pane.value.error}`)
+  }
+})
 /** Dán nhầm chuỗi đã mã hóa vào ô Mã hóa. */
 const looksEncrypted = computed(
   () => mode.value === 'encrypt' && detectTextCryptoFormat(panes.encrypt.input) === 'bbq1',
 )
 
-// Đổi chế độ thì "Đã chép" / dòng tự xóa clipboard của chế độ trước không còn đúng.
+// Đổi chế độ thì "Đã chép" / dòng tự xóa clipboard của chế độ trước không còn đúng; mật khẩu trở lại ẩn.
 watch(mode, () => {
   copied.value = null
+  hidePassword()
 })
 
 function resetResult(m: PaneMode): void {
@@ -104,9 +122,26 @@ function setPassword(value: string): void {
   PANE_MODES.forEach(resetResult)
 }
 
+function hidePassword(): void {
+  showPassword.value = false
+  shownByDice = false
+}
+
+function togglePassword(): void {
+  showPassword.value = !showPassword.value
+  shownByDice = false
+}
+
+function onPasswordInput(e: Event): void {
+  setPassword((e.target as HTMLInputElement).value)
+  // Bộ gõ đang ghép chữ mà đổi kiểu ô thì chữ bị ngắt → đợi `compositionend`.
+  if (shownByDice && !(e as InputEvent).isComposing) hidePassword()
+}
+
 function onGenerate(): void {
   setPassword(generatePassword())
   showPassword.value = true
+  shownByDice = true
 }
 
 function setMode(next: Mode): void {
@@ -160,19 +195,27 @@ async function run(): Promise<void> {
   }
   if (unmounted) return
   await nextTick()
-  if (target.error === 'emptyPassword' || target.error === 'auth') passwordRef.value?.focus()
+  if (target.error === 'emptyPassword' || target.error === 'auth') {
+    passwordRef.value?.focus()
+    // Bôi đen mật khẩu sai: gõ lại là thay hẳn, không nối vào đuôi chữ đang ẩn.
+    if (target.error === 'auth') passwordRef.value?.select()
+  }
   else if (target.error) inputRef.value?.focus()
   // Nút chính bị khóa lúc chạy nên mất focus — trả lại cho người dùng bàn phím.
   else if (fromButton) actionsRef.value?.querySelector('button')?.focus()
 }
 
-/** Ctrl / ⌘ + Enter ở bất kỳ ô chữ nào (nút vẫn giữ Enter / Space của nó). Chế độ `random` / `site` tự xử lý phím. */
+/**
+ * Ô mật khẩu: Enter là chạy. Ô văn bản: Enter xuống dòng, Ctrl / ⌘ + Enter mới chạy. Nút giữ Enter / Space của nó; bỏ qua
+ * Enter chốt chữ của bộ gõ và Enter bị giữ (chạy xong lại chạy tiếp). Chế độ `random` / `site` tự xử lý phím.
+ */
 function onKeydown(e: KeyboardEvent): void {
   if (mode.value === 'random' || mode.value === 'site') return
-  if (!(e.ctrlKey || e.metaKey) || e.key !== 'Enter') return
-  if (!(e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement)) return
+  if (e.key !== 'Enter' || e.isComposing) return
+  const withCtrl = e.ctrlKey || e.metaKey
+  if (e.target !== passwordRef.value && !(withCtrl && e.target instanceof HTMLTextAreaElement)) return
   e.preventDefault()
-  void run()
+  if (!e.repeat) void run()
 }
 
 function clearAll(): void {
@@ -182,7 +225,7 @@ function clearAll(): void {
   pane.value.input = ''
   resetResult(paneMode.value)
   password.value = ''
-  showPassword.value = false
+  hidePassword()
   inputRef.value?.focus()
 }
 
@@ -197,14 +240,25 @@ async function copy(what: 'output' | 'password'): Promise<void> {
   clearTimeout(copiedTimer)
   if (!ok) {
     copied.value = null
-    target.error = 'copy'
+    target.error = what === 'password' ? 'copyPassword' : 'copy'
     return
   }
-  if (target.error === 'copy') target.error = null
+  markCopied(target, what, isSecret)
+}
+
+function markCopied(target: Pane, what: 'output' | 'password', isSecret: boolean): void {
+  clearTimeout(copiedTimer)
+  if (target.error === 'copy' || target.error === 'copyPassword') target.error = null
   copied.value = what
   copiedTimer = setTimeout(() => {
     copied.value = null
   }, isSecret ? SECRET_COPIED_MS : COPIED_MS)
+}
+
+/** Ctrl+C / Ctrl+X / menu chuột phải: mật khẩu và văn bản đã giải mã là bí mật; chuỗi đã mã hóa thì không. */
+function onManualCopy(what: 'output' | 'password', e: ClipboardEvent): void {
+  if (what === 'output' && mode.value !== 'decrypt') return
+  if (guardSecretCopy(e)) markCopied(pane.value, what, true)
 }
 
 onBeforeUnmount(() => {
@@ -267,13 +321,16 @@ onBeforeUnmount(() => {
               :maxlength="TEXT_CRYPTO_MAX_PAYLOAD_CHARS"
               :value="pane.input"
               :readonly="busy"
-              :aria-invalid="pane.error === 'format' || pane.error === 'tooLong' || pane.error === 'emptyText'"
+              :aria-invalid="
+                pane.error === 'format' ||
+                pane.error === 'multiple' ||
+                pane.error === 'tooLong' ||
+                pane.error === 'emptyText'
+              "
               @input="onInput"
             />
             <div class="aes__pane-foot">
-              <p v-if="pane.error" class="aes__error" role="alert">
-                {{ pane.error === 'unknown' ? t('common.operationFailed') : t(`crypto.error.${pane.error}`) }}
-              </p>
+              <p v-if="errorText" class="aes__error" role="alert">{{ errorText }}</p>
               <p v-else-if="looksEncrypted" class="aes__hint">
                 {{ t('crypto.looksEncrypted') }}
                 <button type="button" class="ds-text-action aes__switch" :disabled="busy" @click="switchToDecrypt">
@@ -308,6 +365,7 @@ onBeforeUnmount(() => {
               autocomplete="off"
               readonly
               :value="pane.output"
+              @copy="onManualCopy('output', $event)"
             />
             <div class="aes__pane-foot">
               <p v-if="pane.format" class="aes__hint">{{ t(`crypto.format.${pane.format}`) }}</p>
@@ -329,14 +387,17 @@ onBeforeUnmount(() => {
               aria-describedby="aes-password-issue"
               :value="password"
               :readonly="busy"
-              @input="setPassword(($event.target as HTMLInputElement).value)"
+              @input="onPasswordInput"
+              @compositionend="onPasswordInput"
+              @copy="onManualCopy('password', $event)"
+              @cut="onManualCopy('password', $event)"
             />
             <button
               type="button"
               class="ds-icon-action"
               :aria-label="showPassword ? t('crypto.password.hide') : t('crypto.password.show')"
               :title="showPassword ? t('crypto.password.hide') : t('crypto.password.show')"
-              @click="showPassword = !showPassword"
+              @click="togglePassword"
             >
               <AppIcon :name="showPassword ? 'eye-off' : 'eye'" />
             </button>
@@ -457,8 +518,10 @@ onBeforeUnmount(() => {
   box-shadow: 0 1px 4px var(--panel-ring);
 }
 
+/* Xanh nhấn gốc trên nền này chỉ ~2,8 : 1 → pha sáng cho đủ 4,5 : 1 (P20). */
 html[data-theme='dark'] .aes__mode--on {
   background: color-mix(in srgb, var(--text-primary) 14%, var(--bg-panel));
+  color: color-mix(in srgb, var(--accent) 50%, var(--text-primary));
 }
 
 .aes__mode:focus-visible {

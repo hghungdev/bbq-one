@@ -48,6 +48,19 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   return ok
 }
 
+/**
+ * P20: người dùng TỰ chép bí mật đang hiện (Ctrl+C, Ctrl+X, menu chuột phải) — gắn vào sự kiện `copy` / `cut` của ô bí mật.
+ * Trình duyệt tự ghi clipboard như thường; ở đây chỉ hẹn xóa 60 giây, cùng đường với nút Sao chép. Chép một phần cũng tính.
+ * Trả `false` khi không có gì vào clipboard (ô đang ẩn, chưa bôi đen, cắt ở ô chỉ đọc) — lúc đó mà hẹn là xóa oan.
+ */
+export function guardSecretCopy(e: Event): boolean {
+  const field = e.target as HTMLInputElement | HTMLTextAreaElement
+  if (field.type === 'password' || field.selectionStart === field.selectionEnd) return false
+  if (e.type === 'cut' && field.readOnly) return false
+  void requestClipboardClear()
+  return true
+}
+
 /** SEC-23: chép nội dung bí mật; chép được thì hẹn tự xóa clipboard sau 60 giây. */
 export async function copySecretToClipboard(text: string): Promise<boolean> {
   const ok = await writeToClipboard(text)
