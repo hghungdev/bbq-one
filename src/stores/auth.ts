@@ -163,7 +163,8 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null
     mfaPending.value = false
     verifiedTotpCount.value = 0
-    void persistLoggedInForContextMenu(false)
+    // U43: phải ghi xong trước khi nạp lại — lúc mất mạng, app dựa vào cờ này để biết đã đăng xuất.
+    await persistLoggedInForContextMenu(false)
     await clearPersistedBookmarkTreeHash()
   }
 

@@ -17,7 +17,17 @@ if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
   console.warn(msg)
 }
 
+/** U43: máy chủ treo thì yêu cầu đăng xuất tự hủy sau 5 giây; phiên trên máy vẫn được xóa như khi mất mạng. */
+const LOGOUT_MS = 5_000
+export const fetchWithLogoutLimit: typeof fetch = (input, init) => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  if (!url.includes('/auth/v1/logout')) return fetch(input, init)
+  const limit = AbortSignal.timeout(LOGOUT_MS)
+  return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit })
+}
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  global: { fetch: fetchWithLogoutLimit },
   auth: {
     flowType: 'pkce',
     /** Extension không có OAuth redirect URL — tránh GoTrue parse hash/query sai. */

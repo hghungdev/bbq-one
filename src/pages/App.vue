@@ -460,10 +460,10 @@
   }
 
   /** "Khóa ngay" / hết hạn: lưu edit đang chờ (còn key) → đóng ghi chú → khóa. */
-  async function lockAccountNow(opts: { clearSession?: boolean } = {}): Promise<void> {
+  async function lockAccountNow(opts: { clearSession?: boolean; signOut?: boolean } = {}): Promise<void> {
     try {
       // U40: khóa thì chờ tối đa 3 giây (lượt lưu treo không được chặn việc khóa); đăng xuất thì chờ lâu hơn vì sau đó hết cách lưu.
-      await notes.flushEditor(opts.clearSession === false ? 15_000 : 3_000)
+      await notes.flushEditor(opts.signOut ? 15_000 : 3_000)
     } catch {
       /* draft vẫn nằm trong chrome.storage.session (C8.1) */
     }
@@ -498,13 +498,15 @@
       console.warn('[BBQOne] Commit pending deletes before logout failed:', e)
     })
     // S2C1.5: seal + nạp lại RAM khi còn key, rồi mới quên trạng thái (xem watch(isAuthenticated)).
-    await lockAccountNow({ clearSession: false })
+    await lockAccountNow({ clearSession: false, signOut: true })
     secure.lockAll()
     account.lock()
     account.clearStatus()
     await auth.logout()
     // Sau khi logout: ở lại dashboard ở local mode, reload data từ local storage
-    await Promise.all([folders.loadAll(), notes.loadAll(), calendarEvents.loadAll()])
+    // U43: đã đăng xuất thì chỉ đọc kho trên máy, không cần mạng — trước đây mất mạng là bỏ qua bước này, ghi chú vẫn đọc được.
+    const signedOut = true
+    await Promise.all([folders.loadAll(signedOut), notes.loadAll(signedOut), calendarEvents.loadAll(signedOut)])
   }
 
   function onGoLogin(): void {

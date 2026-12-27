@@ -44,11 +44,11 @@ export const useFoldersStore = defineStore('folders', () => {
     }
   }
 
-  async function loadAll(): Promise<void> {
+  async function loadAll(signedOut = false): Promise<void> {
     loadError.value = null
     try {
       await hydrateFromCache()
-      if (!isOnline()) return
+      if (!isOnline() && !signedOut) return
       const known = new Set(folders.value.map((f) => f.id))
       const fresh = await withTimeout(
         foldersService.getAll(),

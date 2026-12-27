@@ -121,11 +121,11 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
     return Array.isArray(stored) ? (stored as CalendarEvent[]) : null
   }
 
-  async function loadAll(): Promise<void> {
+  async function loadAll(signedOut = false): Promise<void> {
     loadError.value = null
     try {
       const disk = await hydrateFromCache()
-      if (!isOnline()) return
+      if (!isOnline() && !signedOut) return
       const fresh = await withTimeout(
         calendarEventsService.getAll(),
         NETWORK_LOAD_MS,

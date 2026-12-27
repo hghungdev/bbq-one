@@ -37,6 +37,15 @@ export function isRowDirty(row: { updated_at: string; synced_at?: string | null 
  *   khi fresh là mảng rỗng của anonymous mode)
  * - row local sạch → fresh thắng (giữ nguyên hành vi pull hiện tại)
  */
+/**
+ * U43: hàng trên đĩa y hệt hàng vừa đẩy xong hoặc vừa thua xung đột trong lượt này (cùng giờ sửa) → coi là đã đồng bộ. Trước đây nó thắng bản
+ * máy chủ, kẹt "chưa đồng bộ" mãi, và lần gõ sau đè lên chữ của máy khác. Người dùng sửa tiếp trong lúc đẩy → giờ sửa khác → vẫn giữ.
+ */
+export function settleStored<T extends { id: string; updated_at: string; synced_at?: string | null }>(stored: T[], pushed: Map<string, string>, after: T[]): T[] {
+  const settled = new Set(after.filter((r) => pushed.has(r.id) && !isRowDirty(r)).map((r) => r.id))
+  return stored.map((r) => (settled.has(r.id) && pushed.get(r.id) === r.updated_at ? { ...r, synced_at: r.updated_at } : r))
+}
+
 export function mergeFreshWithDirtyLocal<T extends { id: string }>(
   fresh: T[],
   local: T[],
@@ -282,6 +291,7 @@ export const syncService = {
     const noteBodies = Array.isArray(bodiesRaw) ? (bodiesRaw as NoteBody[]) : []
     const calendarEvents = Array.isArray(calRaw) ? (calRaw as CalendarEvent[]) : []
 
+    const pushed = new Map([...notes, ...noteBodies, ...calendarEvents].filter(isRowDirty).map((r) => [r.id, r.updated_at]))
     let count = 0
     if (notes.length > 0) {
       // Không xác định được trạng thái → fail-closed: bỏ qua row plaintext, row đã mã hóa vẫn push.
@@ -324,17 +334,17 @@ export const syncService = {
       await chrome.storage.local.set({
         [NOTES_CACHE_KEY]: mergeSnapshotWithStored(
           mergeFreshWithDirtyLocal(freshNotes, notes, isRowDirty),
-          diskNotes,
+          settleStored(diskNotes, pushed, notes),
           isRowDirty,
         ),
         [NOTE_BODIES_CACHE_KEY]: mergeSnapshotWithStored(
           mergeFreshWithDirtyLocal(freshBodies, noteBodies, isRowDirty),
-          diskBodies,
+          settleStored(diskBodies, pushed, noteBodies),
           isRowDirty,
         ),
         [CALENDAR_EVENTS_CACHE_KEY]: mergeSnapshotWithStored(
           mergeFreshWithDirtyLocal(freshCalendar, calendarEvents, isRowDirty),
-          diskCal,
+          settleStored(diskCal, pushed, calendarEvents),
           isRowDirty,
         ),
       })

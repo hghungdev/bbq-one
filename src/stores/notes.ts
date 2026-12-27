@@ -276,7 +276,7 @@ export const useNotesStore = defineStore('notes', () => {
       : null
   }
 
-  async function loadAll(): Promise<void> {
+  async function loadAll(signedOut = false): Promise<void> {
     loadError.value = null
     try {
       const disk = await hydrateFromCache()
@@ -284,7 +284,7 @@ export const useNotesStore = defineStore('notes', () => {
       // No-op khi chưa unlock (sessionKeys rỗng). PHẢI đứng TRƯỚC early-return offline.
       await useSecureFolderStore().decryptLoadedSecureRows()
       await useAccountCryptoStore().decryptLoadedAccountRows()
-      if (!isOnline()) return
+      if (!isOnline() && !signedOut) return
       const before = { notes: stampsOf(notes.value), bodies: stampsOf(bodies.value) }
       const [freshNotes, freshBodies] = await withTimeout(
         Promise.all([notesService.getAll(), noteBodiesService.getAll()]),
@@ -292,8 +292,11 @@ export const useNotesStore = defineStore('notes', () => {
         'Load notes timed out',
       )
       // Không đè row đang dirty (sửa offline chưa push) bằng bản server cũ.
-      const mergedNotes = mergeFreshWithDirtyLocal(freshNotes, notes.value, (n) => isRowDirty(n) || changedSince(before.notes, n))
-      const mergedBodies = mergeFreshWithDirtyLocal(freshBodies, bodies.value, (b) => isRowDirty(b) || changedSince(before.bodies, b))
+      // U43: vừa xóa ở đây trong lúc đang tải → bản chụp cũ không được làm nó hiện lại.
+      const keptNotes = freshNotes.filter((n) => !before.notes.has(n.id) || notes.value.some((x) => x.id === n.id))
+      const keptBodies = freshBodies.filter((b) => !before.bodies.has(b.id) || bodies.value.some((x) => x.id === b.id))
+      const mergedNotes = mergeFreshWithDirtyLocal(keptNotes, notes.value, (n) => isRowDirty(n) || changedSince(before.notes, n))
+      const mergedBodies = mergeFreshWithDirtyLocal(keptBodies, bodies.value, (b) => isRowDirty(b) || changedSince(before.bodies, b))
       // P5: lần tải không mang gì mới — RAM lẫn đĩa đã đúng như bản gộp → không gán lại (cả danh sách tính lại),
       // không đọc-gộp-ghi lại cả cache (7 MB ở 2.000 ghi chú) mỗi lần mở popup. Thư mục đang mở khóa: RAM là
       // bản rõ ≠ envelope → không vào nhánh này.
@@ -552,7 +555,7 @@ export const useNotesStore = defineStore('notes', () => {
     targetFolderId: string,
   ): Promise<void> {
     // U40: tên vừa sửa còn đang lưu → lưu xong đã, không thì lượt chuyển gửi kèm tên cũ.
-    if (activeNoteId.value !== null) await flushEditor()
+    if (activeNoteId.value !== null) await flushEditor(15_000)
     const folders = useFoldersStore()
     const note = notes.value.find((n) => n.id === noteId)
     if (!note) throw new Error('Note not found')
@@ -671,8 +674,10 @@ export const useNotesStore = defineStore('notes', () => {
       const at = bodies.value.findIndex((b) => b.id === id)
       if (at === -1) return
       const cur = bodies.value[at]
+      // U43: thư mục cũng có thể vừa bị khóa trong lúc chờ mạng → giữ bản đã mã hóa, không để bản rõ lại trong RAM rồi mất.
+      const folderKeyGone = !!folder?.is_secure && !secure.getKey(folderId!)
       bodies.value[at] =
-        acctUpd && !keyStillHeld(acctUpd.key)
+        folderKeyGone || (acctUpd && !keyStillHeld(acctUpd.key))
           ? {
               ...cur,
               label: payload.label ?? cur.label,

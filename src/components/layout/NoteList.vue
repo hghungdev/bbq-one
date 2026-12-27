@@ -165,7 +165,7 @@ function requestMove(id: string): void {
 }
 
 function closeMoveModal(): void {
-  if (busy.value) return
+  // U43: máy chủ treo vẫn đóng được hộp; việc chuyển chạy tiếp phía sau.
   moveOpen.value = false
   moveNoteId.value = null
   moveError.value = null
