@@ -85,7 +85,16 @@ viện. Đề xuất dời nguyên nhóm sang **2.6.0**:
 - Random: lưu mật khẩu, **bắt buộc** nhập "Dùng cho việc gì", ghi chú thêm là tùy chọn, sửa lại được sau. From Master Password: chỉ lưu thiết lập, không lưu mật khẩu. Encrypt: chỉ lưu chuỗi đã mã hóa.
 - Bên dưới là một thư mục bảo mật tự tạo lần đầu bấm Lưu → dùng lại mã hóa, đồng bộ, sao lưu, đổi mật khẩu có sẵn; không migration, không quyền mới; máy còn bản cũ mở được như ghi chú.
 - Mật khẩu che sẵn, nút Sao chép có hẹn xóa clipboard 60 giây, tìm theo tên, tự khóa khi không dùng (thư mục bảo mật hiện chưa có tự khóa).
-- Phải sửa trước khi nộp: câu "never stored" ở `docs/privacy-policy.html`, mô tả Store en + vi, `randpw.note`, `sitepw.note`, `crypto.note` → "chỉ lưu khi bạn bấm Lưu".
+- Phải sửa trước khi nộp 2.6.0: câu "never stored" ở `docs/privacy-policy.html`, mô tả Store en + vi, `randpw.note`, `sitepw.note`, `crypto.note` → "chỉ lưu khi bạn bấm Lưu".
+
+**App điện thoại iOS / Android** — Sir chốt 2026-12-28: làm **sau 2.6.0**, thử Android trước.
+
+- Cách làm: đóng gói code hiện tại bằng Capacitor, chung một bộ code với bản Chrome. Không viết app riêng (mã hóa + đồng bộ phải làm lại); bản web cài ra màn hình chính thì dữ liệu trên iPhone có thể không bền.
+- Bước 1: bản thử Android chỉ Lịch + Ghi chú, cài thẳng lên máy Sir. Dùng ổn mới làm tiếp iOS (cần máy Mac hoặc dịch vụ build, 99 USD / năm).
+- Việc lớn: giao diện một cột (hiện `--popup-width: 800px`); gom `chrome.storage` vào một lớp (67 / 200 file có `chrome.*`); đăng ký + xóa tài khoản trong app (hiện chỉ có đăng nhập); chạy các đề xuất
+  database trước, vì hai máy cùng sửa sẽ thành chuyện thường.
+- Không có trên điện thoại: đọc bookmark của trình duyệt, tìm bằng `bbq`, menu chuột phải. Đo trước: Argon2id 64 MiB trên máy yếu.
+- Google Play: tài khoản cá nhân mới cần 12 người thử liên tục 14 ngày.
 
 Nếu Sir vẫn muốn **một** chức năng nhỏ trong 2.5.0: rẻ và ít rủi ro nhất là "A2 nhớ thiết lập từng trang, chỉ lưu trên máy" (S–M).
 
