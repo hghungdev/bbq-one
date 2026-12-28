@@ -68,29 +68,39 @@ async function edit(id: string, change: (rows: OwnWrite[]) => OwnWrite[]): Promi
   }
 }
 
-/** Gọi TRƯỚC khi gửi. Trả dấu vân tay để báo kết quả lượt gửi (`confirmWrite` / `forgetWrite`). */
-export async function rememberWrite(id: string, values: readonly unknown[], at: string): Promise<string> {
+/** Một lượt gửi đang chờ trả lời; `before` = dòng sổ của lượt trước đã gửi đúng nội dung này. */
+export interface Sending {
+  print: string
+  before?: OwnWrite
+}
+/** Gọi TRƯỚC khi gửi; báo kết quả lượt gửi bằng `confirmWrite` / `forgetWrite`. */
+export async function rememberWrite(id: string, values: readonly unknown[], at: string): Promise<Sending> {
   const print = await printOf(values).catch(() => '')
+  let before: OwnWrite | undefined
   await edit(id, (rows) => {
-    const again = rows.find((w) => w.print === print && !w.base)
-    return [{ id, print, at: again && new Date(again.at) > new Date(at) ? again.at : at, by: tagOf(DRAFT_OWNER), sent: Date.now() }, ...rows.filter((w) => w !== again)]
+    before = rows.find((w) => w.print === print && !w.base)
+    return [{ id, print, at: before && new Date(before.at) > new Date(at) ? before.at : at, by: tagOf(DRAFT_OWNER), sent: Date.now() }, ...rows.filter((w) => w !== before)]
   })
-  return print
+  return { print, before }
 }
 
-/** Máy chủ đã nhận, trả về giờ `got` → mọi lượt gửi trước đó của hàng này không còn là bản mới nhất nữa. */
-export function confirmWrite(id: string, print: string, got: string): Promise<void> {
+/** Máy chủ đang giữ đúng thứ mình gửi, với giờ `got` → mọi lượt gửi trước đó của hàng này không còn là bản mới nhất nữa. `at`: giờ sửa, khi sổ chưa có dòng nào của nó. */
+export function confirmWrite(id: string, print: string, got: string, at: string): Promise<void> {
   return edit(id, (rows) => {
-    const mine = rows.find((w) => w.print === print && !w.base)
-    if (!mine) return rows
-    return rows
-      .filter((w) => !w.base || w.sent > mine.sent)
-      .map((w) => (w === mine ? { ...w, got } : w.sent <= mine.sent ? { ...w, old: true as const } : w))
+    const mine = rows.find((w) => w.print === print && !w.base) ?? { id, print, at, by: tagOf(DRAFT_OWNER), sent: Date.now() }
+    const rest = rows
+      .filter((w) => w !== mine && (!w.base || w.sent > mine.sent))
+      .map((w) => (w.sent <= mine.sent ? { ...w, old: true as const } : w))
+    return [{ ...mine, got, old: undefined }, ...rest]
   })
 }
 
-/** Máy chủ từ chối hẳn → lượt này chưa từng tới nơi. */
-export const forgetWrite = (id: string, print: string): Promise<void> => edit(id, (rows) => rows.filter((w) => w.print !== print || w.base))
+/**
+ * Máy chủ từ chối hẳn → lượt NÀY chưa tới nơi. V1: lượt trước đã gửi cùng nội dung thì vẫn có thể đã tới (popup đóng trước khi nghe trả lời; chính vì thế mà lượt
+ * này bị từ chối "giờ đã khác") → trả lại đúng dòng sổ của nó.
+ */
+export const forgetWrite = (id: string, { print, before }: Sending): Promise<void> =>
+  edit(id, (rows) => rows.flatMap((w) => (w.print !== print || w.base ? [w] : before ? [before] : [])))
 
 /**
  * T8: ghi chú đang đúng bản máy chủ sắp thành "bản sửa chưa gửi" → ghi dấu của bản đó, để sau này biết máy khác có đổi tên / thư mục của nó không.

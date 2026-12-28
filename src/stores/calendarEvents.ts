@@ -102,6 +102,9 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
   const removedIds = new Set<string>()
 
   const rowsOwner = trackRowsOwner()
+  /** Giờ sửa của từng sự kiện mà cửa sổ này đọc / ghi ở kho lần gần nhất (như notes.lastOnDisk). */
+  const lastOnDisk = new Map<string, string>()
+  const rememberDisk = (rows: readonly CalendarEvent[]): void => rows.forEach((e) => lastOnDisk.set(e.id, e.updated_at))
 
   function persistCache(): Promise<void> {
     return withWebLock(CALENDAR_CACHE_LOCK, writeCache)
@@ -112,7 +115,8 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
     // T1: như notes.writeCache.
     if (rowsOwner.foreign(stored[BBQ_DATA_OWNER_USER_ID_KEY], useAuthStore().user?.id)) return
     const disk = readCachedArray<CalendarEvent>(stored[CALENDAR_EVENTS_CACHE_KEY]) ?? []
-    events.value = mergeSnapshotWithStored(events.value, disk, isCalendarEventDirty, removedIds)
+    events.value = mergeSnapshotWithStored(events.value, disk, isCalendarEventDirty, removedIds, (e) => lastOnDisk.get(e.id) === e.updated_at)
+    rememberDisk(events.value)
     await safeCacheWrite({ [CALENDAR_EVENTS_CACHE_KEY]: events.value }, (e) => {
       loadError.value = e instanceof Error ? e.message : 'Cache write failed'
     })
@@ -136,6 +140,7 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
     rowsOwner.took(owner)
     const stored: unknown = cached[CALENDAR_EVENTS_CACHE_KEY]
     const raw = readCachedArray<CalendarEvent>(stored)
+    rememberDisk(raw ?? [])
     if (raw && raw.length > 0) {
       const normalized = withNormalizedDates(raw)
       // R5: sự kiện vừa sửa / thêm / xóa trong lúc đang đọc đĩa → giữ theo RAM.
@@ -154,6 +159,7 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
     if (keepFor !== undefined && !rowsOwner.foreign(keepFor)) return
     signOuts++
     events.value = []
+    lastOnDisk.clear()
     rowsOwner.forget()
   }
 

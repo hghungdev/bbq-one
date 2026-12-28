@@ -17,6 +17,17 @@ Nguồn: QC vòng 3 trên `8dfc169` (T1–T7). Test: `specs/QC3-owner-and-other-
 | T8b | Máy này chỉ viết nội dung lúc mất mạng, máy khác đổi tên → báo xung đột dù không ai đụng ai | Cả hai đều lên, không báo |
 | T9 | Đăng nhập lần đầu với ghi chú có sẵn trên máy: trong lúc gửi, màn hình báo "Chưa có thư mục", ghi chú biến mất (cũ) | Thư mục, ghi chú vẫn hiện suốt lúc gửi |
 
+## QC vòng 4 (trên `761cc44`)
+
+| Mã | Trước | Nay |
+|---|---|---|
+| V1 | Một người, một máy, mạng 400–650 ms: sửa rồi đóng popup, mở lại gõ tiếp rồi đóng → báo xung đột nhầm (do T2) | Không báo. Lượt gửi lại bị từ chối không xóa dấu của lượt trước cùng nội dung |
+| V2 | Bật bảo mật thư mục khi ghi chú của nó còn đang gửi lên lần đầu: chữ vẫn lên máy chủ dạng đọc được (cũ, có ở ≤ 2.5.0). Đóng popup giữa chừng thì lần sau bản thư mục cũ có thể **xóa mất khóa** của thư mục | Lượt gửi dừng lại nhường chỗ; ghi chú còn chờ được đổi sang bản mã ngay trên máy; thư mục đã có trên máy chủ thì không ghi đè |
+| V3 | Popup biến mất đúng khe đang dọn kho cho người mới: mất ghi chú chưa gửi của người trước | Gộp vào phần đã cất |
+| V4 | Máy chủ treo lúc đăng nhập: danh sách trống tới khi mở lại popup (cũ) | Tự tải lại, thưa dần 5 → 60 giây |
+| V5 | Kết nối đứt, Chrome tự gửi lại yêu cầu: lần đầu đã được nhận mà app chỉ nghe câu từ chối của lần hai → báo xung đột nhầm (cũ) | Lượt ghi nào bị từ chối cũng xem lại máy chủ trước khi kết luận |
+| V6 | Đồng hồ máy chạy nhanh: vừa lưu xong, bản chưa gửi cũ hơn trên đĩa thay lại trên màn hình (cũ) | Bản đang có trong cửa sổ viết tiếp từ bản trên đĩa thì luôn thắng, không so giờ |
+
 ## Cách làm
 
 - **Một cửa vào cho việc đổi chủ** (`composables/settleDataOwner.ts`): dọn kho và quên hàng trong RAM diễn ra khi đang giữ hai khóa ghi kho. Trang chính chờ cửa này

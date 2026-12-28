@@ -1,6 +1,8 @@
 import { supabase } from '@/services/supabase'
 import { getCurrentUserId, isStillUser } from './authMode'
 import { isPushAllowedFor } from './dataOwner.service'
+import { pushShouldYield } from './pushGate'
+import { FOLDERS_CACHE_KEY } from '@/constants/storage'
 import { readCachedRows, withCachedEdits } from './cachedEdits'
 import { isDeletedHere, localStore } from './localStore.service'
 import { rememberRow, type GuardedTable } from '@/services/guardedUpdate'
@@ -26,17 +28,23 @@ export type SyncStrategy = 'use-local' | 'use-cloud' | 'cancel'
 /**
  * S2C1.4: account bật mã hóa → field plaintext phải thành v2 trước khi upsert.
  * Trả null = account bật nhưng khóa / chưa biết trạng thái → GIỮ LẠI ở local, lần sau đẩy.
- * Field đã là envelope (v1 secure folder / v2) và row thuộc secure folder → nguyên vẹn.
+ * Field đã là envelope (v1 secure folder / v2) → nguyên vẹn. V2: thư mục bảo mật mà còn field đọc được → lấy bản mã trong cache; không có thì cũng giữ lại.
  */
 async function sealLocalRowForAccount<T extends Record<string, unknown>>(
   row: T,
   fields: string[],
   account: AccountPushContext | null,
   inSecureFolder: boolean,
+  cached?: Record<string, unknown>,
 ): Promise<T | null> {
-  if (!account || inSecureFolder) return row
+  if (!account && !inSecureFolder) return row
   const plain = fields.filter((f) => typeof row[f] === 'string' && !isEncryptedEnvelope(row[f] as string))
   if (plain.length === 0) return row
+  if (inSecureFolder) {
+    const sealed = fields.map((f) => cached?.[f])
+    return sealed.every((v) => typeof v === 'string' && isEncryptedEnvelope(v)) ? { ...row, ...Object.fromEntries(fields.map((f, i) => [f, sealed[i]])) } : null
+  }
+  if (!account) return row
   if (!account.key) return null
   const out: Record<string, unknown> = { ...row }
   for (const f of plain) out[f] = await encryptFieldV2(row[f] as string, account.key, account.kid)
@@ -132,13 +140,13 @@ export async function pushLocalToCloud(
   }
   /**
    * T4: danh sách đọc từ đầu lượt, mà lượt gửi đầu tiên có thể kéo dài. Hàng đã bị xóa (ở đây hoặc ở cửa sổ khác) trong lúc đó thì không gửi nữa.
-   * T1: phiên đổi sang người khác giữa chừng → cũng dừng.
+   * T1: phiên đổi sang người khác giữa chừng → cũng dừng. V2: đang đổi khóa thư mục → nhường, hàng còn lại nằm yên trong kho chờ.
    */
-  const goneFrom = (key: string): ((row: { id: string; note_id?: string }) => Promise<boolean>) => {
+  const goneFrom = (key: string, yields = true): ((row: { id: string; note_id?: string }) => Promise<boolean>) => {
     let ids = new Set<string>()
     let readAt = 0
     return async (row) => {
-      if (isDeletedHere(row.id) || (row.note_id !== undefined && isDeletedHere(row.note_id)) || !(await isStillUser(userId))) return true
+      if ((yields && pushShouldYield()) || isDeletedHere(row.id) || (row.note_id !== undefined && isDeletedHere(row.note_id)) || !(await isStillUser(userId))) return true
       if (Date.now() - readAt > PRESENCE_MS) {
         ids = new Set((await localStore.getArray<{ id: string }>(key)).map((r) => r.id))
         readAt = Date.now()
@@ -157,7 +165,7 @@ export async function pushLocalToCloud(
 
   // 1. Folders trước (notes reference folders)
   const folders = await localStore.getArray<LocalFolder>(LOCAL_STORAGE_KEYS.folders)
-  const folderGone = goneFrom(LOCAL_STORAGE_KEYS.folders)
+  const folderGone = goneFrom(LOCAL_STORAGE_KEYS.folders, false) // thư mục phải lên trước thì mới bảo mật được
   for (const folder of folders) {
     if (folder.__synced) {
       syncedFolderIds.add(folder.id)
@@ -166,10 +174,16 @@ export async function pushLocalToCloud(
     if (await folderGone(folder)) continue
     try {
       const { __synced: _s, ...rest } = folder
+      // V2: chỉ THÊM. Lượt trước đã đưa thư mục lên rồi thì bản ở đây là bản cũ — ghi đè sẽ trả lại tên cũ, hoặc xóa mất khóa của thư mục vừa được bảo mật.
       const { error } = await supabase
         .from('folders')
-        .upsert({ ...rest, user_id: userId }, { onConflict: 'id' })
+        .upsert({ ...rest, user_id: userId }, { onConflict: 'id', ignoreDuplicates: true })
       if (error) throw error
+      if (rest.is_secure) {
+        const { secure_salt, pbkdf2_iterations, secure_verifier_enc } = rest
+        const { error: keyError } = await supabase.from('folders').update({ is_secure: true, secure_salt, pbkdf2_iterations, secure_verifier_enc }).eq('id', rest.id).eq('is_secure', false)
+        if (keyError) throw keyError
+      }
       result.pushedFolders++
       syncedFolderIds.add(folder.id)
     } catch (e) {
@@ -182,7 +196,8 @@ export async function pushLocalToCloud(
   }
 
   // 2. Notes
-  const secureFolderIds = new Set(folders.filter((f) => f.is_secure).map((f) => f.id))
+  const shownFolders: unknown = (await chrome.storage.local.get(FOLDERS_CACHE_KEY))[FOLDERS_CACHE_KEY]
+  const secureFolderIds = new Set([...folders, ...(Array.isArray(shownFolders) ? (shownFolders as LocalFolder[]) : [])].filter((f) => f.is_secure).map((f) => f.id))
   const notes = await localStore.getArray<LocalNote>(LOCAL_STORAGE_KEYS.notes)
   const folderOfLocalNote = new Map(notes.map((n) => [n.id, n.folder_id]))
   /** Note bị giữ lại (account khóa) — body của nó cũng phải chờ (FK note_id). */
@@ -201,6 +216,7 @@ export async function pushLocalToCloud(
         ['title'],
         account,
         secureFolderIds.has(rest.folder_id ?? ''),
+        cached.get(note.id),
       )
       if (!sealed) {
         heldNoteIds.add(note.id)
@@ -238,7 +254,8 @@ export async function pushLocalToCloud(
         rest,
         ['label', 'content'],
         account,
-        secureFolderIds.has(folderOfLocalNote.get(rest.note_id) ?? ''),
+        secureFolderIds.has(folderOfLocalNote.get(rest.note_id) ?? String(cached.get(rest.note_id)?.folder_id ?? '')),
+        cached.get(body.id),
       )
       if (!sealed) {
         result.heldForEncryption = (result.heldForEncryption ?? 0) + 1

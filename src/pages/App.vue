@@ -163,6 +163,24 @@
     const [, complete] = await Promise.all([folders.loadAll(), loadNotes(), calendarEvents.loadAll()])
     // Chỉ khi chắc chắn đủ danh sách thì "không thấy ghi chú" mới có nghĩa là nó đã bị xóa.
     notesLoaded = complete ? 'yes' : 'failed'
+    retryLoadLater(complete && !folders.loadError && !calendarEvents.loadError)
+  }
+
+  /** V4: tải hỏng dù đang có mạng (máy chủ treo / trục trặc) → tự tải lại, thưa dần, không bắt người dùng đóng mở lại mới thấy ghi chú của mình. */
+  const RETRY_LOAD_MS = 5_000
+  const RETRY_LOAD_MAX_MS = 60_000
+  let retryLoadMs = RETRY_LOAD_MS
+  let retryLoadTimer: ReturnType<typeof setTimeout> | null = null
+  function retryLoadLater(loaded: boolean): void {
+    if (loaded) retryLoadMs = RETRY_LOAD_MS
+    if (retryLoadTimer !== null) clearTimeout(retryLoadTimer)
+    retryLoadTimer = null
+    if (loaded || !isOnline() || !isAuthenticated.value) return
+    retryLoadTimer = setTimeout(() => {
+      retryLoadTimer = null
+      if (isAuthenticated.value) void refreshStoresFromNetwork()
+    }, retryLoadMs)
+    retryLoadMs = Math.min(retryLoadMs * 2, RETRY_LOAD_MAX_MS)
   }
 
   /** Tải lại cả ba kho rồi áp nốt nháp còn chờ. */
@@ -440,6 +458,7 @@
     chrome.storage.onChanged.removeListener(onSignedOutElsewhere)
     chrome.storage.onChanged.removeListener(onNotesSavedElsewhere)
     if (accountStatusTimer) clearInterval(accountStatusTimer)
+    if (retryLoadTimer !== null) clearTimeout(retryLoadTimer)
   })
 
   watch(isAuthenticated, (authed) => {

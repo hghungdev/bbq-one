@@ -104,6 +104,8 @@ const storeMod = tryLoad('src/stores/secureFolder.ts', {
   '@/services/secureRekey.service': rekeyMock,
   '@/stores/folders': { useFoldersStore: () => foldersState },
   '@/stores/notes': { useNotesStore: () => notesState },
+  '@/services/autoSync.service': { scheduleAutoSync: () => {} },
+  '@/services/localFirst/pushGate': { withPushPaused: (fn) => fn() },
   '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },
   '@/utils/secureCrypto': C,
   '@/utils/passwordStrength': PW,
@@ -236,7 +238,12 @@ if (!svc) {
 } else {
   const payload = (over = {}) => ({ folderId: 'lf', expectedSalt: 'OLD', secure: { salt: 'NEW', iterations: 600000, verifier: 'v2' }, notes: [{ id: 'ln1', title: 'new1' }, { id: 'ln2', title: 'new2' }], bodies: [{ id: 'lb1', label: 'L2', content: 'C2' }], ...over })
   authed = true
+  const before = JSON.parse(JSON.stringify(mem))
   await svc.apply(payload())
+  check('SEC13.6b (QC4 V2) … ghi chú còn chờ gửi trên máy đổi luôn sang bản mã mới, thư mục mang khóa mới; ghi chú thư mục khác không đụng',
+    mem.bbqone_local_notes.map((n) => n.title).join() === 'new1,new2,keep' && mem.bbqone_local_note_bodies[0].content === 'C2' && mem.bbqone_local_folders[0].secure_salt === 'NEW' && mem.bbqone_local_folders[0].is_secure === true,
+    JSON.stringify(mem))
+  Object.assign(mem, before)
   const a = rpcCalls[0]?.args ?? {}
   check('SEC13.6 đã đăng nhập: gọi RPC bbq_rekey_secure_folder với p_folder_id / p_expected_salt / p_salt / p_iterations / p_verifier / p_notes / p_bodies',
     rpcCalls[0]?.name === 'bbq_rekey_secure_folder' && a.p_folder_id === 'lf' && a.p_expected_salt === 'OLD' && a.p_salt === 'NEW' && a.p_iterations === 600000 &&

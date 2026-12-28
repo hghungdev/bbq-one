@@ -81,6 +81,24 @@ async function applyLocal(p: RekeyPayload): Promise<RekeyResult> {
   }
 }
 
+/**
+ * V2: ghi chú tạo lúc chưa đăng nhập / mất mạng còn nằm trong kho chờ gửi, máy chủ chưa có → đổi chúng sang bản mã mới ngay tại đó. Để nguyên thì chữ của thư mục
+ * bảo mật nằm lại trên đĩa ở dạng đọc được và được gửi đi như vậy (hoặc là bản mã của khóa vừa bỏ).
+ */
+async function sealWaiting(p: RekeyPayload): Promise<void> {
+  const keys = [LOCAL_STORAGE_KEYS.folders, LOCAL_STORAGE_KEYS.notes, LOCAL_STORAGE_KEYS.noteBodies]
+  const r = await chrome.storage.local.get(keys)
+  const title = new Map(p.notes.map((n) => [n.id, { title: n.title }]))
+  const body = new Map(p.bodies.map((b) => [b.id, { label: b.label, content: b.content }]))
+  const folder = new Map([[p.folderId, { is_secure: true, secure_salt: p.secure.salt, pbkdf2_iterations: p.secure.iterations, secure_verifier_enc: p.secure.verifier }]])
+  const next: Record<string, LocalRow[]> = {}
+  for (const [key, changes] of [[keys[0], folder], [keys[1], title], [keys[2], body]] as [string, Map<string, object>][]) {
+    const rows: LocalRow[] = Array.isArray(r[key]) ? (r[key] as LocalRow[]) : []
+    if (rows.some((row) => changes.has(row.id))) next[key] = rows.map((row) => ({ ...row, ...changes.get(row.id) }))
+  }
+  if (Object.keys(next).length > 0) await chrome.storage.local.set(next)
+}
+
 export const secureRekeyService = {
   async apply(p: RekeyPayload): Promise<RekeyResult> {
     if (await isAuthenticated()) {
@@ -95,6 +113,7 @@ export const secureRekeyService = {
         p_bodies: p.bodies,
       })
       if (error) throw new Error(error.message || 'Rekey failed')
+      await sealWaiting(p)
       return data as RekeyResult
     }
     return applyLocal(p)

@@ -12,6 +12,7 @@ import { noteBodiesService } from './noteBodies.service'
 import { notesService } from './notes.service'
 import { isAuthenticated, isStillUser, getCurrentUserId } from './localFirst/authMode'
 import { isPushAllowedFor } from './localFirst/dataOwner.service'
+import { pushShouldYield } from './localFirst/pushGate'
 import { isRowMissingOnServerError, isSyncConflictError, stashConflictBackup } from '@/utils/syncConflict'
 import { readCachedRows } from './localFirst/cachedEdits'
 import { localStore } from './localFirst/localStore.service'
@@ -101,12 +102,17 @@ export function mergeSnapshotWithStored<T extends { id: string; updated_at: stri
    * `synced_at = null` → luôn dirty → row vừa xóa bị kéo về).
    */
   dropIds?: ReadonlySet<string>,
+  /**
+   * V2: bản này trên đĩa là chính bản mà cửa sổ này đọc / ghi lần gần nhất → hàng trong RAM viết tiếp từ nó, luôn thắng. Không so giờ: hàng vừa lưu xong mang giờ
+   * máy chủ, bản chưa gửi trên đĩa mang giờ máy này — đồng hồ máy chạy nhanh thì bản cũ trông "mới hơn".
+   */
+  seen?: (row: T) => boolean,
 ): T[] {
   if (stored.length === 0) return snapshot
   const storedById = new Map(stored.map((r) => [r.id, r]))
   const out = snapshot.map((mine) => {
     const disk = storedById.get(mine.id)
-    if (disk && isDirty(disk) && new Date(disk.updated_at) > new Date(mine.updated_at)) {
+    if (disk && !seen?.(disk) && isDirty(disk) && new Date(disk.updated_at) > new Date(mine.updated_at)) {
       return disk
     }
     return mine
@@ -153,6 +159,7 @@ export const syncService = {
     let count = 0
     const ts = new Date().toISOString()
     for (const n of candidates) {
+      if (pushShouldYield()) break
       if (userId && !(await isStillUser(userId))) break
       const folder = n.folder_id ? byId.get(n.folder_id) : undefined
       const key = n.folder_id ? getKey(n.folder_id) : null
@@ -262,6 +269,7 @@ export const syncService = {
     let count = 0
     const ts = new Date().toISOString()
     for (const ev of dirty) {
+      if (pushShouldYield()) break
       if (userId && !(await isStillUser(userId))) break
       try {
         const saved = await calendarEventsService.update(

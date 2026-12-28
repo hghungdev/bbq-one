@@ -31,7 +31,7 @@ Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { on
 
 // ── máy chủ giả: bảng + hai RPC có so giờ như 014_optimistic_update_guard.sql ─────────────────────────────────────
 /** `clock` → giờ máy chủ (mặc định chậm hơn máy này) · `fail(op)` → lỗi, máy chủ không nhận · `lose(op)` → máy chủ NHẬN nhưng mất trả lời · `during(op)` → chạy xen vào giữa lượt. */
-export const srv = { notes: [], note_bodies: [], folders: [], calendar_events: [], user_crypto: [], user: 'A', fail: null, lose: null, during: null, log: [] }
+export const srv = { notes: [], note_bodies: [], folders: [], calendar_events: [], user_crypto: [], user: 'A', fail: null, lose: null, twice: null, during: null, log: [] }
 const json = (x) => JSON.parse(JSON.stringify(x)) // như đi qua mạng
 let tick = 0
 export const stamp = () => new Date((srv.clock ?? Date.UTC(2026, 11, 27, 1)) + ++tick * 1000).toISOString()
@@ -74,6 +74,18 @@ const supabase = {
     const a = json(raw)
     const why = srv.fail?.(`rpc ${name}`)
     if (why) return { data: null, error: why }
+    if (name === 'bbq_rekey_secure_folder') { // như 020_secure_folder_rekey.sql
+      const f = srv.folders.find((x) => x.id === a.p_folder_id), mine = srv.notes.filter((n) => n.folder_id === a.p_folder_id), theirs = srv.note_bodies.filter((b) => mine.some((n) => n.id === b.note_id))
+      if (!f) return { data: null, error: { code: 'P0001', message: 'BBQ_REKEY_NOT_FOUND' } }
+      if ((f.secure_salt ?? null) !== a.p_expected_salt) return { data: null, error: { code: 'P0001', message: 'BBQ_REKEY_STALE' } }
+      if (mine.some((n) => !a.p_notes.some((x) => x.id === n.id)) || theirs.some((b) => !a.p_bodies.some((x) => x.id === b.id))) return { data: null, error: { code: 'P0001', message: 'BBQ_REKEY_INCOMPLETE' } }
+      const at = stamp(), meta = (r) => ({ id: r.id, updated_at: r.updated_at, synced_at: r.synced_at })
+      for (const n of mine) Object.assign(n, { title: a.p_notes.find((x) => x.id === n.id).title, updated_at: at, synced_at: at })
+      for (const b of theirs) { const { label, content } = a.p_bodies.find((x) => x.id === b.id); Object.assign(b, { label, content, updated_at: at, synced_at: at }) }
+      Object.assign(f, { is_secure: true, secure_salt: a.p_salt, pbkdf2_iterations: a.p_iterations, secure_verifier_enc: a.p_verifier, updated_at: at })
+      srv.log.push('rpc rekey')
+      return { data: structuredClone({ folder: f, notes: mine.map(meta), bodies: theirs.map(meta) }), error: null }
+    }
     const table = name.includes('body') ? 'note_bodies' : name.includes('calendar') ? 'calendar_events' : 'notes'
     srv.log.push(`rpc ${name}`)
     const row = srv[table].find((r) => r.id === a.p_id)
@@ -83,6 +95,7 @@ const supabase = {
     if (table === 'note_bodies') { const n = srv.notes.find((x) => x.id === row.note_id); if (n) n.updated_at = row.updated_at }
     await srv.during?.(`rpc ${name}`)
     if (srv.lose?.(`rpc ${name}`)) return { data: null, error: NET }
+    if (srv.twice?.(`rpc ${name}`)) return { data: null, error: { code: 'P0001', message: 'BBQ_CONFLICT' } } // Chrome tự gửi lại: lần đầu đã nhận, app chỉ nghe câu trả lời lần hai
     return { data: structuredClone(row), error: null }
   },
   auth: { getSession: async () => ({ data: { session: srv.user ? { user: { id: srv.user } } : null }, error: null }), getUser: async () => ({ data: { user: srv.user ? { id: srv.user } : null }, error: null }), signOut: async () => ({ error: null }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
@@ -124,7 +137,7 @@ export function openWindow() {
 export const T = '2026-12-01T00:00:00.000Z'
 export const folder = (o = {}) => ({ id: 'F', user_id: 'A', name: 'Việc', position: 0, is_secure: false, secure_salt: null, pbkdf2_iterations: 600000, secure_verifier_enc: null, created_at: T, updated_at: T, ...o })
 export async function reset({ signedIn = 'A', secure = null } = {}) {
-  local.m.clear(); session.m.clear(); locks.clear(); srv.fail = srv.lose = srv.during = srv.clock = null; srv.log = []; srv.calendar_events = []
+  local.m.clear(); session.m.clear(); locks.clear(); srv.fail = srv.lose = srv.twice = srv.during = srv.clock = null; srv.log = []; srv.calendar_events = []
   srv.folders = [folder(secure ?? {})]
   srv.notes = ['A', 'B'].map((x) => ({ id: `n${x}`, user_id: 'A', folder_id: 'F', title: `Tên ${x}`, tags: [], created_at: T, updated_at: T, synced_at: T }))
   srv.note_bodies = ['A', 'B'].map((x) => ({ id: `b${x}`, user_id: 'A', note_id: `n${x}`, label: '', content: `<p>gốc ${x}</p>`, position: 0, created_at: T, updated_at: T, synced_at: T }))

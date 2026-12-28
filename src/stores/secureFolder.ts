@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { shallowRef, watch } from 'vue'
 import { FOLDERS_CACHE_KEY } from '@/constants/storage'
+import { scheduleAutoSync } from '@/services/autoSync.service'
+import { withPushPaused } from '@/services/localFirst/pushGate'
 import { secureRekeyService, type RekeyResult } from '@/services/secureRekey.service'
 import { useFoldersStore } from '@/stores/folders'
 import { useNotesStore } from '@/stores/notes'
@@ -275,6 +277,17 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
     newSaltB64: string,
     plainOf: (v: string) => Promise<string>,
   ): Promise<void> {
+    await withPushPaused(() => replaceFolderKey(folder, newKey, newSaltB64, plainOf))
+    scheduleAutoSync('folder-key') // lượt gửi vừa nhường chỗ còn phần chưa gửi
+    await useNotesStore().loadAll()
+  }
+
+  async function replaceFolderKey(
+    folder: Folder,
+    newKey: CryptoKey,
+    newSaltB64: string,
+    plainOf: (v: string) => Promise<string>,
+  ): Promise<void> {
     const folders = useFoldersStore()
     const notes = useNotesStore()
     const list = notes.notes.filter((n) => n.folder_id === folder.id)
@@ -347,7 +360,6 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
     await folders.persistCache()
     // Cache trên đĩa niêm phong lại bằng khóa mới (seal memo theo CryptoKey → không dùng lại bản mã của khóa cũ).
     await notes.persistCache()
-    await notes.loadAll()
   }
 
   /** S9: hai khóa AES-GCM có trùng không — mã hóa thử bằng a, giải bằng b (khóa không trích ra được). */

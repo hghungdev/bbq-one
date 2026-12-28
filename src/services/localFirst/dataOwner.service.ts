@@ -138,15 +138,23 @@ export async function ensureLocalDataOwnership(
   const latest = <T extends { id: string; updated_at: string; __synced?: boolean }>(rows: T[]): T[] => notSynced(rows).map((r) => withCachedEdits(r, cached.get(r.id)))
   const unsent = { notes: latest(notes), noteBodies: latest(noteBodies), calendarEvents: latest(calendarEvents) }
   const stashMap = await readStashMap()
+  // V3: lần trước popup có thể bị đóng giữa lúc dọn (kho đã trống, chưa kịp đổi tên chủ) → gộp vào phần đã cất, không thay bằng danh sách rỗng.
+  const kept = stashMap[owner]
+  const join = <T extends { id: string }>(now: T[], before: T[] | undefined): T[] => {
+    const ids = new Set(now.map((r) => r.id))
+    return [...now, ...(before ?? []).filter((r) => !ids.has(r.id))]
+  }
   stashMap[owner] = {
     stashedAt: new Date().toISOString(),
-    ...unsent,
-    folders: notSynced(folders),
-    bookmarks: notSynced(bookmarks),
+    notes: join(unsent.notes, kept?.notes),
+    noteBodies: join(unsent.noteBodies, kept?.noteBodies),
+    calendarEvents: join(unsent.calendarEvents, kept?.calendarEvents),
+    folders: join(notSynced(folders), kept?.folders),
+    bookmarks: join(notSynced(bookmarks), kept?.bookmarks),
   }
   await chrome.storage.local.set({ [BBQ_FOREIGN_STASH_KEY]: stashMap })
 
-  await keepUnsentEdits(owner, new Set(Object.values(unsent).flat().map((r) => r.id)))
+  await keepUnsentEdits(owner, new Set([...stashMap[owner].notes, ...stashMap[owner].noteBodies, ...stashMap[owner].calendarEvents].map((r) => r.id)))
   // PURGE: local-first store + cache account-scoped + queue (bản xung đột ở lại, có ghi tên chủ)
   await localStore.clearAllLocal()
   await chrome.storage.local.remove(ACCOUNT_SCOPED_KEYS)

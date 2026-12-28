@@ -119,6 +119,40 @@ await section('T2 — máy khác đặt lại đúng thứ máy này từng gử
   check('T2.5 đã nhận trả lời mà chưa kịp ghi kho: vẫn nhận ra là của mình, không báo nhầm', onServer('bA') === '<p>gốc A một chữ</p>' && (await kept(w)).length === 0, [onServer('bA'), await kept(w)])
 })
 
+await section('V1 — lượt gửi mất trả lời, mở lại gửi đúng nội dung đó thêm lần nữa', async () => {
+  // popup 1 gửi "một" rồi đóng; popup 2 gửi lại "một" (bị từ chối vì giờ đã khác) và đóng trước khi kịp ghi kho; popup 3 gửi tiếp "một hai"
+  const again = async (first, second, text, make = () => {}) => {
+    let w = await reset(); make(); await w.calendar.loadAll(); await w.notes.persistCache(); await w.calendar.persistCache()
+    const keys = ['note_bodies_cache', 'notes_cache', 'calendar_events_cache'], back = () => { for (const [k, v] of before) local.m.set(k, v) }, before = keys.map((k) => [k, structuredClone(local.m.get(k))])
+    const window2 = async () => { locks.clear(); w = openWindow(); w.signIn('A'); await w.folders.hydrateFromCache(); await w.notes.hydrateFromCache(); await w.calendar.hydrateFromCache() }
+    srv.lose = rpc; await first(w); srv.lose = null; back()
+    await window2(); srv.fail = (op) => /^select/.test(op) && NET; await first(w).catch(() => {}); srv.fail = null; back()
+    await window2(); srv.fail = (op) => rpc(op) && NET; await second(w); srv.fail = null; await w.sync.syncFromCache()
+    return [text(), (await w.conflict.listConflictBackups()).length]
+  }
+  const b = await again((w) => w.notes.updateBody('bA', { content: '<p>gốc A một</p>' }), (w) => w.notes.updateBody('bA', { content: '<p>một hai</p>' }), () => onServer('bA'))
+  check('V1.1 nội dung: đủ cả hai lần gõ, không báo xung đột', b.join() === '<p>một hai</p>,0', b)
+  const t = await again((w) => w.notes.updateNote('nA', { title: 'Tên một' }), (w) => w.notes.updateNote('nA', { title: 'Tên một hai' }), () => srv.notes.find((n) => n.id === 'nA').title)
+  check('V1.2 tên ghi chú: cũng vậy', t.join() === 'Tên một hai,0', t)
+  const c = await again((w) => w.calendar.updateEvent('e1', { title: 'Nộp một' }), (w) => w.calendar.updateEvent('e1', { title: 'Nộp một hai' }), () => srv.calendar_events[0].title, () => { srv.calendar_events = [{ ...EV }] })
+  check('V1.3 sự kiện lịch: cũng vậy', c.join() === 'Nộp một hai,0', c)
+})
+
+await section('V5 — kết nối đứt, Chrome tự gửi lại: lần đầu đã được nhận, app chỉ nghe "giờ đã khác"', async () => {
+  const twice = () => { let n = 0; srv.twice = (op) => rpc(op) && ++n === 1 }
+  let w = await reset(); srv.fail = () => NET; await w.notes.createNote('F', 'Mới', () => true, { note: 'nM', body: 'bM' }); await wait(5); await w.notes.updateBody('bM', { content: '<p>k17</p>' }); srv.fail = null
+  local.m.set('bbqone_local_notes', []); local.m.set('bbqone_local_note_bodies', []); srv.notes.push({ id: 'nM', user_id: 'A', folder_id: 'F', title: 'Mới', tags: [], updated_at: stamp() }); srv.note_bodies.push({ id: 'bM', user_id: 'A', note_id: 'nM', label: '', content: '', position: 0, updated_at: stamp() })
+  twice(); await w.sync.syncFromCache()
+  check('V5.1 hàng vừa tạo (đã xem máy chủ rồi mới ghi): không báo nhầm', onServer('bM') === '<p>k17</p>' && (await kept(w)).length === 0, [onServer('bM'), await kept(w)])
+  w = await reset(); twice(); await w.notes.updateBody('bA', { content: '<p>gốc A một</p>' })
+  const first = local.m.get('note_bodies_cache'); local.m.set('note_bodies_cache', first.map((b) => (b.id === 'bA' ? { ...b, content: '<p>viết khác</p>', synced_at: T, updated_at: soon() } : b))); await w.sync.syncFromCache()
+  check('V5.2 đang sửa trực tiếp cũng vậy, và sổ vẫn nhớ đó là bản của mình', onServer('bA') === '<p>viết khác</p>' && (await kept(w)).length === 0, [onServer('bA'), await kept(w)])
+  w = await reset(); let k = 0; srv.fail = (op) => rpc(op) && ++k && { code: 'P0001', message: 'BBQ_CONFLICT' }
+  const said = await w.notes.updateBody('bA', { content: '<p>gốc A của tôi</p>' }).then(() => 'xong', (e) => e.name); srv.fail = null
+  check('V5.3 máy khác sửa liên tục, lượt nào cũng bị từ chối: dừng sau vài lượt và báo lỗi, không lặp mãi', said === 'SyncConflictError' && k <= 4, [said, k])
+  srv.twice = null
+})
+
 await section('T8 — máy khác vừa đổi tên vừa viết nội dung', async () => {
   const w = await reset()
   srv.fail = (op) => rpc(op) && NET; await w.notes.updateNote('nA', { title: 'Tên máy này' }); srv.fail = null
@@ -167,6 +201,14 @@ await section('T3 — đồng hồ máy bị chỉnh lùi', async () => {
   check('T3.2 … mà lượt trước mất trả lời: chữ mới không biến mất im lặng', /viết lại hẳn/.test(all), all)
 })
 
+await section('T3 — đồng hồ máy chạy nhanh: vừa lưu xong không bị bản chưa gửi cũ hơn trên đĩa thay lại', async () => {
+  const w = await reset(); srv.calendar_events = [{ ...EV }]; await w.calendar.loadAll(); await w.calendar.persistCache() // giờ máy chủ giả chậm hơn máy này
+  srv.fail = (op) => rpc(op) && NET; await w.notes.updateBody('bA', { content: '<p>lúc mất mạng</p>' }); await w.notes.updateNote('nA', { title: 'Lúc mất mạng' }); await w.calendar.updateEvent('e1', { title: 'Lúc mất mạng' }); srv.fail = null
+  await w.notes.updateBody('bA', { content: '<p>có mạng</p>' }, '<p>lúc mất mạng</p>'); await w.notes.updateNote('nA', { title: 'Có mạng' }, 'Lúc mất mạng'); await w.calendar.updateEvent('e1', { title: 'Có mạng' })
+  const seen = [body(w, 'bA'), w.notes.notes.find((n) => n.id === 'nA').title, w.calendar.events[0].title]
+  check('T3.3 ghi chú, tên, sự kiện: màn hình giữ bản vừa lưu', seen.join() === '<p>có mạng</p>,Có mạng,Có mạng', seen)
+})
+
 await section('T4 — xóa trong lúc lượt gửi đầu tiên còn chạy', async () => {
   const w = await reset({ signedIn: null }); srv.notes = []; srv.note_bodies = []
   for (let i = 0; i < 12; i++) await w.notes.createNote('F', `t${i}`, () => false, { note: `x${i}`, body: `y${i}` })
@@ -191,6 +233,50 @@ await section('T9 — đăng nhập lần đầu: thư mục và ghi chú không
   check('T9.2 người khác đăng nhập: thư mục chờ gửi của người trước không hiện', w.folders.folders.length === 0, w.folders.folders)
 })
 
+await section('V2 — bật bảo mật thư mục trong lúc lượt gửi đầu tiên còn chạy', async () => {
+  const C = openWindow().crypto, PASS = 'Khoa-thu-muc-2026', plain = () => [...srv.notes.filter((n) => n.folder_id === 'F' && !C.isEncryptedEnvelope(n.title)), ...srv.note_bodies.filter((b) => /MẬT/.test(b.content))].length
+  const w = await reset({ signedIn: null }); srv.folders = []; srv.notes = []; srv.note_bodies = []; const sent = []
+  local.m.set('bbqone_local_notes', []); local.m.set('bbqone_local_note_bodies', []); await w.notes.loadAll(true)
+  for (let i = 0; i < 8; i++) { await w.notes.createNote('F', `MẬT ${i}`, () => false, { note: `x${i}`, body: `y${i}` }); await w.notes.updateBody(`y${i}`, { content: `<p>MẬT ${i}</p>` }) }
+  w.signIn('A'); await w.load('src/utils/accountSession.ts').writeAccountStatus('A', null); await w.folders.loadAll()
+  const engine = w.load('src/services/localFirst/syncEngine.service.ts'), { withWebLock, SYNC_LOCK } = w.load('src/utils/webLock.ts')
+  // khóa thật (xếp hàng), như trình duyệt
+  const real = navigator.locks.request, tails = new Map()
+  navigator.locks.request = (name, a, b) => { const fn = b ?? a, run = (tails.get(name) ?? Promise.resolve()).then(() => fn({ name })); tails.set(name, run.catch(() => {})); return run }
+  let n = 0, enabling = null, done = false; srv.during = async (op) => { if (done && /upsert|rpc/.test(op)) sent.push(op); if (op === 'upsert notes' && ++n === 2) enabling = w.secure.enableSecureFolder('F', PASS, PASS).then(() => { done = true }); if (/upsert/.test(op)) await wait(60) }
+  const first = await withWebLock(SYNC_LOCK, () => engine.pushLocalToCloud('use-local')); await enabling
+  const after = plain(), onDisk = /MẬT/.test(JSON.stringify([local.m.get('bbqone_local_notes'), local.m.get('bbqone_local_note_bodies'), local.m.get('notes_cache'), local.m.get('note_bodies_cache')]))
+  srv.during = async () => { if (plain() > 0) sent.push('LỘ') }
+  await withWebLock(SYNC_LOCK, () => engine.pushLocalToCloud('use-local')); await w.sync.syncFromCache(); srv.during = null; navigator.locks.request = real
+  check('V2.0 lượt gửi đang chạy dừng lại nhường chỗ', first.pushedNotes + first.pushedNoteBodies < 16 && first.errors.length === 0, first)
+  check('V2.1 bật xong: máy chủ và đĩa không còn chữ đọc được của thư mục', after === 0 && !onDisk, [first.pushedNotes, after, onDisk])
+  check('V2.2 … các lượt gửi sau cũng không đưa bản đọc được lên, dù chỉ thoáng qua', !sent.includes('LỘ') && plain() === 0, sent)
+  const F = srv.folders.find((f) => f.id === 'F'), K = F.secure_salt && (await C.deriveKeyFromPassword(PASS, Uint8Array.from(atob(F.secure_salt), (c) => c.charCodeAt(0)), F.pbkdf2_iterations))
+  const read1 = await Promise.all(srv.note_bodies.filter((b) => /^y/.test(b.id)).map((b) => C.decryptField(b.content, K).catch(() => 'HỎNG')))
+  check('V2.3 đủ 8 ghi chú, thư mục vẫn bảo mật, mật khẩu mở được hết', F.is_secure === true && read1.length === 8 && read1.every((t) => /MẬT/.test(t)) && (await w.conflict.listConflictBackups()).length === 0, [F.is_secure, read1])
+
+  // popup đóng giữa lượt gửi: kho chờ gửi còn bản cũ của thư mục (chưa bảo mật, tên cũ)
+  local.m.set('bbqone_local_folders', [{ id: 'F', name: 'Tên cũ', position: 0, is_secure: false, secure_salt: null, pbkdf2_iterations: 600000, secure_verifier_enc: null, created_at: T, updated_at: T, __synced: false }])
+  const salt = F.secure_salt; await engine.pushLocalToCloud('use-local'); const G = srv.folders.find((f) => f.id === 'F')
+  check('V2.4 gửi lại bản thư mục cũ không xóa khóa của thư mục đã bảo mật', G.is_secure === true && G.secure_salt === salt && G.name !== 'Tên cũ', G)
+  local.m.set('bbqone_local_notes', [{ id: 'xx', folder_id: 'F', title: 'MẬT sót', tags: [], created_at: T, updated_at: T, synced_at: null, __synced: false }]); const held = await engine.pushLocalToCloud('use-local')
+  check('V2.5 thư mục bảo mật mà kho chờ gửi còn chữ đọc được, không có bản mã: giữ lại, không gửi', !srv.notes.some((x) => x.id === 'xx') && held.heldForEncryption === 1 && local.m.get('bbqone_local_notes').length === 1, held)
+})
+
+await section('V3 — popup biến mất giữa lúc dọn kho cho người mới', async () => {
+  const make = async () => { const w = await reset(); srv.fail = () => NET; await w.notes.createNote('F', 'Chưa gửi', () => true, { note: 'nM', body: 'bM' }); await w.notes.updateBody('bM', { content: '<p>THÂN</p>' }); srv.fail = null; return w }
+  const { set, remove } = local, lost = []
+  for (let stop = 1; stop < 12; stop++) {
+    let w = await make(), k = 0, dead = false; arrive(w, 'B')
+    const step = (f) => async (x) => { if (dead) return new Promise(() => {}); await f(x); if (++k === stop) { dead = true; return new Promise(() => {}) } }
+    Object.assign(local, { set: step(set), remove: step(remove) }); await Promise.race([settle(w, 'B'), wait(60)]); Object.assign(local, { set, remove })
+    locks.clear(); w = openWindow(); arrive(w, 'B'); await settle(w, 'B'); w = openWindow(); arrive(w, 'A'); await settle(w, 'A')
+    const text = JSON.stringify([local.m.get('bbqone_local_note_bodies'), local.m.get('bbqone_local_notes')])
+    if (!/THÂN/.test(text) || !/Chưa gửi/.test(text) || consOf('B').length) lost.push([stop, text.slice(0, 80)])
+  }
+  check('V3.1 đóng ở bất kỳ bước nào: A quay lại, ghi chú chưa gửi còn đủ tên và nội dung', lost.length === 0, lost)
+})
+
 await section('T6 — sổ lượt gửi không chậm dần', async () => {
   await reset(); const w = openWindow(); w.signIn('A')
   const { rememberRow } = w.load('src/services/guardedUpdate.ts'), { set } = local; let bytes = 0
@@ -204,6 +290,7 @@ console.log('\nNối dây')
 const app = read('src/pages/App.vue'), root = read('src/App.vue'), ed = read('src/components/notes/NoteEditor.vue')
 check('T1 đăng nhập đi qua cùng một cửa', /settleDataOwner\(/.test(root) && !/ensureLocalDataOwnership\(/.test(root) && !/forgetRows\(\)/.test(root))
 check('T5 chữ gõ trước khi chuyển đi được xếp vào hàng lưu ngay lúc ghi chú hiện trong danh sách', /if \(d\.left\) \{[\s\S]{0,500}saveBody\([\s\S]{0,300}return false/.test(ed))
+check('V4 tải hỏng dù có mạng: tự tải lại, không chờ người dùng mở lại', /retryLoadLater\(complete && !folders\.loadError && !calendarEvents\.loadError\)/.test(app) && /setTimeout\(\(\) => \{\s*retryLoadTimer = null\s*if \(isAuthenticated\.value\) void refreshStoresFromNetwork\(\)/.test(app))
 check('T7 hết mục thì đóng hộp xung đột', /if \(conflictBackups\.value\.length === 0\) showConflictBackups\.value = false\s*\n\s*else if \(show\)/.test(app))
 
 console.log(result.bad ? `\n❌ ${result.bad} lỗi` : '\n✅ PASS — mọi case đạt. QC3 đúng spec.')

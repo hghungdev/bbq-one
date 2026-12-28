@@ -215,6 +215,7 @@ const engine = loadTsModule(path.join(ROOT, 'src', 'services', 'localFirst', 'sy
     supabase: {
       auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }) },
       from: (table) => ({
+        update: () => ({ eq: () => ({ eq: async () => ({ error: null }) }) }),
         upsert: async (row) => {
           upserts.push({ table, row })
           return { error: null }

@@ -132,6 +132,8 @@ const mocks = {
   '@/services/noteBodies.service': { noteBodiesService: { update: async (id, p) => ({ id, ...p }) } },
   '@/stores/folders': { useFoldersStore: () => foldersState },
   '@/stores/notes': { useNotesStore: () => notesState },
+  '@/services/autoSync.service': { scheduleAutoSync: () => {} },
+  '@/services/localFirst/pushGate': { withPushPaused: (fn) => fn() },
   '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },
   '@/utils/secureCrypto': C,
   '@/utils/passwordStrength': PW,

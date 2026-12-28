@@ -274,8 +274,9 @@ export const useNotesStore = defineStore('notes', () => {
     }
     await keepReplacedOnDisk('note', notes.value, diskNotes)
     await keepReplacedOnDisk('note_body', bodies.value, diskBodies)
-    notes.value = mergeSnapshotWithStored(notes.value, diskNotes, isRowDirty, removedIds)
-    bodies.value = mergeSnapshotWithStored(bodies.value, diskBodies, isRowDirty, removedIds)
+    const seen = (r: { id: string; updated_at: string }): boolean => lastOnDisk.get(r.id)?.at === r.updated_at
+    notes.value = mergeSnapshotWithStored(notes.value, diskNotes, isRowDirty, removedIds, seen)
+    bodies.value = mergeSnapshotWithStored(bodies.value, diskBodies, isRowDirty, removedIds, seen)
 
     // S1: merge có thể kéo row CIPHERTEXT từ đĩa vào RAM (context khác vừa ghi bản niêm phong)
     // → decrypt lại cho folder đang unlock, nếu không UI hiện chuỗi `retronote:1:…`.

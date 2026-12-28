@@ -24,6 +24,9 @@ const REAL = {
   './localFirst/localStore.service': 'services/localFirst/localStore.service',
   '@/services/localFirst/localStore.service': 'services/localFirst/localStore.service',
   '@/services/localFirst/rowsOwner': 'services/localFirst/rowsOwner',
+  './pushGate': 'services/localFirst/pushGate',
+  './localFirst/pushGate': 'services/localFirst/pushGate',
+  '@/services/localFirst/pushGate': 'services/localFirst/pushGate',
   '@/utils/storage': 'utils/storage',
   '@/types/localFirst': 'types/localFirst',
 }
