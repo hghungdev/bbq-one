@@ -196,6 +196,10 @@ export const useFoldersStore = defineStore('folders', () => {
     () => folders.value.map((f) => f.id).join(','),
     () => {
       const list = folders.value
+      // Thư mục đang mở không còn (đăng xuất, xóa ở máy khác) → ghi chú của nó cũng không được nằm lại trên màn hình, dù danh sách nào về trước.
+      const notesStore = useNotesStore()
+      const shown = notesStore.activeNote?.folder_id
+      if (shown && shown === activeFolderId.value && !list.some((f) => f.id === shown)) notesStore.selectNote(null)
       if (list.length === 0) {
         activeFolderId.value = null
         return

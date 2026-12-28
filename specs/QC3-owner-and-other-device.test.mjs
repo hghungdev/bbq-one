@@ -184,6 +184,9 @@ await section('T9 — đăng nhập lần đầu: thư mục và ghi chú không
   await w.notes.persistCache(); await w.folders.persistCache?.()
   w.signIn('A'); await w.folders.loadAll(); await w.notes.loadAll()
   check('T9.1 máy chủ chưa có gì: thư mục và ghi chú trên máy vẫn hiện', w.folders.folders.map((f) => f.id).join() === 'F' && w.notes.notes.length === 2, [w.folders.folders, w.notes.notes.length])
+  // đăng xuất: danh sách ghi chú về trước danh sách thư mục, ghi chú đầu tự mở — thư mục mất thì ghi chú cũng phải rời màn hình
+  const v = await reset(); v.folders.selectFolder('F'); v.notes.selectNote('nA'); v.folders.folders = []; await wait(5)
+  check('T9.3 thư mục đang mở biến mất: ghi chú của nó không nằm lại trên màn hình', v.notes.activeNoteId === null, v.notes.activeNoteId)
   arrive(w, 'B'); await w.folders.loadAll()
   check('T9.2 người khác đăng nhập: thư mục chờ gửi của người trước không hiện', w.folders.folders.length === 0, w.folders.folders)
 })

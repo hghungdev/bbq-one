@@ -22,6 +22,7 @@ async function swap(kind) {
     await typeAt(p, ' RIÊNG-A'); await wait(2700)
     if (kind !== 'mất mạng') { await add(p); await p.keyboard.type('Mới RIÊNG-A'); await p.keyboard.press('Enter'); await p.keyboard.type('thân RIÊNG-A'); await wait(2700) }
     await signOut(p); await wait(1500); await esc(p); await wait(1200)
+    ok(`${kind}: A vừa đăng xuất: màn hình không còn chữ của A`, !/RIÊNG-A|alpha|Bravo/.test(await seenText(p)), (await seenText(p)).slice(-200))
     A.refuse = null; A.down = false; await s.ctx.setOffline(false); await wait(200)
     const B = s.become('b', seedB), sent = []; const handle = B.handle; B.handle = (r) => { if (SECRET.test(r.request().postData() ?? '')) sent.push(r.request().url()); return handle(r) }
     await signIn(p, 'b@example.com', 300); await watch(p); await wait(7000)
