@@ -5,7 +5,7 @@ import type { Editor } from '@tiptap/core'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import { clearNoteDraft, saveNoteDraft, type DraftRef } from '@/services/noteDraft.service'
+import { clearNoteDraft, saveNoteDraft, type DraftRef, type NoteDraft } from '@/services/noteDraft.service'
 import { isRowMissingOnServerError } from '@/utils/syncConflict'
 import { isNetworkError } from '@/utils/networkErrors'
 import { useFoldersStore } from '@/stores/folders'
@@ -209,6 +209,30 @@ function holds(ref?: DraftRef): boolean {
   return draft?.noteId === ref.noteId || unsent?.noteId === ref.noteId || creatingIds.has(ref.noteId)
 }
 
+/** Y2: mọi chữ chưa lưu thuộc thư mục này (dạng đọc được, chỉ trong RAM) — store giữ hộ khi thư mục phải khóa vì bị đổi ở nơi khác. */
+function typedIn(folderId: string): NoteDraft[] {
+  const at = new Date().toISOString()
+  const out: NoteDraft[] = []
+  const bodyIds = new Set([...bodySaves.unsavedIds(), ...(heldId && heldDirty ? [heldId] : [])])
+  for (const bodyId of bodyIds) {
+    const noteId = notesStore.bodies.find((b) => b.id === bodyId)?.note_id
+    const content = bodyId === heldId && heldDirty ? editor.value?.getHTML() : bodySaves.unsaved(bodyId)
+    if (noteId && content !== undefined && folderOfBody(bodyId) === folderId) out.push({ kind: 'body', noteId, bodyId, content, base: bodyBases.get(bodyId), at })
+  }
+  const titleIds = new Set([...titleSaves.unsavedIds(), ...(titleNoteId && titleTimer !== null ? [titleNoteId] : [])])
+  for (const noteId of titleIds) {
+    const note = notesStore.notes.find((n) => n.id === noteId)
+    const title = noteId === titleNoteId && titleTimer !== null ? titleDraft.value.trim() : titleSaves.unsaved(noteId)
+    if (note?.folder_id === folderId && title) out.push({ kind: 'title', noteId, title, base: titleBases.get(noteId) ?? note.title, at })
+  }
+  for (const d of [draft, unsent]) {
+    if (!d || d.adopted || d.folderId !== folderId) continue
+    const typed = d.left ? { title: d.title, content: d.html } : { title: titleDraft.value.trim(), content: typedHtml() }
+    if (typed.title) out.push({ kind: 'new', noteId: d.noteId, bodyId: d.bodyId, ...typed, at })
+  }
+  return out
+}
+
 function scheduleSave(): void {
   cancelScheduledSave()
   saveTimer = setTimeout(() => void saveHeld(), 2000)
@@ -314,7 +338,7 @@ async function flushSave(): Promise<void> {
   void saveHeld()
   await Promise.all([bodySaves.retry(), titleSaves.retry()])
 }
-notesStore.setEditorFlush(flushSave, holds)
+notesStore.setEditorFlush(flushSave, holds, typedIn)
 
 // ── U40: tên ghi chú ngay trong khung soạn; bấm ＋ → nhập tên → ghi chú mới được tạo ──────────────────────────────
 
@@ -539,7 +563,8 @@ watch(
 /** Thư mục vừa khóa → quên mọi bản rõ còn treo của nó (chưa lưu được thì cũng không giữ). */
 watch(
   () => foldersStore.folders.filter((f) => secureStore.isFolderLocked(f.id)).map((f) => f.id).join(),
-  () => {
+  (ids, before) => {
+    for (const id of ids.split(',')) if (id && !before.includes(id)) notesStore.setAsideTyped(id)
     const locked = (folderId: string | null): boolean => !!folderId && secureStore.isFolderLocked(folderId)
     bodySaves.forget((id) => locked(folderOfBody(id)))
     titleSaves.forget((id) => locked(notesStore.notes.find((n) => n.id === id)?.folder_id ?? null))
@@ -555,6 +580,7 @@ watch(
   },
   (gone) => {
     if (!gone) return
+    if (draft) notesStore.setAsideTyped(draft.folderId)
     draft = null
     createTimer = stopTimer(createTimer)
     titleDraft.value = ''

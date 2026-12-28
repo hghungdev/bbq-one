@@ -65,7 +65,7 @@ function makeStore({ bodyFails = false, online = true, secure = false, serviceDe
     '@/services/notes.service': { notesService: { create: async (o) => { calls.push(['note', o.title]); if (serviceDelay) await serviceDelay; return row(o) }, update: async (id, p) => { calls.push(['updateNote', id, p]); return { ...p } }, delete: async (id) => { calls.push(['delete', id]) } } },
     '@/services/localFirst/localNotes.service': { localNotesService: {}, localNoteBodiesService: {} },
     '@/stores/folders': { useFoldersStore: () => ({ folders: [{ id: 'F', is_secure: secure }], alignActiveFolderToNoteFolder: () => {}, isSecureFolder: () => secure }) },
-    '@/stores/secureFolder': { useSecureFolderStore: () => ({ getKey: () => (secure ? KEY : null), decryptLoadedSecureRows: async () => {} }) },
+    '@/stores/secureFolder': { useSecureFolderStore: () => ({ getKey: () => (secure ? KEY : null), decryptLoadedSecureRows: async () => {}, followUndecided: async () => {}, isUndecided: () => false }) },
     '@/stores/accountCrypto': { useAccountCryptoStore: () => ({ fetched: true, isEnabled: () => false, getContentKey: () => null, getDekId: () => '', markActivity: () => {}, decryptLoadedAccountRows: async () => {} }) },
     '@/stores/auth': { useAuthStore: () => ({ isAuthenticated: signedIn }) },
     '@/utils/secureCrypto': { encryptField: enc, encryptFieldV2: enc, decryptField: async (v) => v.replace(/^enc\((.*)\)$/, '$1'), isEncryptedEnvelope: (v) => /^enc\(/.test(v) },

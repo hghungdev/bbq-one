@@ -6,6 +6,7 @@ import RetroButton from '@/components/ui/RetroButton.vue'
 import RetroInput from '@/components/ui/RetroInput.vue'
 import { useSecureFolderStore } from '@/stores/secureFolder'
 import { useLangStore } from '@/stores/uiLang'
+import type { I18nKey } from '@/i18n/en'
 
 const props = defineProps<{
   open: boolean
@@ -44,6 +45,13 @@ watch(
   },
 )
 
+const KNOWN_ERRORS: Record<string, I18nKey> = {
+  'Wrong passphrase': 'secureFolder.err.wrong',
+  'Current passphrase is wrong': 'secureFolder.err.wrongCurrent',
+  'Passphrases do not match': 'secureFolder.err.mismatch',
+  'New passphrases do not match': 'secureFolder.err.mismatch',
+}
+
 async function submit(): Promise<void> {
   if (busy.value) return
   error.value = ''
@@ -70,10 +78,19 @@ async function submit(): Promise<void> {
     emit('done')
     emit('close')
   } catch (e) {
-    error.value = e instanceof Error ? e.message : t('common.operationFailed')
+    const message = e instanceof Error ? e.message : ''
+    const known = KNOWN_ERRORS[message]
+    error.value = known ? t(known) : message || t('common.operationFailed')
+    // Như hộp đăng nhập (U41): sai mật khẩu thì xóa, nhập lại từ đầu.
+    if (known === 'secureFolder.err.mismatch') confirmPassword.value = ''
+    else if (known && props.mode === 'change') oldPassword.value = ''
+    else if (known) password.value = ''
   } finally {
     busy.value = false
   }
+  if (!error.value) return
+  await nextTick()
+  if (oldPassword.value === '' || password.value === '') firstInputRef.value?.focus()
 }
 
 function onPanelKeydown(e: KeyboardEvent): void {
@@ -133,7 +150,6 @@ const titleText = (): string => {
             ref="firstInputRef"
             v-model="oldPassword"
             type="password"
-            :placeholder="t('secureFolder.placeholder')"
             autocomplete="off"
             :disabled="busy"
           />
@@ -152,7 +168,6 @@ const titleText = (): string => {
           ref="firstInputRef"
           v-model="password"
           type="password"
-          :placeholder="t('secureFolder.placeholder')"
           autocomplete="off"
           :disabled="busy"
           @keydown.enter.prevent="submit"
@@ -162,7 +177,6 @@ const titleText = (): string => {
           id="secure-pw"
           v-model="password"
           type="password"
-          :placeholder="t('secureFolder.placeholder')"
           autocomplete="off"
           :disabled="busy"
         />
@@ -173,7 +187,6 @@ const titleText = (): string => {
             id="secure-confirm"
             v-model="confirmPassword"
             type="password"
-            :placeholder="t('secureFolder.placeholder')"
             autocomplete="off"
             :disabled="busy"
             @keydown.enter.prevent="submit"

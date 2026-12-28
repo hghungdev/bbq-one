@@ -34,6 +34,12 @@ export async function wroteBefore(table: GuardedTable, id: string, row: Row, own
   return sentByWindow((await readWrites(id)).find((w) => (timed ? isOwn(w, print, row.updated_at) : !w.base && w.print === print)), owner)
 }
 
+/** Nơi này từng thấy đúng nội dung này (tự gửi, hoặc bắt đầu sửa từ nó)? */
+export async function knewBefore(table: GuardedTable, id: string, row: object): Promise<boolean> {
+  const print = await printOf(valuesOf(table, row))
+  return (await readWrites(id)).some((w) => w.print === print)
+}
+
 /**
  * Cập nhật có so giờ. Máy chủ báo giờ khác thì tải hàng đó về rồi mới kết luận (R1):
  * - đã có đúng thứ định ghi → xong, không phải xung đột;
@@ -92,7 +98,11 @@ export async function guardedUpdate<T extends Row>(o: {
     if (attempt) await forgetWrite(id, attempt.sending)
     // W2: thư mục được bảo mật ở nơi khác mà ở đây chưa biết → chữ đọc được không bao giờ ghi đè lên bản mã.
     const next = valuesOf(table, target(options.background ? row : fresh))
-    if (there.some((v, i) => isFolderEnvelope(v) && typeof next[i] === 'string' && !isFolderEnvelope(next[i]))) throw new FolderSealedError()
+    if (there.some((v, i) => isFolderEnvelope(v) && typeof next[i] === 'string' && !isFolderEnvelope(next[i]))) {
+      // Y5: ở đây đã chuyển ghi chú đi mà thư mục cũ của nó mới bị bảo mật → mở khóa thư mục nào cũng không gửi được nữa: hai nơi cùng sửa.
+      const moved = options.background && table === 'notes' && (fresh as { folder_id?: unknown }).folder_id !== (row as { folder_id?: unknown }).folder_id
+      throw moved ? new SyncConflictError() : new FolderSealedError()
+    }
     if (options.background) {
       const book = await readWrites(id)
       const [theirs, mine] = [await printOf(there), await printOf(valuesOf(table, target(row)))]

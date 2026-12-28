@@ -7,6 +7,7 @@ export interface SaveQueue {
   save(id: string, value: string): Promise<void>
   unsaved(id: string): string | undefined
   hasUnsaved(): boolean
+  unsavedIds(): string[]
   /** Thử ghi lại mọi bản còn treo (lượt trước lỗi). */
   retry(): Promise<void>
   /** Quên bản còn treo (thư mục vừa khóa: không giữ bản rõ trong bộ nhớ). */
@@ -59,6 +60,7 @@ export function createSaveQueue(options: {
     },
     unsaved: (id) => waiting.get(id),
     hasUnsaved: () => waiting.size > 0,
+    unsavedIds: () => [...waiting.keys()],
     async retry() {
       await Promise.all([...waiting.keys()].map(start))
     },

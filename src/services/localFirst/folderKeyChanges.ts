@@ -5,8 +5,8 @@ import type { Folder } from '@/types'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import { isEncryptedEnvelope } from '@/utils/secureCrypto'
 import { fetchAllRows } from '@/utils/supabaseFetchAll'
-import { nextLocalUpdatedAt } from '@/utils/syncConflict'
-import { NOTES_CACHE_LOCK, withWebLock } from '@/utils/webLock'
+import { backupsWith, nextLocalUpdatedAt } from '@/utils/syncConflict'
+import { CONFLICT_BACKUPS_LOCK, NOTES_CACHE_LOCK, withWebLock } from '@/utils/webLock'
 
 /**
  * W1–W3 — sổ các lần đổi khóa thư mục đã gửi mà chưa nghe trả lời. Máy chủ chỉ đổi khóa cho ghi chú nó đang có; ghi chú (hay lần sửa) chưa gửi thì máy này phải
@@ -18,7 +18,7 @@ type Change = Omit<RekeyPayload, 'unsent'> & { unsent: Record<string, string>; o
 export type SecureFolderRow = Pick<Folder, 'id' | 'secure_salt'>
 
 /** Quá chừng này mà máy chủ vẫn giữ khóa cũ = nó không nhận lần đổi đó. */
-const GIVE_UP_MS = 120_000
+export const GIVE_UP_MS = 120_000
 
 type Row = { id: string; updated_at: string; synced_at?: string | null } & Record<string, unknown>
 
@@ -62,6 +62,12 @@ async function withNewKey(changes: readonly Change[]): Promise<Record<string, Ro
   return next
 }
 
+/** Đổi kho theo sổ. Y4: bản cất trong hộp xung đột đi chung một lần ghi. */
+function withStores<T>(fn: (stores: (changes: readonly Change[]) => Promise<Record<string, unknown[]>>) => Promise<T>): Promise<T> {
+  const stores = async (changes: readonly Change[]): Promise<Record<string, unknown[]>> => ({ ...(await withNewKey(changes)), ...(await backupsWith(Object.assign({}, ...changes.map((c) => c.copies)))) })
+  return withWebLock(NOTES_CACHE_LOCK, () => withWebLock(CONFLICT_BACKUPS_LOCK, () => fn(stores)))
+}
+
 /** Ghi vào sổ trước khi gọi máy chủ — chỉ những hàng chưa gửi. */
 export async function noteKeyChange(owner: string, p: RekeyPayload): Promise<void> {
   const unsent = p.unsent ?? {}
@@ -72,11 +78,24 @@ export async function noteKeyChange(owner: string, p: RekeyPayload): Promise<voi
 
 /** Máy chủ đã đổi khóa: đổi mọi kho trên máy và xóa sổ trong MỘT lần ghi. */
 export async function keyChangeDone(owner: string, p: RekeyPayload): Promise<void> {
-  await withWebLock(NOTES_CACHE_LOCK, async () => {
+  await withStores(async (stores) => {
     const left = (await readChanges()).filter((c) => c.owner !== owner || c.folderId !== p.folderId)
-    const stores = await withNewKey([{ ...p, unsent: p.unsent ?? {}, owner, at: Date.now() }])
-    await chrome.storage.local.set({ ...stores, [BBQ_FOLDER_KEY_CHANGES_KEY]: left })
+    await chrome.storage.local.set({ ...(await stores([{ ...p, unsent: p.unsent ?? {}, owner, at: Date.now() }])), [BBQ_FOLDER_KEY_CHANGES_KEY]: left })
   })
+}
+
+/**
+ * Y3: lần đổi khóa chưa ngã ngũ mà người dùng viết tiếp → bản mã mới trong sổ phải theo kịp, không thì lúc ngã ngũ chữ mới bị bản cũ hơn thay. `rows` đã mang khóa mới.
+ * Trả false = sổ không còn lần đổi này. Gọi khi đang giữ NOTES_CACHE_LOCK.
+ */
+export async function amendKeyChange(salt: string, rows: Pick<Change, 'notes' | 'bodies' | 'unsent'>): Promise<boolean> {
+  const all = await readChanges()
+  const mine = all.find((c) => c.secure.salt === salt)
+  if (!mine) return false
+  const join = <T extends { id: string }>(before: T[], now: T[]): T[] => [...before.filter((r) => !now.some((x) => x.id === r.id)), ...now]
+  const next: Change = { ...mine, notes: join(mine.notes, rows.notes), bodies: join(mine.bodies, rows.bodies), unsent: { ...mine.unsent, ...rows.unsent } }
+  await chrome.storage.local.set({ [BBQ_FOLDER_KEY_CHANGES_KEY]: all.map((c) => (c === mine ? next : c)) })
+  return true
 }
 
 /** Máy chủ nói rõ là không nhận. */
@@ -92,7 +111,7 @@ export async function keyChangeRefused(owner: string, p: RekeyPayload): Promise<
  */
 export async function settleKeyChanges(owner: string, onServer: readonly SecureFolderRow[]): Promise<ReadonlySet<string>> {
   if ((await readChanges()).length === 0) return new Set()
-  return withWebLock(NOTES_CACHE_LOCK, async () => {
+  return withStores(async (stores) => {
     const all = await readChanges()
     const saltThere = new Map(onServer.map((f) => [f.id, f.secure_salt]))
     const mine = all.filter((c) => c.owner === owner)
@@ -100,7 +119,7 @@ export async function settleKeyChanges(owner: string, onServer: readonly SecureF
     const settled = new Set(done.map((c) => c.folderId))
     const open = mine.filter((c) => !settled.has(c.folderId) && Math.abs(Date.now() - c.at) < GIVE_UP_MS)
     if (open.length < mine.length) {
-      await chrome.storage.local.set({ ...(await withNewKey(done)), [BBQ_FOLDER_KEY_CHANGES_KEY]: all.filter((c) => c.owner !== owner || open.includes(c)) })
+      await chrome.storage.local.set({ ...(await stores(done)), [BBQ_FOLDER_KEY_CHANGES_KEY]: all.filter((c) => c.owner !== owner || open.includes(c)) })
     }
     return new Set(open.map((c) => c.folderId))
   })

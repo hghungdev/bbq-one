@@ -57,10 +57,16 @@ async function submit(): Promise<void> {
     emit('done')
     emit('close')
   } catch (e) {
-    error.value = e instanceof Error ? e.message : t('common.operationFailed')
+    // U41: sai mật khẩu thì xóa, nhập lại từ đầu.
+    const wrong = e instanceof Error && e.message === 'Wrong passphrase'
+    if (wrong) password.value = ''
+    error.value = wrong ? t('secureFolder.err.wrong') : e instanceof Error ? e.message : t('common.operationFailed')
   } finally {
     busy.value = false
   }
+  if (!error.value || mode.value !== 'passphrase') return
+  await nextTick()
+  firstInputRef.value?.focus()
 }
 
 function onPanelKeydown(e: KeyboardEvent): void {
@@ -108,7 +114,6 @@ function onClose(): void {
             ref="firstInputRef"
             v-model="password"
             type="password"
-            :placeholder="t('secureFolder.placeholder')"
             autocomplete="off"
             :disabled="busy"
             @keydown.enter.prevent="submit"

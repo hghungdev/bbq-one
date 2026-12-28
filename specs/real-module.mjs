@@ -35,6 +35,18 @@ const REAL = {
   '@/utils/storage': 'utils/storage',
   '@/types/localFirst': 'types/localFirst',
 }
+/** QC6: những thứ store thư mục bảo mật dùng quanh lần đổi khóa, cho file test chỉ xét bản thân lần đổi khóa (kịch bản thật: QC5, QC6). */
+export const AROUND_REKEY = {
+  '@/services/guardedUpdate': { rememberRow: async () => '' },
+  '@/services/localFirst/folderKeyChanges': { amendKeyChange: async () => false, GIVE_UP_MS: 120_000 },
+  '@/services/noteDraft.service': { resealDrafts: async () => {} },
+  '@/stores/accountCrypto': { useAccountCryptoStore: () => ({ isEnabled: () => false, getContentKey: () => null, getDekId: () => 'k1' }) },
+  '@/stores/auth': { useAuthStore: () => ({ isAuthenticated: false, user: null }) },
+  '@/utils/syncConflict': { listConflictBackups: async () => [], backupsWith: async () => ({}) },
+  '@/utils/webLock': { withWebLock: (_n, fn) => fn(), CONFLICT_BACKUPS_LOCK: 'x' },
+}
+export const NOTES_AROUND_REKEY = { flushEditor: async () => {}, setAsideTyped() {}, releaseTyped() {}, keepServerEdits: async () => {} }
+
 const loaded = new WeakMap()
 function nested(s, req) {
   if (s.startsWith('@/constants/')) return realModule(s, req)

@@ -12,6 +12,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { AROUND_REKEY, NOTES_AROUND_REKEY } from './real-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(ROOT, 'package.json'))
@@ -73,12 +74,14 @@ let applyFails = false
 const foldersState = vue.reactive({ folders: [], reorderFoldersByUpdated() {}, async persistCache() {}, async loadAll() {} })
 let storeRef = null
 const notesState = vue.reactive({
+  ...NOTES_AROUND_REKEY,
   notes: [], bodies: [], persistCalls: 0,
   bodiesForNote(id) { return this.bodies.filter((b) => b.note_id === id) },
   async loadAll() { if (storeRef) await storeRef.decryptLoadedSecureRows() },
   async persistCache() { this.persistCalls++ },
 })
 const rekeyMock = {
+  RekeyUndecidedError: class extends Error {},
   secureRekeyService: {
     async apply(p) {
       applyCalls.push(JSON.parse(JSON.stringify(p)))
@@ -106,6 +109,7 @@ const storeMod = tryLoad('src/stores/secureFolder.ts', {
   '@/stores/notes': { useNotesStore: () => notesState },
   '@/services/autoSync.service': { scheduleAutoSync: () => {} },
   '@/services/localFirst/pushGate': { withPushPaused: (fn) => fn() },
+  ...AROUND_REKEY,
   '@/services/sync.service': { isRowDirty: () => false },
   '@/utils/secureCache': { sealMemoId: { noteTitle: String, bodyLabel: String, bodyContent: String }, openSealedField: (key, _id, env) => C.decryptField(env, key) },
   '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },
@@ -234,9 +238,10 @@ const SVC = tryLoad('src/services/secureRekey.service.ts', {
   '@/services/localFirst/authMode': { isAuthenticated: async () => authed, getCurrentUserId: async () => 'A' },
   '@/services/localFirst/folderKeyChanges': tryLoad('src/services/localFirst/folderKeyChanges.ts', {
     '@/constants/storage': loadTs('src/constants/storage.ts'), '@/types/localFirst': loadTs('src/types/localFirst.ts'), '@/services/supabase': { supabase: {} }, '@/utils/secureCrypto': C,
-    '@/utils/supabaseFetchAll': {}, '@/utils/syncConflict': { nextLocalUpdatedAt: () => T }, '@/utils/webLock': { withWebLock: (_n, fn) => fn() },
+    '@/utils/supabaseFetchAll': {}, '@/utils/syncConflict': { nextLocalUpdatedAt: () => T, backupsWith: async () => ({}) }, '@/utils/webLock': { withWebLock: (_n, fn) => fn() },
   }),
   '@/utils/withTimeout': { withTimeout: (p) => p },
+  '@/utils/syncConflict': { backupsWith: async () => ({}) }, '@/utils/webLock': { withWebLock: (_n, fn) => fn() },
   '@/types/localFirst': { LOCAL_STORAGE_KEYS: { folders: 'bbqone_local_folders', notes: 'bbqone_local_notes', noteBodies: 'bbqone_local_note_bodies' } },
 })
 const svc = SVC.secureRekeyService

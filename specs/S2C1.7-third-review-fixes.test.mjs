@@ -269,7 +269,7 @@ notesStore = loadTs('src/stores/notes.ts', {
   '@/services/notes.service': { notesService, filterNotesBySubstring: () => [] },
   '@/services/localFirst/localNotes.service': localNotes,
   '@/stores/folders': { useFoldersStore: () => ({ folders: [], isSecureFolder: () => false }) },
-  '@/stores/secureFolder': { useSecureFolderStore: () => ({ getKey: () => null, decryptLoadedSecureRows: async () => {} }) },
+  '@/stores/secureFolder': { useSecureFolderStore: () => ({ getKey: () => null, decryptLoadedSecureRows: async () => {}, followUndecided: async () => {}, isUndecided: () => false }) },
   '@/stores/accountCrypto': { useAccountCryptoStore: () => accountStore() },
   // Cờ đăng nhập lấy từ auth store THẬT (đúng thứ router điền vào).
   '@/stores/auth': { useAuthStore: () => authStore() },

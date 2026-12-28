@@ -3,6 +3,8 @@ import { getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMod
 import { keyChangeDone, keyChangeRefused, noteKeyChange } from '@/services/localFirst/folderKeyChanges'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import type { Folder } from '@/types'
+import { backupsWith } from '@/utils/syncConflict'
+import { CONFLICT_BACKUPS_LOCK, withWebLock } from '@/utils/webLock'
 import { withTimeout } from '@/utils/withTimeout'
 
 /**
@@ -20,7 +22,12 @@ export interface RekeyPayload {
   bodies: { id: string; label: string; content: string }[]
   /** Hàng chưa gửi (kể cả lần sửa sau cùng của hàng đã có trên máy chủ): id → giờ sửa. Máy chủ không đổi khóa giúp chúng được. */
   unsent?: Record<string, string>
+  /** Y4: bản cất trong hộp xung đột (chỉ có trên máy này): id bản cất → các trường đã mang khóa mới. */
+  copies?: Record<string, Record<string, string>>
 }
+
+/** Y3: gọi hỏng mà không biết máy chủ đã nhận hay chưa. */
+export class RekeyUndecidedError extends Error {}
 
 export interface RekeyRowMeta {
   id: string
@@ -72,11 +79,14 @@ async function applyLocal(p: RekeyPayload): Promise<RekeyResult> {
   })
 
   // MỘT lô ghi cho cả ba mảng.
-  await chrome.storage.local.set({
-    [LOCAL_STORAGE_KEYS.folders]: nextFolders,
-    [LOCAL_STORAGE_KEYS.notes]: nextNotes,
-    [LOCAL_STORAGE_KEYS.noteBodies]: nextBodies,
-  })
+  await withWebLock(CONFLICT_BACKUPS_LOCK, async () =>
+    chrome.storage.local.set({
+      [LOCAL_STORAGE_KEYS.folders]: nextFolders,
+      [LOCAL_STORAGE_KEYS.notes]: nextNotes,
+      [LOCAL_STORAGE_KEYS.noteBodies]: nextBodies,
+      ...(await backupsWith(p.copies)),
+    }),
+  )
   const meta = (row: LocalRow): RekeyRowMeta => ({ id: row.id, updated_at: now, synced_at: (row.synced_at as string | null) ?? null })
   return {
     folder: { ...(nextFolders[fi] as unknown as Folder), user_id: '' },
@@ -117,7 +127,8 @@ export const secureRekeyService = {
         const there = await folderOnServer(p.folderId)
         if (there?.secure_salt !== p.secure.salt) {
           // Có mã lỗi = máy chủ đã từ chối. Không có = chưa biết, nó có thể nhận muộn → để trong sổ.
-          if (there !== undefined && error.code) await keyChangeRefused(owner, p)
+          if (there === undefined || !error.code) throw new RekeyUndecidedError(error.message)
+          await keyChangeRefused(owner, p)
           throw new Error(error.message || 'Rekey failed')
         }
         await keyChangeDone(owner, p)

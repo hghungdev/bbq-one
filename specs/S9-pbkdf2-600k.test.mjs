@@ -12,6 +12,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { AROUND_REKEY, NOTES_AROUND_REKEY } from './real-module.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(ROOT, 'package.json'))
@@ -97,6 +98,7 @@ globalThis.chrome = { storage: { onChanged: { addListener: (fn) => storageListen
 /** Như store thật: nạp lại = giải mã đè (S1) cho thư mục đang mở → RAM giữ BẢN RÕ khi thư mục mở. */
 let storeRef = null
 const notesState = vue.reactive({
+  ...NOTES_AROUND_REKEY,
   notes: [],
   bodies: [],
   loadAllCalls: 0,
@@ -134,6 +136,7 @@ const mocks = {
   '@/stores/notes': { useNotesStore: () => notesState },
   '@/services/autoSync.service': { scheduleAutoSync: () => {} },
   '@/services/localFirst/pushGate': { withPushPaused: (fn) => fn() },
+  ...AROUND_REKEY,
   '@/services/sync.service': { isRowDirty: () => false },
   '@/utils/secureCache': { sealMemoId: { noteTitle: String, bodyLabel: String, bodyContent: String }, openSealedField: (key, _id, env) => C.decryptField(env, key) },
   '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },
@@ -142,6 +145,7 @@ const mocks = {
   // SEC-13 (2.3.1): đổi khóa đi qua MỘT lần secureRekeyService.apply — mock ghi vào CÙNG folderUpdates / noteUpdates và phát
   // onChanged như local-first (chỉ vá mock, không đổi assertion).
   '@/services/secureRekey.service': {
+    RekeyUndecidedError: class extends Error {},
     secureRekeyService: {
       async apply(p) {
         const f = foldersState.folders.find((x) => x.id === p.folderId)
@@ -260,8 +264,8 @@ if (!storeMod.useSecureFolderStore) {
     ramPlainBefore === 'A' && wrongOld !== null && writesWrong === 0 && chErr === null && serverPlain === 'A' &&
       notesState.notes.find((n) => n.id === 'n3')?.title === 'A' && notesState.persistCalls > 0,
     `ramBefore=${ramPlainBefore} wrongOld=${wrongOld} writesWrong=${writesWrong} err=${chErr} server=${serverPlain} ram=${notesState.notes.find((n) => n.id === 'n3')?.title}`)
-  check('S9.3b đổi mật khẩu → 600.000 vòng; ngay sau đó khóa mới dùng được, không bị chốt salt khóa nhầm (kể cả khi chính lần ghi này phát onChanged trước setKey → không nạp lại thư mục)',
-    selfReloads === 0 && chErr === null && chUpd?.pbkdf2_iterations === 600_000 && S.getKey('f3') !== null && sc('f3') === false && S.isFolderLocked('f3') === false,
+  check('S9.3b đổi mật khẩu → 600.000 vòng; ngay sau đó khóa mới dùng được, không bị chốt salt khóa nhầm (kể cả khi chính lần ghi này phát onChanged trước setKey → không nạp lại thư mục nữa; QC6: chỉ một lần tải lại trước khi đổi)',
+    selfReloads === 1 && chErr === null && chUpd?.pbkdf2_iterations === 600_000 && S.getKey('f3') !== null && sc('f3') === false && S.isFolderLocked('f3') === false,
     chErr ?? `selfReloads=${selfReloads} upd=${JSON.stringify(chUpd)} getKey=${S.getKey('f3') ? 'ok' : 'null'} saltChanged=${sc('f3')}`)
 
   // S9.6 nâng cấp do người dùng bấm: giữ mật khẩu cũ (kể cả < 10 ký tự), sai mật khẩu → không ghi gì

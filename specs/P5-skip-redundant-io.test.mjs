@@ -146,7 +146,7 @@ try {
     '@/services/notes.service': { notesService: { getAll: async () => server.notes.map(clone), searchFullText: async () => [] } },
     '@/services/localFirst/localNotes.service': { localNoteBodiesService: {}, localNotesService: {} },
     '@/stores/folders': { useFoldersStore: () => ({ folders: [], isSecureFolder: () => false, alignActiveFolderToNoteFolder() {} }) },
-    '@/stores/secureFolder': { useSecureFolderStore: () => ({ getKey: () => null, decryptLoadedSecureRows: async () => {} }) },
+    '@/stores/secureFolder': { useSecureFolderStore: () => ({ getKey: () => null, decryptLoadedSecureRows: async () => {}, followUndecided: async () => {}, isUndecided: () => false }) },
     '@/stores/accountCrypto': {
       useAccountCryptoStore: () => ({ fetched: true, decryptLoadedAccountRows: async () => {}, getContentKey: () => null, getDekId: () => null }),
     },

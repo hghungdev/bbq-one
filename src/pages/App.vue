@@ -62,7 +62,7 @@
     removeConflictBackup,
     type ConflictBackupEntry,
   } from '@/utils/syncConflict'
-  import { decryptField, isEncryptedEnvelope } from '@/utils/secureCrypto'
+  import { isEncryptedEnvelope } from '@/utils/secureCrypto'
   import {
     ACCOUNT_DEK_SESSION_KEY,
     ACCOUNT_STATUS_SESSION_KEY,
@@ -267,6 +267,9 @@
   const noteEditorRef = ref<InstanceType<typeof NoteEditor> | null>(null)
 
   const loadErrorLine = computed(() => {
+    // Y2: thư mục phải khóa vì bị đổi ở nơi khác mà ở đây còn chữ đang gõ.
+    const waiting = folders.folders.find((f) => notes.typedWaiting.has(f.id))
+    if (waiting) return t('notes.typedWaits', { folder: waiting.name })
     const raw = (notes.loadError || folders.loadError)?.trim()
     if (!raw) return ''
     if (/failed to fetch|networkerror|network request failed/i.test(raw)) {
@@ -598,7 +601,7 @@
   const signOutLosesText = ref(false)
 
   async function onLogout(): Promise<void> {
-    await notes.flushEditor(15_000)
+    await Promise.all([notes.flushEditor(15_000), calendarEvents.flush(15_000)])
     if (notes.editorHoldsDraft() || (await readNoteDrafts(undefined, true)).length > 0) signOutLosesText.value = true
     else await signOutNow()
   }
@@ -636,9 +639,9 @@
 
   // QC1: mở khóa thư mục → nháp và bản xung đột của nó giờ mới đọc được.
   watch(
-    () => folders.folders.filter((f) => f.is_secure && !secure.isFolderLocked(f.id)).map((f) => f.id).join(),
-    (open, before) => {
-      if (open.length <= before.length) return
+    () => [folders.folders.filter((f) => f.is_secure && !secure.isFolderLocked(f.id)).length, secure.unlocks],
+    ([open, unlocks], [openBefore, unlocksBefore]) => {
+      if (open <= openBefore && unlocks === unlocksBefore) return
       void maybeRestoreNoteDraft().then(() => maybeShowConflictBackups())
     },
   )
@@ -752,15 +755,10 @@
       }
       const row = { ...entry.row }
       const folderId = conflictFolderId(entry)
-      const key = folders.isSecureFolder(folderId) ? secure.getKey(folderId!) : account.getContentKey()
       for (const field of ['title', 'label', 'content'] as const) {
         const value = row[field]
-        if (!key || typeof value !== 'string' || !isEncryptedEnvelope(value)) continue
-        try {
-          row[field] = await decryptField(value, key)
-        } catch {
-          /* key khác / hỏng → giữ envelope, entry thành không-Restore-được */
-        }
+        // Đang khóa, khóa khác hoặc hỏng → giữ envelope, entry thành không-Restore-được.
+        if (typeof value === 'string') row[field] = await notes.openText(folderId, value).catch(() => value)
       }
       out.push({ ...entry, row })
     }

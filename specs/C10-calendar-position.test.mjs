@@ -42,7 +42,7 @@ check(
 console.log('\nC10 — static: createEvent dùng Math.max(...position)')
 
 const calSrc = fs.readFileSync(CAL_STORE, 'utf8')
-const createBlock = calSrc.match(/async function createEvent[\s\S]*?^  \}/m)?.[0] ?? ''
+const createBlock = calSrc.match(/async function createNow[\s\S]*?^  \}/m)?.[0] ?? ''
 
 check(
   'C10.4 calendarEvents.ts createEvent dùng max(position)+1',

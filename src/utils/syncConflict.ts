@@ -169,6 +169,12 @@ async function readAllConflictBackups(): Promise<ConflictBackupEntry[]> {
   }
 }
 
+/** Y4: các bản cất sau khi thay `fields` (id bản cất → trường mới) — để nơi đổi khóa thư mục ghi chung MỘT lần với các kho khác. Gọi khi đang giữ CONFLICT_BACKUPS_LOCK. */
+export async function backupsWith(fields: Readonly<Record<string, Record<string, string>>> = {}): Promise<Record<string, ConflictBackupEntry[]>> {
+  if (Object.keys(fields).length === 0) return {}
+  return { [BBQ_CONFLICT_BACKUPS_KEY]: (await readAllConflictBackups()).map((e) => (fields[e.id] ? { ...e, row: { ...e.row, ...fields[e.id] } } : e)) }
+}
+
 export async function removeConflictBackup(id: string): Promise<void> {
   try {
     await withWebLock(CONFLICT_BACKUPS_LOCK, async () => {

@@ -25,7 +25,7 @@ try {
   check('U43.3 hạn chờ: đăng xuất 5 giây, đọc 15, đăng nhập 20, ghi 12 + 1 giây mỗi 50 KB', calls.join() === '5000,15000,20000,14000', calls.join())
 } catch (e) { check('U43 chạy code thật', false, e.message) }
 const app = read('pages', 'App.vue'), notes = read('stores', 'notes.ts')
-check('U43.4 tự khóa 3 giây, chỉ đăng xuất 15 giây', /await notes\.flushEditor\(3_000\)/.test(app) && /async function onLogout\(\): Promise<void> \{\s*await notes\.flushEditor\(15_000\)/.test(app) && (app.match(/flushEditor\(/g) ?? []).length === 2)
+check('U43.4 tự khóa 3 giây, chỉ đăng xuất 15 giây', /await notes\.flushEditor\(3_000\)/.test(app) && /async function onLogout\(\): Promise<void> \{\s*await Promise\.all\(\[notes\.flushEditor\(15_000\)/.test(app) && (app.match(/flushEditor\(/g) ?? []).length === 2)
 check('U43.5 đăng xuất: cờ ghi xong rồi mới nạp lại kho trên máy, cả ba kho', /await persistLoggedInForContextMenu\(false\)/.test(read('stores', 'auth.ts')) && (app.match(/loadAll\(signedOut\)/g) ?? []).length === 3 && ['folders', 'notes', 'calendarEvents'].every((s) => /if \(!isOnline\(\) && !signedOut\) return/.test(read('stores', `${s}.ts`))))
 check('U43.6 xóa trong lúc tải không hiện lại; khóa thư mục giữa lúc lưu giữ bản mã hóa', /mergeFreshWithDirtyLocal\(keptNotes/.test(notes) && /mergeFreshWithDirtyLocal\(keptBodies/.test(notes) && /folderKeyGone \|\|/.test(notes))
 check('U43.7 hộp chuyển thư mục đóng được khi máy chủ treo', !/function closeMoveModal\(\): void \{\s*if \(busy/.test(read('components', 'layout', 'NoteList.vue')))

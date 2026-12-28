@@ -196,7 +196,21 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
     }
   }
 
-  async function createEvent(input: CalendarEventCreateInput): Promise<CalendarEvent> {
+  /** Y7: lượt tạo / sửa đang gửi. */
+  const sending = new Set<Promise<unknown>>()
+  function track<T>(run: Promise<T>): Promise<T> {
+    sending.add(run)
+    const done = (): boolean => sending.delete(run)
+    run.then(done, done)
+    return run
+  }
+  /** Chờ gửi xong trước khi đăng xuất; tối đa `maxMs`. */
+  async function flush(maxMs: number): Promise<void> {
+    if (sending.size > 0) await Promise.race([Promise.allSettled([...sending]), new Promise((resolve) => setTimeout(resolve, maxMs))])
+  }
+
+  const createEvent = (input: CalendarEventCreateInput): Promise<CalendarEvent> => track(createNow(input))
+  async function createNow(input: CalendarEventCreateInput): Promise<CalendarEvent> {
     const dayKey = normalizeLocalDateKey(input.event_date)
     const siblings = eventsForDate(dayKey)
     if (siblings.length >= CALENDAR_MAX_EVENTS_PER_DAY) {
@@ -239,7 +253,8 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
    * Ngày đã đủ CALENDAR_MAX_EVENTS_PER_DAY → bỏ qua, báo lại trong `skipped`. Lỗi khác → dừng và
    * ném như tạo đơn lẻ (các lần đã tạo giữ nguyên).
    */
-  async function createRecurringEvents(
+  const createRecurringEvents = (input: CalendarEventCreateInput, rule: { freq: RecurrenceFreq; count: number }): Promise<{ created: CalendarEvent[]; skipped: string[] }> => track(createSeries(input, rule))
+  async function createSeries(
     input: CalendarEventCreateInput,
     rule: { freq: RecurrenceFreq; count: number },
   ): Promise<{ created: CalendarEvent[]; skipped: string[] }> {
@@ -265,7 +280,8 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
     return { created, skipped }
   }
 
-  async function updateEvent(id: string, updates: CalendarEventUpdateInput): Promise<void> {
+  const updateEvent = (id: string, updates: CalendarEventUpdateInput): Promise<void> => track(updateNow(id, updates))
+  async function updateNow(id: string, updates: CalendarEventUpdateInput): Promise<void> {
     const row = events.value.find((e) => e.id === id)
     if (!row) return
     // Danh sách có thể đổi trong lúc chờ máy chủ → thay đúng sự kiện theo id, không theo vị trí cũ.
@@ -474,6 +490,7 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
     clearCalendarSearch,
     calendarSearchMatches,
     loadAll,
+    flush,
     forgetRows,
     hydrateFromCache,
     persistCache,

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { BBQ_DATA_OWNER_USER_ID_KEY, NOTE_BODIES_CACHE_KEY, NOTES_CACHE_KEY } from '@/constants/storage'
+import { knewBefore } from '@/services/guardedUpdate'
 import { rememberNoteBase } from '@/services/ownWrites.service'
 import { trackRowsOwner } from '@/services/localFirst/rowsOwner'
 import { noteBodiesService } from '@/services/noteBodies.service'
@@ -15,7 +16,7 @@ import { useSecureFolderStore } from '@/stores/secureFolder'
 import { useAccountCryptoStore } from '@/stores/accountCrypto'
 import { useAuthStore } from '@/stores/auth'
 import type { Note, NoteBody } from '@/types'
-import { decryptField, encryptField, encryptFieldV2, isEncryptedEnvelope, openSealedText } from '@/utils/secureCrypto'
+import { decryptField, encryptField, encryptFieldV2, isEncryptedEnvelope, isFolderEnvelope, openSealedText } from '@/utils/secureCrypto'
 import { withTimeout } from '@/utils/withTimeout'
 import { isNetworkError, isSessionGoneError } from '@/utils/networkErrors'
 import { FolderSealedError, isSyncConflictError, nextLocalUpdatedAt, stashConflictBackup } from '@/utils/syncConflict'
@@ -31,7 +32,7 @@ import { filterNotesByText } from '@/utils/noteSearch'
 import { sameRows } from '@/utils/rowsEqual'
 import { textCovers } from '@/utils/text'
 import { NOTES_CACHE_LOCK, withWebLock } from '@/utils/webLock'
-import type { DraftRef } from '@/services/noteDraft.service'
+import { saveNoteDraft, type DraftRef, type NoteDraft } from '@/services/noteDraft.service'
 
 const NETWORK_LOAD_MS = 12_000
 
@@ -305,6 +306,7 @@ export const useNotesStore = defineStore('notes', () => {
       const [written, here] = [new Set(out.map((r) => r.id)), new Set(shown.map((r) => r.id))]
       return [...out, ...disk.filter((r) => isRowDirty(r) && here.has(r.id) && !written.has(r.id))]
     }
+    await secure.followUndecided(shownNotes, shownBodies)
     await safeCacheWrite(
       {
         [NOTES_CACHE_KEY]: stays(sealed.notes, shownNotes, diskNotes),
@@ -387,12 +389,16 @@ export const useNotesStore = defineStore('notes', () => {
     notes.value = []
     bodies.value = []
     lastOnDisk.clear()
+    forgetTyped()
     rowsOwner.forget()
   }
 
   /** Trả true = danh sách đang có là đủ và mới. False = mất mạng, máy chủ lỗi, hoặc lượt này bị bỏ vì vừa đăng xuất / đổi tài khoản. */
   async function loadAll(signedOut = false): Promise<boolean> {
-    if (signedOut) signOuts++
+    if (signedOut) {
+      signOuts++
+      forgetTyped()
+    }
     const started = signOuts
     loadError.value = null
     try {
@@ -459,11 +465,57 @@ export const useNotesStore = defineStore('notes', () => {
   let editorFlush: (() => Promise<void>) | null = null
   /** QC1: khung soạn còn giữ chữ chưa lưu của nháp này? Không truyền nháp = còn giữ bất cứ thứ gì? */
   let editorHolds: ((draft?: DraftRef) => boolean) | null = null
-  function setEditorFlush(fn: (() => Promise<void>) | null, holds: ((draft?: DraftRef) => boolean) | null = null): void {
+  /** Y2: mọi chữ chưa lưu của thư mục này trong khung soạn, dạng đọc được. */
+  let editorTyped: ((folderId: string) => NoteDraft[]) | null = null
+  function setEditorFlush(fn: (() => Promise<void>) | null, holds: ((draft?: DraftRef) => boolean) | null = null, typed: ((folderId: string) => NoteDraft[]) | null = null): void {
     editorFlush = fn
     editorHolds = holds
+    editorTyped = typed
   }
-  const editorHoldsDraft = (draft?: DraftRef): boolean => editorHolds?.(draft) ?? false
+  const editorHoldsDraft = (draft?: DraftRef): boolean => (editorHolds?.(draft) ?? false) || (!draft && typedWaiting.value.size > 0)
+
+  /**
+   * Y2: thư mục phải khóa vì bị đổi ở nơi khác (đổi mật khẩu, bật bảo mật) trong lúc ở đây đang gõ → chữ chưa lưu nằm lại đây, không hiện, tới khi mở khóa. Người dùng tự
+   * khóa hay đăng xuất thì không giữ.
+   */
+  const typedAside = new Map<string, Map<string, NoteDraft>>()
+  /** Thư mục còn chữ chờ mở khóa — App nói cho người dùng biết. */
+  const typedWaiting = shallowRef<ReadonlySet<string>>(new Set())
+  function forgetTyped(folderId?: string): void {
+    if (folderId === undefined) typedAside.clear()
+    else typedAside.delete(folderId)
+    if (typedWaiting.value.size > 0) typedWaiting.value = new Set(typedAside.keys())
+  }
+
+  /** Mã hóa mọi trường của nháp rồi ghi xuống chrome.storage.session. */
+  function saveSealed(d: NoteDraft, sealer: () => ((text: string) => Promise<string>) | null): void {
+    void saveNoteDraft(async () => {
+      const seal = sealer()
+      if (!seal) return null
+      const out = { ...d }
+      for (const field of ['title', 'base', 'content'] as const) if (d[field] !== undefined) out[field] = await seal(d[field])
+      return out
+    })
+  }
+
+  function setAsideTyped(folderId: string, more: NoteDraft[] = [], seal = useSecureFolderStore().sealerBeforeLock(folderId)): void {
+    if (seal === undefined) return
+    const aside = typedAside.get(folderId) ?? new Map<string, NoteDraft>()
+    for (const d of [...more, ...(editorTyped?.(folderId) ?? [])]) {
+      const id = `${d.kind}:${d.bodyId ?? d.noteId}`
+      if ((aside.get(id)?.at ?? '') <= d.at) aside.set(id, { ...d, folderId })
+    }
+    if (aside.size === 0) return
+    typedAside.set(folderId, aside)
+    typedWaiting.value = new Set(typedAside.keys())
+    if (seal) for (const d of aside.values()) saveSealed(d, () => seal)
+  }
+
+  /** Vừa mở khóa → thành nháp mang khóa mới, restoreNoteDrafts áp lại như mọi nháp. */
+  function releaseTyped(folderId: string): void {
+    for (const d of typedAside.get(folderId)?.values() ?? []) saveSealed(d, () => sealerFor(folderId))
+    forgetTyped(folderId)
+  }
 
   /**
    * QC1: cách niêm phong chữ thuộc thư mục này trước khi cất ra ngoài RAM (nháp, bản bị đè): thư mục bảo mật → khóa thư mục, tài khoản mã hóa →
@@ -484,11 +536,16 @@ export const useNotesStore = defineStore('notes', () => {
   /** Ngược lại của `sealerFor`. Đang khóa hoặc khác khóa → ném. */
   async function openText(folderId: string | null, text: string): Promise<string> {
     if (!isEncryptedEnvelope(text)) return text
-    const key = useFoldersStore().isSecureFolder(folderId)
-      ? useSecureFolderStore().getKey(folderId!)
-      : useAccountCryptoStore().getContentKey()
-    if (!key) throw new Error('Folder locked')
-    return openSealedText(text, key)
+    // Theo bản mã, không chỉ theo thư mục: chữ cất trước khi thư mục được bảo mật mang khóa tài khoản.
+    const secure = useSecureFolderStore()
+    const keys = useFoldersStore().isSecureFolder(folderId) && isFolderEnvelope(text) ? secure.keysFor(folderId!) : [useAccountCryptoStore().getContentKey()]
+    for (const key of keys.slice(0, -1)) {
+      const plain = key && (await openSealedText(text, key).catch(() => null))
+      if (typeof plain === 'string') return plain
+    }
+    const last = keys[keys.length - 1]
+    if (!last) throw new Error('Folder locked')
+    return openSealedText(text, last)
   }
 
   /** W2: máy khác vừa đổi mật khẩu thư mục mà cửa sổ này còn giữ khóa cũ → không mở được bản trên máy chủ thì không được ghi đè lên nó. */
@@ -497,6 +554,36 @@ export const useNotesStore = defineStore('notes', () => {
     await openText(folderId, there).catch(() => {
       throw new FolderSealedError()
     })
+  }
+
+  /**
+   * Y1: đổi khóa sắp ghi đè cả thư mục trên máy chủ. Hàng chưa gửi thì bản ở đây thắng → bản mà máy khác vừa viết vào đúng hàng đó được cất trước.
+   */
+  async function keepServerEdits(folderId: string): Promise<void> {
+    const inFolder = new Set(notes.value.filter((n) => n.folder_id === folderId).map((n) => n.id))
+    const edited = (r: Note | NoteBody): boolean => !!r.synced_at && isRowDirty(r)
+    const mine = { notes: notes.value.filter((n) => inFolder.has(n.id) && edited(n)), bodies: bodies.value.filter((b) => inFolder.has(b.note_id) && edited(b)) }
+    if (mine.notes.length + mine.bodies.length === 0) return
+    const [freshNotes, freshBodies] = await withTimeout(Promise.all([notesService.getAll(), noteBodiesService.getAll()]), NETWORK_LOAD_MS, 'Load notes timed out')
+    const keep = async (table: 'notes' | 'note_bodies', own: Note | NoteBody, theirs: Note | NoteBody | undefined, next: string): Promise<void> => {
+      if (!theirs || theirs.updated_at === own.synced_at || (await knewBefore(table, own.id, theirs))) return
+      await keepOverwritten(table === 'notes' ? 'note' : 'note_body', { ...theirs }, folderId, next, [])
+    }
+    for (const n of mine.notes) await keep('notes', n, freshNotes.find((x) => x.id === n.id), n.title)
+    for (const b of mine.bodies) await keep('note_bodies', b, freshBodies.find((x) => x.id === b.id), b.content)
+  }
+
+  /**
+   * Y2: máy chủ giữ bản mà khóa ở đây không mở được. Tải lại thư mục: đúng là mật khẩu đã đổi ở nơi khác (trả true) → chữ định lưu chờ mở khóa, lưu bằng khóa cũ thì không ai
+   * mở được nữa. Khóa vẫn đúng, chỉ hàng đó trên máy chủ hỏng (trả false) → giữ trên máy như chưa gửi được.
+   */
+  async function waitsForUnlock(folderId: string, typed: NoteDraft | null): Promise<boolean> {
+    const secure = useSecureFolderStore()
+    const seal = secure.sealerBeforeLock(folderId)
+    await useFoldersStore().loadAll()
+    if (!secure.isFolderLocked(folderId)) return false
+    if (typed) setAsideTyped(folderId, [typed], seal)
+    return true
   }
 
   /** … và tải lại thư mục ngay: cửa sổ này đóng ghi chú, hỏi mật khẩu mới. */
@@ -610,7 +697,7 @@ export const useNotesStore = defineStore('notes', () => {
       bodyLabel = await encryptFieldV2('', acct.key, acct.kid)
       bodyContent = await encryptFieldV2('', acct.key, acct.kid)
     }
-    const holdLocal = !folder?.is_secure && holdWritesLocal()
+    const holdLocal = folder?.is_secure ? secure.isUndecided(folderId) : holdWritesLocal()
     const started = signOuts
     let note: Note
     let bodyRow: NoteBody
@@ -702,6 +789,7 @@ export const useNotesStore = defineStore('notes', () => {
     const prev = idx === -1 ? null : notes.value[idx]
     if (!prev) return
     const nextTitle = updates.title
+    const startedAt = new Date().toISOString()
     if (nextTitle !== undefined && base !== undefined && prev.title !== base) {
       await keepOverwritten('note', { ...prev }, prev.folder_id, nextTitle, [base])
     }
@@ -732,7 +820,7 @@ export const useNotesStore = defineStore('notes', () => {
         payload.title = await encryptFieldV2(payload.title ?? prev.title, acctUpd.key, acctUpd.kid)
       }
     }
-    const holdLocal = (!folder?.is_secure && holdWritesLocal()) || awaitingFirstPush(prev)
+    const holdLocal = (folder?.is_secure ? secure.isUndecided(folderId) : holdWritesLocal()) || awaitingFirstPush(prev)
 
     try {
       if (holdLocal) throw HOLD_LOCAL
@@ -772,6 +860,8 @@ export const useNotesStore = defineStore('notes', () => {
       await persistCache()
     } catch (e) {
       if (isSyncConflictError(e) || !sendLater(e)) throw e
+      const typedTitle: NoteDraft | null = nextTitle === undefined ? null : { kind: 'title', noteId: id, title: nextTitle, base: base ?? prev.title, at: startedAt }
+      if (e instanceof FolderSealedError && folder?.is_secure && (await waitsForUnlock(folderId!, typedTitle))) return
       const ts = nextLocalUpdatedAt(prev)
       const at = notes.value.findIndex((n) => n.id === id)
       if (at === -1) return
@@ -833,6 +923,7 @@ export const useNotesStore = defineStore('notes', () => {
     const note = notes.value.find((n) => n.id === prev.note_id)
     const folderId = note?.folder_id ?? null
     const nextContent = updates.content
+    const startedAt = new Date().toISOString()
     if (nextContent !== undefined && base !== undefined && prev.content !== base) {
       await keepOverwritten('note_body', { ...prev }, folderId, nextContent, [base])
     }
@@ -869,7 +960,7 @@ export const useNotesStore = defineStore('notes', () => {
       }
     }
 
-    const holdLocal = (!folder?.is_secure && holdWritesLocal()) || awaitingFirstPush(prev)
+    const holdLocal = (folder?.is_secure ? secure.isUndecided(folderId) : holdWritesLocal()) || awaitingFirstPush(prev)
 
     try {
       if (holdLocal) throw HOLD_LOCAL
@@ -919,6 +1010,8 @@ export const useNotesStore = defineStore('notes', () => {
       await persistCache()
     } catch (e) {
       if (isSyncConflictError(e) || !sendLater(e)) throw e
+      const typed: NoteDraft | null = nextContent === undefined ? null : { kind: 'body', noteId: prev.note_id, bodyId: id, content: nextContent, base: base ?? prev.content, at: startedAt }
+      if (e instanceof FolderSealedError && folder?.is_secure && (await waitsForUnlock(folderId!, typed))) return
       const ts = nextLocalUpdatedAt(prev)
       const at = bodies.value.findIndex((b) => b.id === id)
       if (at === -1) return
@@ -991,7 +1084,7 @@ export const useNotesStore = defineStore('notes', () => {
       content = await encryptFieldV2('', acct.key, acct.kid)
     }
     // Ghi chú chưa lên máy chủ thì phần nội dung mới cũng phải chờ nó (khóa ngoại note_id).
-    const holdLocal = (!folder?.is_secure && holdWritesLocal()) || awaitingFirstPush(note)
+    const holdLocal = (folder?.is_secure ? secure.isUndecided(folderId) : holdWritesLocal()) || awaitingFirstPush(note)
     const started = signOuts
     let row: NoteBody
     let createdOffline = false
@@ -1291,6 +1384,10 @@ export const useNotesStore = defineStore('notes', () => {
     setEditorFlush,
     flushEditor,
     editorHoldsDraft,
+    typedWaiting,
+    setAsideTyped,
+    releaseTyped,
+    keepServerEdits,
     sealerFor,
     openText,
     keepOverwritten,

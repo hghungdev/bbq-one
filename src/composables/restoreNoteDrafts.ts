@@ -97,7 +97,8 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
   const content = await open(d.content)
   if (content === body.content) return true
   // Nháp viết tiếp từ đúng bản đang có, hoặc từ bản mà cửa sổ kia vừa gửi đi, hoặc đã gồm đủ chữ của nó.
-  const continues = d.baselineUpdatedAt === body.updated_at || textCovers(content, body.content) || (await sentBefore('note_bodies', body, d))
+  const sameBase = d.base !== undefined && (await open(d.base)) === body.content
+  const continues = sameBase || d.baselineUpdatedAt === body.updated_at || textCovers(content, body.content) || (await sentBefore('note_bodies', body, d))
   if (!continues && !shouldApplyDraft(d, body)) {
     if (!textCovers(body.content, content)) await keepMine('note_body', body, folderId, content)
     return true

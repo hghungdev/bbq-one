@@ -14,7 +14,7 @@ import { isAuthenticated, isStillUser, getCurrentUserId } from './localFirst/aut
 import { isPushAllowedFor } from './localFirst/dataOwner.service'
 import { settlePendingKeyChanges } from './localFirst/folderKeyChanges'
 import { pushShouldYield } from './localFirst/pushGate'
-import { isRowMissingOnServerError, isSyncConflictError, stashConflictBackup } from '@/utils/syncConflict'
+import { FolderSealedError, isRowMissingOnServerError, isSyncConflictError, stashConflictBackup } from '@/utils/syncConflict'
 import { readCachedRows } from './localFirst/cachedEdits'
 import { localStore } from './localFirst/localStore.service'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
@@ -184,6 +184,7 @@ export const syncService = {
         }
       }
 
+      let noteLost = false
       if (isNoteDirty(n)) {
         let title = n.title
         try {
@@ -211,6 +212,7 @@ export const syncService = {
           if (isSyncConflictError(e)) {
             // S2C1.2: backup xuống chrome.storage.local — lưu bản đã mã hóa, không lưu row RAM.
             await stashConflictBackup('note', { ...n, title }, 'mine', userId)
+            noteLost = true
             n.synced_at = n.updated_at
             count++
           } else {
@@ -250,7 +252,8 @@ export const syncService = {
           b.synced_at = savedBody.synced_at
           count++
         } catch (e) {
-          if (isSyncConflictError(e)) {
+          // Y5: ghi chú vừa thua bản nằm trong thư mục bảo mật → nội dung của nó cũng vậy.
+          if (isSyncConflictError(e) || (noteLost && e instanceof FolderSealedError)) {
             await stashConflictBackup('note_body', { ...b, label, content }, 'mine', userId)
             b.synced_at = b.updated_at
             count++

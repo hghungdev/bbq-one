@@ -12,7 +12,7 @@ export interface NoteDraft {
   bodyId?: string
   folderId?: string | null
   title?: string
-  /** `title`: tên lúc bắt đầu sửa — còn y như vậy thì chắc chắn áp được. */
+  /** Tên / nội dung lúc bắt đầu sửa — còn y như vậy thì chắc chắn áp được. `body`: chỉ có khi giờ sửa không nói lên điều gì (thư mục vừa đổi khóa). */
   base?: string
   content?: string
   /** ISO — thời điểm keystroke cuối (client clock, ms). */
@@ -58,7 +58,7 @@ function isValidDraft(raw: unknown): raw is NoteDraft {
   const id = (v: unknown): boolean => typeof v === 'string' && v.length > 0
   if (!id(d.noteId) || !id(d.at)) return false
   if (d.baselineUpdatedAt !== undefined && !text(d.baselineUpdatedAt)) return false
-  if (d.kind === 'body') return id(d.bodyId) && text(d.content)
+  if (d.kind === 'body') return id(d.bodyId) && text(d.content) && (d.base === undefined || text(d.base))
   if (d.kind === 'title') return text(d.title) && text(d.base)
   return d.kind === 'new' && id(d.bodyId) && id(d.folderId) && text(d.title) && text(d.content)
 }
@@ -87,6 +87,22 @@ export function saveNoteDraft(make: NoteDraft | (() => Promise<NoteDraft | null>
 
 export function clearNoteDraft(draft: DraftRef): Promise<void> {
   return enqueue(() => chrome.storage.session.remove(keyOf(draft)))
+}
+
+/**
+ * Y4: thư mục vừa đổi khóa → nháp của nó (cửa sổ đã đóng, hoặc cửa sổ khác vừa phải khóa) cũng đổi theo. `redo` trả null = không phải của khóa cũ, để yên.
+ */
+export function resealDrafts(folderId: string, redo: (draft: NoteDraft) => Promise<NoteDraft | null>): Promise<void> {
+  return enqueue(async () => {
+    const mine = (d: unknown): d is NoteDraft => isValidDraft(d) && d.folderId === folderId && (!d.account || d.account === account)
+    for (const [key, draft] of Object.entries(await chrome.storage.session.get(null))) {
+      if (!key.startsWith(PREFIX) || !mine(draft)) continue
+      const next = await redo(draft).catch(() => null)
+      if (!next) continue
+      const now = (await chrome.storage.session.get(key))[key] as NoteDraft | undefined
+      if (now?.at === draft.at) await chrome.storage.session.set({ [key]: next }) // cửa sổ kia vừa ghi bản mới hơn thì lượt sau lo
+    }
+  })
 }
 
 /** Dữ liệu vừa được thay toàn bộ (khôi phục từ file) → mọi nháp cũ không còn chỗ áp. */
