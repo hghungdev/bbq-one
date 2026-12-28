@@ -28,7 +28,7 @@
   import { useCalendarPrefsStore } from '@/stores/calendarPrefs'
   import { useBookmarksStore } from '@/stores/bookmarks'
   import { maybeAutoBackup } from '@/services/backupFile.service'
-  import { BBQ_AUTH_LOGGED_IN_KEY, BBQ_DATA_OWNER_USER_ID_KEY, BBQ_RESTORE_EPOCH_KEY, BBQ_WELCOME_SEEN_KEY, NOTE_BODIES_CACHE_KEY, NOTES_CACHE_KEY } from '@/constants/storage'
+  import { BBQ_AUTH_LOGGED_IN_KEY, BBQ_DATA_OWNER_USER_ID_KEY, BBQ_RESTORE_EPOCH_KEY, BBQ_SIGNING_OUT_KEY, BBQ_WELCOME_SEEN_KEY, NOTE_BODIES_CACHE_KEY, NOTES_CACHE_KEY } from '@/constants/storage'
   import { isDialogOpen } from '@/utils/dialogs'
   import { shouldShowWelcome, storedRowCount } from '@/utils/welcome'
   import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
@@ -412,6 +412,8 @@
     ])
     // R2: chữ lần mở trước chưa kịp gửi → hiện ngay, trước khi người dùng kịp gõ tiếp vào bản cũ.
     await maybeRestoreNoteDraft(false) // gửi đi ở lượt đồng bộ ngay dưới (refreshStoresFromNetwork)
+    // D6: lần trước bấm Đăng xuất rồi app bị đóng khi chưa xong → làm nốt. Chữ chưa gửi giờ đã vào kho, đăng xuất là được cất.
+    if (isAuthenticated.value && (await wasSigningOut())) await onLogout().catch((e: unknown) => console.error('[BBQOne] Sign-out not finished:', e))
     dataReady.value = true
     // X2: mở để làm việc khác (gợi ý thanh địa chỉ, khôi phục, nhập mã 2 bước) → lần này không chắn bằng màn chào.
     // Đọc route TRƯỚC applyOmniboxRoute (hàm đó xóa query).
@@ -604,7 +606,12 @@
   /** QC1: đăng xuất xóa cả nháp → chữ nào không lưu được thì hỏi trước. */
   const signOutLosesText = ref(false)
 
+  /** D6: nhớ là đang đăng xuất, tới khi xong hoặc người dùng đổi ý. */
+  const markSigningOut = (on: boolean): Promise<void> => (on ? chrome.storage.session.set({ [BBQ_SIGNING_OUT_KEY]: true }) : chrome.storage.session.remove(BBQ_SIGNING_OUT_KEY)).catch(() => {})
+  const wasSigningOut = async (): Promise<boolean> => (await chrome.storage.session.get(BBQ_SIGNING_OUT_KEY).catch(() => ({}) as Record<string, unknown>))[BBQ_SIGNING_OUT_KEY] === true
+
   async function onLogout(): Promise<void> {
+    await markSigningOut(true)
     await Promise.all([notes.flushEditor(15_000), calendarEvents.flush(5_000)])
     if (notes.editorHoldsDraft() || (await readNoteDrafts(undefined, true)).length > 0) signOutLosesText.value = true
     else await signOutNow()
@@ -1034,6 +1041,7 @@
       :title="t('app.signOutUnsavedTitle')"
       :message="t('app.signOutUnsaved')"
       :confirm-label="t('app.signOutAnyway')"
+      @cancel="markSigningOut(false)"
       @confirm="signOutNow"
     />
     <WelcomeCard v-if="showWelcome" @close="onWelcomeClose" />

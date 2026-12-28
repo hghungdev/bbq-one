@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { CALENDAR_EVENTS_CACHE_KEY, CALENDAR_MAX_EVENTS_PER_DAY } from '@/constants/calendar'
-import { BBQ_DATA_OWNER_USER_ID_KEY } from '@/constants/storage'
+import { putAwayLate } from '@/services/localFirst/dataOwner.service'
+import { STORE_OWNER_KEYS, storeOwner } from '@/services/localFirst/foreignStash'
 import { trackRowsOwner } from '@/services/localFirst/rowsOwner'
 import { useAuthStore } from '@/stores/auth'
 import { calendarEventsService } from '@/services/calendarEvents.service'
@@ -116,9 +117,14 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
   }
 
   async function writeCache(): Promise<void> {
-    const stored = await chrome.storage.local.get([CALENDAR_EVENTS_CACHE_KEY, BBQ_DATA_OWNER_USER_ID_KEY])
-    // T1: như notes.writeCache.
-    if (rowsOwner.foreign(stored[BBQ_DATA_OWNER_USER_ID_KEY], useAuthStore().user?.id)) return
+    const stored = await chrome.storage.local.get([CALENDAR_EVENTS_CACHE_KEY, ...STORE_OWNER_KEYS])
+    // T1, D3: như notes.writeCache.
+    const user = useAuthStore().user?.id
+    if (rowsOwner.foreign(storeOwner(stored), user)) {
+      const left = rowsOwner.name()
+      if (left && (!user || user === left)) await putAwayLate(left, { [CALENDAR_EVENTS_CACHE_KEY]: events.value })
+      return
+    }
     const disk = readCachedArray<CalendarEvent>(stored[CALENDAR_EVENTS_CACHE_KEY]) ?? []
     events.value = mergeSnapshotWithStored(events.value, disk, isCalendarEventDirty, removedIds, (e) => lastOnDisk.get(e.id) === e.updated_at)
     rememberDisk(events.value)
@@ -134,10 +140,10 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
   async function hydrateFromCache(): Promise<CalendarEvent[] | null> {
     const started = signOuts
     const before = stampsOf(events.value)
-    const cached = await withWebLock(CALENDAR_CACHE_LOCK, () => chrome.storage.local.get([CALENDAR_EVENTS_CACHE_KEY, BBQ_DATA_OWNER_USER_ID_KEY]))
+    const cached = await withWebLock(CALENDAR_CACHE_LOCK, () => chrome.storage.local.get([CALENDAR_EVENTS_CACHE_KEY, ...STORE_OWNER_KEYS]))
     // T1: như notes.readCache.
     if (started !== signOuts) return null
-    const owner: unknown = cached[BBQ_DATA_OWNER_USER_ID_KEY]
+    const owner = storeOwner(cached)
     if (rowsOwner.foreign(owner, useAuthStore().user?.id)) {
       forgetRows()
       return null

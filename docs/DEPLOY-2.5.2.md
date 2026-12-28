@@ -10,6 +10,8 @@
 | Đăng xuất rồi mà sự kiện, thư mục, ghi chú chưa gửi vẫn đọc được trên máy | Cất đi theo tài khoản; đăng nhập lại thì có lại và tự gửi |
 | Máy khác đổi mật khẩu thư mục bảo mật, mở khóa ở đây thì hộp "Xung đột đồng bộ" đầy dòng giả, có thể đẩy mất bản cất thật | Không còn dòng giả; hộp giữ tới 500 bản mỗi tài khoản |
 | Đang gõ thì máy khác đổi mật khẩu, đóng cửa sổ trước khi mở khóa: mất chữ cuối | App hỏi mật khẩu cũ để lấy lại |
+| Trên máy dùng chung, viết lúc chưa đăng nhập rồi đăng nhập tài khoản mình: chữ lại vào tài khoản của người trước | Đi theo người đăng nhập kế tiếp |
+| Bấm Đăng xuất lúc máy chủ treo rồi đóng app: vẫn còn đăng nhập | Phiên trên máy hết ngay; dở dang thì lần mở sau làm nốt |
 | Tạo hoặc sửa chuỗi sự kiện rồi đăng xuất / đóng ngay: thiếu | Đủ cả chuỗi |
 
 ## 2. Trước khi nộp
@@ -40,5 +42,5 @@ Bug-fix release. Permissions unchanged from 2.5.1.
 ## 4. Sir thử tay
 
 1. Cập nhật đè lên bản đang dùng, bấm **Reload**: dữ liệu còn nguyên.
-2. Tắt mạng, tạo một sự kiện, đăng xuất: lịch trống. Bật mạng, đăng nhập lại: sự kiện trở lại.
+2. Tắt mạng, tạo một sự kiện, đăng xuất: lịch trống. Tạo một sự kiện khác lúc chưa đăng nhập. Bật mạng, đăng nhập lại: cả hai có mặt.
 3. Hai máy: máy 1 đổi mật khẩu một thư mục bảo mật trong lúc máy 2 đang gõ trong đó; máy 2 đóng popup, mở lại, mở khóa bằng mật khẩu mới rồi nhập mật khẩu cũ: chữ còn.

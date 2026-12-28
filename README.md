@@ -70,11 +70,13 @@ BBQOne brings together everyday knowledge capture and daily planning inside the 
 
 ## What changed in 2.5.2
 
-A safety update for signed-in use and secure folders, found by an independent test round on 2.5.1. No new permission, no database migration (`specs/QC8-sign-out-and-former-key.spec.md`).
+A safety update for signed-in use and secure folders, found by two independent test rounds. No new permission, no database migration (`specs/QC8-sign-out-and-former-key.spec.md`, `specs/QC9-shared-machine.spec.md`).
 
 - **Signing out leaves nothing readable:** notes, folders and events that were not sent yet are put away under your account, instead of staying on the calendar, in address-bar suggestions or in a backup file made while signed out. Sign in again on this device and they come back and are sent.
 - **Secure folder password changed on another device:** unlocking here while notes are still loading no longer fills *Sync conflicts* with false entries, which could push out a real saved copy. That box now keeps up to 500 copies for each account.
-- **Text typed before a password change is not lost** when the window is closed before unlocking: after you unlock with the new password, BBQOne asks for the old one to bring that text back. Only the old salt is remembered on the device, never a password or a key.
+- **Text typed before a password change is not lost** when the window is closed before unlocking: after you unlock with the new password, BBQOne asks for the old one to bring that text back, also when the password was changed while this device was off or signed out. Only the old salt is remembered on the device, never a password or a key.
+- **Shared computers:** what someone writes while signed out goes to the account they sign in to next, not to the person who used the device before. This also holds when BBQOne is open in two windows, and unsent items left by 2.5.1 or earlier are put away on the first start if you were signed in.
+- **Sign out ends the session on the device first,** then tells the server. If the server does not answer and BBQOne is closed, the next start finishes the job.
 - **Repeating events are created together:** closing BBQOne or signing out right after creating (or renaming) a series no longer leaves part of it behind.
 - **Clearer messages:** a slow server is no longer reported as a wrong password, and an unanswered password change is no longer reported as "nothing was changed".
 

@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
 import type { NoteBody } from '@/types'
-import { getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMode'
+import { assertSignedOut, getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMode'
 import { localNoteBodiesService } from '@/services/localFirst/localNotes.service'
 import { whileDeleting } from '@/services/localFirst/localStore.service'
 import {
@@ -84,6 +84,7 @@ export const noteBodiesService = {
     }
 
     // Local mode
+    assertSignedOut()
     const local = await localNoteBodiesService.update(id, updates, keepOther(options))
     return { ...local, user_id: '' } as NoteBody
   },

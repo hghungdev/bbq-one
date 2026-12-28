@@ -109,7 +109,11 @@ const CAL_KEY = 'calendar_events_cache'
 const typesLocalFirst = loadTsModule(path.join(ROOT, 'src', 'types', 'localFirst.ts'))
 const localStoreMod = loadTsModule(
   path.join(ROOT, 'src', 'services', 'localFirst', 'localStore.service.ts'),
-  { '@/types/localFirst': typesLocalFirst, '@/utils/webLock': loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts')) },
+  {
+    '@/types/localFirst': typesLocalFirst,
+    '@/utils/webLock': loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts')),
+    '@/services/localFirst/foreignStash': loadTsModule(path.join(ROOT, 'src', 'services', 'localFirst', 'foreignStash.ts'), { '@/types/localFirst': typesLocalFirst, '@/constants/storage': constants }), // QC9
+  },
 )
 
 let webLockMod = null

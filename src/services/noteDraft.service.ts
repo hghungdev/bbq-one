@@ -138,27 +138,32 @@ export function resealDrafts(folderId: string, redo: (draft: NoteDraft) => Promi
   })
 }
 
-/** Dữ liệu vừa được thay toàn bộ (khôi phục từ file) → mọi nháp cũ không còn chỗ áp. */
+const ofSomeoneElse = (d: unknown): boolean => isValidDraft(d) && !!d.account && d.account !== account
+
+/** Dữ liệu vừa được thay toàn bộ (khôi phục từ file) → nháp cũ không còn chỗ áp. D5: nháp của tài khoản đã thoát thì ở lại, như phần chưa gửi của họ. */
 export async function clearAllNoteDrafts(): Promise<void> {
-  await chrome.storage.local.remove(BBQ_HELD_DRAFTS_KEY)
+  await withWebLock(HELD_DRAFTS_LOCK, async () => {
+    await chrome.storage.local.set({ [BBQ_HELD_DRAFTS_KEY]: Object.fromEntries(Object.entries(await heldDrafts()).filter(([, d]) => ofSomeoneElse(d))) })
+  })
   const all = await chrome.storage.session.get(null)
-  await chrome.storage.session.remove(Object.keys(all).filter((k) => k.startsWith(PREFIX)))
+  await chrome.storage.session.remove(Object.keys(all).filter((k) => k.startsWith(PREFIX) && !ofSomeoneElse(all[k])))
 }
 
 /** M4: đăng xuất dọn sạch chrome.storage.session — trừ nháp của tài khoản khác (phiên hết hạn giữa chừng), chúng còn chờ người đó đăng nhập lại. */
 export async function draftsOfOtherAccounts(): Promise<Record<string, unknown>> {
   const all = await chrome.storage.session.get(null)
-  return Object.fromEntries(Object.entries(all).filter(([key, d]) => key.startsWith(PREFIX) && isValidDraft(d) && !!d.account && !!account && d.account !== account))
+  return Object.fromEntries(Object.entries(all).filter(([key, d]) => key.startsWith(PREFIX) && !!account && ofSomeoneElse(d)))
 }
 
 /**
  * Nháp áp được: của cửa sổ đã đóng, hoặc của chính cửa sổ này mà khung soạn không còn giữ (`stillHeld`). `new` trước, rồi theo giờ gõ.
- * `openWindowsToo`: kể cả của cửa sổ khác còn đang mở (chỉ để hỏi trước khi đăng xuất).
+ * `openWindowsToo`: chỉ để hỏi trước khi đăng xuất — kể cả của cửa sổ khác còn đang mở, trừ nháp chờ mở khóa thư mục đã có bản trên đĩa (đăng xuất không làm mất).
  */
 export async function readNoteDrafts(stillHeld: (draft: NoteDraft) => boolean = () => false, openWindowsToo = false): Promise<NoteDraft[]> {
   try {
     await queue
     const all = await readAllDrafts()
+    if (openWindowsToo) for (const key of Object.keys(await heldDrafts())) delete all[key]
     // Nháp lúc chưa đăng nhập đi theo dữ liệu máy (được nhận vào tài khoản đăng nhập đầu tiên).
     const drafts = Object.entries(all)
       .filter(([key, value]) => key.startsWith(PREFIX) && isValidDraft(value))

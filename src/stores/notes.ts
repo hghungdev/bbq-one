@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
-import { BBQ_DATA_OWNER_USER_ID_KEY, NOTE_BODIES_CACHE_KEY, NOTES_CACHE_KEY } from '@/constants/storage'
+import { NOTE_BODIES_CACHE_KEY, NOTES_CACHE_KEY } from '@/constants/storage'
+import { putAwayLate } from '@/services/localFirst/dataOwner.service'
+import { STORE_OWNER_KEYS, storeOwner } from '@/services/localFirst/foreignStash'
 import { knewBefore } from '@/services/guardedUpdate'
 import { rememberNoteBase } from '@/services/ownWrites.service'
 import { trackRowsOwner } from '@/services/localFirst/rowsOwner'
@@ -263,11 +265,32 @@ export const useNotesStore = defineStore('notes', () => {
     return withWebLock(NOTES_CACHE_LOCK, writeCache)
   }
 
+  /**
+   * D3: cửa sổ khác vừa đăng xuất trong lúc ở đây còn đang lưu nốt chữ → phần chưa gửi vào ngăn của người đó, niêm phong như khi ghi kho. Thư mục không còn trong danh sách
+   * thì không biết có phải thư mục bảo mật không → coi như phải, không có khóa thì không ghi. Phiên đã là của người khác → khóa ở đây cũng của người khác, không đụng tới.
+   */
+  async function keepLate(): Promise<void> {
+    const left = rowsOwner.name()
+    const user = useAuthStore().user?.id
+    if (!left || (user && user !== left)) return
+    const folders = useFoldersStore()
+    const account = useAccountCryptoStore()
+    const accountKey = account.getContentKey()
+    const sealed = await sealSecureRowsForCache({
+      notes: notes.value.slice(),
+      bodies: bodies.value.filter(isRowDirty),
+      isSecureFolder: (id) => folders.isSecureFolder(id) || (id !== null && !folders.folders.some((f) => f.id === id)),
+      getKey: useSecureFolderStore().getKey,
+      account: accountKey ? { key: accountKey, kid: account.getDekId() } : null,
+    })
+    await putAwayLate(left, { [NOTES_CACHE_KEY]: sealed.notes, [NOTE_BODIES_CACHE_KEY]: sealed.bodies })
+  }
+
   async function writeCache(): Promise<void> {
     // N5: đọc-merge-ghi — không đè mất edit mà context khác (popup/tab/SW) vừa persist.
-    const stored = await chrome.storage.local.get([NOTES_CACHE_KEY, NOTE_BODIES_CACHE_KEY, BBQ_DATA_OWNER_USER_ID_KEY])
-    // T1: kho đã sang tên người khác → hàng trong RAM (của người trước) không được xuống đó.
-    if (rowsOwner.foreign(stored[BBQ_DATA_OWNER_USER_ID_KEY], useAuthStore().user?.id)) return
+    const stored = await chrome.storage.local.get([NOTES_CACHE_KEY, NOTE_BODIES_CACHE_KEY, ...STORE_OWNER_KEYS])
+    // T1: kho đã sang tay người khác → hàng trong RAM (của người trước) không được xuống đó.
+    if (rowsOwner.foreign(storeOwner(stored), useAuthStore().user?.id)) return keepLate()
     const diskNotes = Array.isArray(stored[NOTES_CACHE_KEY])
       ? (stored[NOTES_CACHE_KEY] as Note[])
       : []
@@ -359,11 +382,11 @@ export const useNotesStore = defineStore('notes', () => {
     const cached = await chrome.storage.local.get([
       NOTES_CACHE_KEY,
       NOTE_BODIES_CACHE_KEY,
-      BBQ_DATA_OWNER_USER_ID_KEY,
+      ...STORE_OWNER_KEYS,
     ])
     // T1: vừa đổi tài khoản trong lúc đang đọc, hoặc kho còn là của người khác → không nhận hàng nào.
     if (started !== signOuts) return null
-    const owner: unknown = cached[BBQ_DATA_OWNER_USER_ID_KEY]
+    const owner = storeOwner(cached)
     if (rowsOwner.foreign(owner, useAuthStore().user?.id)) {
       forgetRows()
       return null

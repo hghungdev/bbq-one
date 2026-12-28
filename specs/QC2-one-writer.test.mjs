@@ -239,7 +239,7 @@ await section('Lỗi nhỏ M1–M6', async () => {
 
 console.log('\nNối dây')
 const app = read('src/pages/App.vue')
-check('R2 áp nháp trước khi vẽ danh sách ghi chú', /await maybeRestoreNoteDraft\(false\)[^\n]*\n\s*dataReady\.value = true/.test(app))
+check('R2 áp nháp trước khi vẽ danh sách ghi chú', /await maybeRestoreNoteDraft\(false\)[^\n]*\n(?:[^\n]*D6[^\n]*\n[^\n]*onLogout[^\n]*\n)?\s*dataReady\.value = true/.test(app))
 check('R3 nháp chỉ ghi mốc của bản mà chữ đang gõ thật sự viết tiếp từ đó', /base === undefined \|\| base === body\.content \? \{ baselineUpdatedAt: body\.updated_at \} : \{\}/.test(read('src/components/notes/NoteEditor.vue')))
 check('R1 mọi lượt đẩy nền đều qua guardedUpdate { background: true }', (read('src/services/sync.service.ts').match(/background: true/g) ?? []).length === 3 && ['notes', 'noteBodies', 'calendarEvents'].every((f) => /guardedUpdate</.test(read(`src/services/${f}.service.ts`))))
 console.log(result.bad ? `\n❌ ${result.bad} lỗi` : '\n✅ PASS — mọi case đạt. QC2 đúng spec.')

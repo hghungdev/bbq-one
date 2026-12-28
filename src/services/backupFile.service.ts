@@ -14,6 +14,7 @@ import {
 } from '@/utils/backupFile'
 import { encryptBackupText, isBackupCryptoConfig, type BackupCryptoConfig } from '@/utils/backupCrypto'
 import {
+  BBQ_ACCOUNT_ROWS_KEY,
   BBQ_AUTH_LOGGED_IN_KEY,
   BBQ_BACKUP_CRYPTO_KEY,
   BBQ_BACKUP_STATE_KEY,
@@ -254,6 +255,7 @@ export async function applyRestore(input: BackupData, opts: { now: Date }): Prom
   const state = await readBackupState()
   await chrome.storage.local.set({
     ...restoreWrites(data),
+    [BBQ_ACCOUNT_ROWS_KEY]: '', // chỉ khôi phục được lúc chưa đăng nhập → kho giờ không còn là của tài khoản nào (D1)
     [BBQ_RESTORE_EPOCH_KEY]: Date.now(),
     [BBQ_BACKUP_STATE_KEY]: toStoredState({
       ...state,

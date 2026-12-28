@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import { BBQ_DATA_OWNER_USER_ID_KEY, FOLDERS_CACHE_KEY } from '@/constants/storage'
+import { FOLDERS_CACHE_KEY } from '@/constants/storage'
+import { STORE_OWNER_KEYS, storeOwner } from '@/services/localFirst/foreignStash'
 import { settleKeyChanges } from '@/services/localFirst/folderKeyChanges'
 import { trackRowsOwner } from '@/services/localFirst/rowsOwner'
 import { useAuthStore } from '@/stores/auth'
@@ -38,7 +39,7 @@ export const useFoldersStore = defineStore('folders', () => {
 
   async function persistCache(): Promise<void> {
     // T1: kho đã sang tên người khác → không ghi thư mục của người trước xuống đó.
-    if (rowsOwner.foreign((await chrome.storage.local.get(BBQ_DATA_OWNER_USER_ID_KEY))[BBQ_DATA_OWNER_USER_ID_KEY], useAuthStore().user?.id)) return
+    if (rowsOwner.foreign(storeOwner(await chrome.storage.local.get(STORE_OWNER_KEYS)), useAuthStore().user?.id)) return
     await safeCacheWrite({ [FOLDERS_CACHE_KEY]: folders.value }, (e) => {
       loadError.value = e instanceof Error ? e.message : 'Cache write failed'
     })
@@ -46,9 +47,9 @@ export const useFoldersStore = defineStore('folders', () => {
 
   async function hydrateFromCache(): Promise<void> {
     const started = signOuts
-    const cached = await chrome.storage.local.get([FOLDERS_CACHE_KEY, BBQ_DATA_OWNER_USER_ID_KEY])
+    const cached = await chrome.storage.local.get([FOLDERS_CACHE_KEY, ...STORE_OWNER_KEYS])
     if (started !== signOuts) return
-    const owner: unknown = cached[BBQ_DATA_OWNER_USER_ID_KEY]
+    const owner = storeOwner(cached)
     if (rowsOwner.foreign(owner, useAuthStore().user?.id)) return forgetRows()
     rowsOwner.took(owner)
     const raw = readCachedArray<Folder>(cached[FOLDERS_CACHE_KEY])
@@ -76,8 +77,8 @@ export const useFoldersStore = defineStore('folders', () => {
   async function waitingToBeSent(): Promise<Folder[]> {
     const { user, isAuthenticated } = useAuthStore()
     if (!isAuthenticated) return []
-    const stored = await chrome.storage.local.get([LOCAL_STORAGE_KEYS.folders, BBQ_DATA_OWNER_USER_ID_KEY])
-    if (rowsOwner.foreign(stored[BBQ_DATA_OWNER_USER_ID_KEY], user?.id)) return []
+    const stored = await chrome.storage.local.get([LOCAL_STORAGE_KEYS.folders, ...STORE_OWNER_KEYS])
+    if (rowsOwner.foreign(storeOwner(stored), user?.id)) return []
     const rows: unknown = stored[LOCAL_STORAGE_KEYS.folders]
     return (Array.isArray(rows) ? (rows as LocalFolder[]) : []).filter((f) => !f.__synced).map(({ __synced: _s, ...f }) => ({ ...f, user_id: '' }) as Folder)
   }

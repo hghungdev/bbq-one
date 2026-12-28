@@ -1,7 +1,10 @@
+import type { Session } from '@supabase/supabase-js'
 import { AUTH_SESSION_DEADLINE_KEY, SESSION_LOGIN_TIMEOUT_MS } from '@/constants/auth'
+import { BBQ_SIGNING_OUT_KEY } from '@/constants/storage'
 import { createDetachedAuthClient, supabase } from './supabase'
 import { draftsOfOtherAccounts } from '@/services/noteDraft.service'
 import { chromeSessionStorageAdapter } from '@/utils/storage'
+import { SIGN_OUT_LOCK, withWebLock } from '@/utils/webLock'
 
 /** SEC15: mật khẩu đã đổi nhưng không nhận được phiên mới (mạng rớt đúng lúc) — phiên cũ đã bị thu hồi. */
 export const PASSWORD_CHANGED_RELOGIN = 'Đã đổi mật khẩu. Hãy đăng nhập lại bằng mật khẩu mới.'
@@ -52,23 +55,51 @@ export async function clearLoginDeadline(): Promise<void> {
   await chrome.storage.session.remove(AUTH_SESSION_DEADLINE_KEY)
 }
 
+/** Phiên lưu trên máy, đọc thẳng — không chờ làm mới phiên (mở popup lúc mất mạng / máy chủ chậm). */
+async function storedSession(): Promise<Partial<Session> | null> {
+  const key = (supabase.auth as unknown as { storageKey?: string }).storageKey
+  if (!key) return null
+  try {
+    return JSON.parse((await chromeSessionStorageAdapter.getItem(key)) ?? 'null') as Partial<Session> | null
+  } catch {
+    return null
+  }
+}
+
+/** Máy chủ thu hồi mọi phiên của người này, ở mọi máy. Vé vào đã hết hạn thì xin vé mới (client tạm, không đụng phiên trên máy) rồi mới thu hồi được. */
+async function revokeOnServer(old: Partial<Session>): Promise<void> {
+  let token = old.access_token
+  if ((old.expires_at ?? 0) * 1000 < Date.now() + 10_000 && old.refresh_token) {
+    token = (await createDetachedAuthClient().auth.refreshSession({ refresh_token: old.refresh_token })).data.session?.access_token
+  }
+  if (token) await supabase.auth.admin.signOut(token, 'global')
+}
+/** D6: phần còn lại của lần đăng xuất trước, đang chạy nền. Đăng nhập phải chờ nó: lệnh thu hồi tới sau thì thu hồi luôn cả phiên mới. */
+let signingOut: Promise<unknown> = Promise.resolve()
+const atMost = (ms: number, work: Promise<unknown>): Promise<unknown> => Promise.race([work.catch(() => undefined), new Promise((r) => setTimeout(r, ms))])
+
 export const authService = {
   async login(email: string, password: string) {
+    await signingOut
+    await withWebLock(SIGN_OUT_LOCK, async () => {}) // … cả khi đăng xuất ở cửa sổ khác
     const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
     })
     if (error) throw error
+    await chrome.storage.session.remove(BBQ_SIGNING_OUT_KEY)
     await setLoginDeadline()
     return data
   },
 
+  /**
+   * D6: phiên trên máy bị xóa TRƯỚC, báo máy chủ sau và không bắt chờ — trước đây máy chủ treo mà popup bị đóng thì vẫn còn đăng nhập. Phiên đã rời kho thì lượt làm mới
+   * phiên còn dở (ở cửa sổ nào cũng vậy) tự bỏ kết quả, không ghi lại được.
+   */
   async logout(): Promise<void> {
     // M4: hỏi trước khi signOut — sau đó cửa sổ đã quên mình là ai.
     const waiting = await draftsOfOtherAccounts().catch(() => ({}))
-    // U43: phiên hết hạn + máy chủ treo thì signOut còn chờ làm mới phiên → không chờ quá 8 giây; phiên trên máy bị xóa ngay dưới đây.
-    await Promise.race([supabase.auth.signOut().catch(() => undefined), new Promise((r) => setTimeout(r, 8_000))])
-    await clearLoginDeadline()
+    const old = await storedSession()
     await chrome.storage.session.clear()
     if (Object.keys(waiting).length > 0) await chrome.storage.session.set(waiting)
     /* Không gọi local.clear(): hành vi cũ xóa hết cache offline trong local. Chỉ gỡ key auth legacy (sb-*) nếu còn. */
@@ -79,6 +110,10 @@ export const authService = {
     if (legacy.length > 0) {
       await chrome.storage.local.remove(legacy)
     }
+    // Không còn phiên → lệnh này không gọi mạng, chỉ báo cho app và các cửa sổ khác.
+    const told = atMost(8_000, supabase.auth.signOut({ scope: 'local' }))
+    signingOut = withWebLock(SIGN_OUT_LOCK, () => Promise.all([told, atMost(8_000, old ? revokeOnServer(old) : Promise.resolve())]))
+    await atMost(2_000, told)
   },
 
   async getSession() {
@@ -86,16 +121,10 @@ export const authService = {
     return data.session
   },
 
-  /** T1: ai đang đăng nhập, đọc thẳng phiên lưu trên máy — không chờ làm mới phiên (mở popup lúc mất mạng / máy chủ chậm). */
+  /** T1: ai đang đăng nhập. */
   async storedUserId(): Promise<string | null> {
-    const key = (supabase.auth as unknown as { storageKey?: string }).storageKey
-    if (!key) return null
-    try {
-      const id: unknown = JSON.parse((await chromeSessionStorageAdapter.getItem(key)) ?? 'null')?.user?.id
-      return typeof id === 'string' ? id : null
-    } catch {
-      return null
-    }
+    const id: unknown = (await storedSession())?.user?.id
+    return typeof id === 'string' ? id : null
   },
 
   /**

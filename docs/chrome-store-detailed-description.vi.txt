@@ -56,6 +56,7 @@ CÓ GÌ MỚI TRONG 2.5.2
 
 Bảo mật: Đăng xuất rồi thì ghi chú và sự kiện chưa gửi không còn đọc được trên máy này — đăng nhập lại là có lại
 Sửa: Chữ gõ ngay trước khi mật khẩu thư mục bảo mật bị đổi ở máy khác lấy lại được bằng mật khẩu cũ
+Sửa: Trên máy dùng chung, thứ viết khi chưa đăng nhập đi theo tài khoản đăng nhập kế tiếp, không vào tài khoản của người trước
 Sửa: Sự kiện lặp được giữ đủ, kể cả khi đóng BBQOne hoặc đăng xuất ngay sau khi tạo
 
 CÓ GÌ MỚI TRONG 2.5.1

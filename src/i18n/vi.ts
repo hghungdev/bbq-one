@@ -196,6 +196,7 @@ export const vi: Record<I18nKey, string> = {
   'secureFolder.err.notAsked': 'Chưa hỏi được máy chủ xem mật khẩu này đã đổi chưa. Chờ vài giây rồi bấm lại.',
   'secureFolder.titleFormer': 'Lấy lại chữ viết trước đó',
   'secureFolder.formerDesc': 'Máy này còn chữ viết trong “{folder}” trước khi mật khẩu được đổi. Nhập mật khẩu cũ để lấy lại.',
+  'secureFolder.formerMore': 'Đã lấy lại một phần. “{folder}” còn chữ viết bằng một mật khẩu cũ khác. Nhập mật khẩu đó để lấy nốt.',
   'secureFolder.formerPassphrase': 'Mật khẩu cũ',
   'secureFolder.formerSkip': 'Bỏ phần này',
   'secureFolder.formerSkipTitle': 'Bỏ chữ viết trước đó?',

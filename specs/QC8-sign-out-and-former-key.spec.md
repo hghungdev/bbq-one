@@ -17,7 +17,7 @@
 ## Cách làm
 
 - `services/localFirst/dataOwner.service.ts`: `putAwayAccountRows()` — kho chờ gửi + mọi hàng chưa gửi trong cache → `bbqone_foreign_stash_v1[chủ]`, kho và cache trống, **một** `storage.set`. Dấu `bbqone_account_rows` = kho đang là của người đăng nhập; mở app mà không có phiên, dấu còn đó → cất luôn (phiên bị thu hồi lúc app đóng). `restoreOwnStash` trả cả hai phần, cũng một lần ghi.
-- `composables/settleDataOwner.ts`: `leaveAccount()` = giữ khóa ghi kho → cất → quên RAM. Mỗi cửa sổ làm đúng một lần cho mỗi phiên.
+- `composables/settleDataOwner.ts`: `leaveAccount()` = giữ khóa ghi kho → cất → quên RAM. Mỗi cửa sổ làm đúng một lần cho mỗi phiên (QC9: chỉ cửa sổ đầu tiên cất).
 - `localStore.change()`: đọc–sửa–ghi kho chờ gửi dưới `LOCAL_STORE_LOCK`, để lượt gửi còn dở không ghi đè danh sách cũ lên kho vừa cất.
 - `services/formerSalts.service.ts`: salt cũ theo thư mục, tối đa 5, chỉ salt + số vòng.
 - `stores/secureFolder.ts`: `formerWaiting` (thư mục còn chữ mang khóa cũ), `openWithFormer()`, `dismissFormer()`.
@@ -25,4 +25,4 @@
 
 **Không đổi:** thuật toán mật khẩu, dạng bản mã, quyền, máy chủ, bảng dữ liệu.
 
-**Giới hạn còn lại:** quên mật khẩu cũ thì phần chữ viết bằng khóa cũ không ai mở được (đúng như thiết kế mã hóa). Người nâng cấp từ ≤ 2.5.1 khi **đang đăng xuất** mà kho còn sự kiện chưa gửi: phần chưa từng lên máy chủ vẫn hiện tới lần đăng nhập kế tiếp, vì bản cũ không ghi của ai.
+**Giới hạn còn lại:** xem `QC9-shared-machine.spec.md`.

@@ -1,5 +1,5 @@
-import { BBQ_DATA_OWNER_USER_ID_KEY } from '@/constants/storage'
 import { ensureLocalDataOwnership, putAwayAccountRows, type OwnershipCheckResult } from '@/services/localFirst/dataOwner.service'
+import { setStoreOpenedFor, STORE_OWNER_KEYS, storeOwner } from '@/services/localFirst/foreignStash'
 import { useCalendarEventsStore } from '@/stores/calendarEvents'
 import { useFoldersStore } from '@/stores/folders'
 import { useNotesStore } from '@/stores/notes'
@@ -27,11 +27,13 @@ async function settle(userId: string): Promise<OwnershipCheckResult> {
   const onDisk = await readOwner()
   if (onDisk === userId && settledFor === userId) return { status: 'same-owner', restoredOwnStash: false }
   settledFor = userId
-  const sameOwner = onDisk === null || onDisk === userId
+  // '' = kho của lúc chưa đăng nhập, sắp thành của người này (D1).
+  const sameOwner = onDisk === null || onDisk === '' || onDisk === userId
   // Cửa sổ khác đã dọn kho rồi, nhưng RAM ở đây có thể vẫn là hàng của người trước.
-  if (sameOwner && onDisk) forgetAll(userId)
+  if (sameOwner && onDisk !== null) forgetAll(onDisk)
   return withStores(async () => {
     const result = await ensureLocalDataOwnership(userId)
+    setStoreOpenedFor(userId)
     // Lượt đọc / tải nào bắt đầu trước đây mà về sau thì bị bỏ (xem forgetRows).
     if (!sameOwner) forgetAll()
     return result
@@ -40,15 +42,16 @@ async function settle(userId: string): Promise<OwnershipCheckResult> {
 
 /**
  * A2: không còn ai đăng nhập ở cửa sổ này → cất kho của người vừa thoát, quên hàng trong RAM. Gọi trước khi nạp kho dạng chưa đăng nhập, bao nhiêu lần cũng được: chỉ
- * lần đầu sau mỗi phiên là cất cả kho, sau đó kho là của lúc chưa đăng nhập.
+ * lần đầu sau mỗi phiên là cất cả kho, sau đó kho là của lúc chưa đăng nhập. D3: nhiều cửa sổ thì cửa sổ đầu tiên cất, các cửa sổ sau chỉ quên RAM.
  */
 export const leaveAccount = (): Promise<void> =>
   enqueue(async () => {
-    const wasSignedIn = settledFor !== null
+    const left = settledFor
     settledFor = null
     await withStores(async () => {
-      await putAwayAccountRows(wasSignedIn)
-      if (wasSignedIn) forgetAll()
+      await putAwayAccountRows(left)
+      setStoreOpenedFor(null)
+      if (left !== null) forgetAll()
     })
   })
 
@@ -59,7 +62,7 @@ function forgetAll(keepFor?: string): void {
 }
 
 async function readOwner(): Promise<string | null> {
-  const owner: unknown = (await chrome.storage.local.get(BBQ_DATA_OWNER_USER_ID_KEY))[BBQ_DATA_OWNER_USER_ID_KEY]
+  const owner = storeOwner(await chrome.storage.local.get(STORE_OWNER_KEYS))
   return typeof owner === 'string' ? owner : null
 }
 

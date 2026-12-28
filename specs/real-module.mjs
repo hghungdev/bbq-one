@@ -24,6 +24,10 @@ const REAL = {
   './localFirst/localStore.service': 'services/localFirst/localStore.service',
   '@/services/localFirst/localStore.service': 'services/localFirst/localStore.service',
   '@/services/localFirst/rowsOwner': 'services/localFirst/rowsOwner',
+  './foreignStash': 'services/localFirst/foreignStash',
+  '@/services/localFirst/foreignStash': 'services/localFirst/foreignStash',
+  '@/services/formerSalts.service': 'services/formerSalts.service',
+  '@/utils/cacheWrite': 'utils/cacheWrite',
   './pushGate': 'services/localFirst/pushGate',
   './localFirst/pushGate': 'services/localFirst/pushGate',
   '@/services/localFirst/pushGate': 'services/localFirst/pushGate',
@@ -47,6 +51,9 @@ export const AROUND_REKEY = {
 }
 export const NOTES_AROUND_REKEY = { flushEditor: async () => {}, setAsideTyped() {}, releaseTyped() {}, keepServerEdits: async () => {} }
 
+/** QC9: hai việc mà các store và auth gọi sang dataOwner.service. File test không xét chuyện đổi người thì để chúng không làm gì (kịch bản thật: QC8, QC9). */
+const IDLE = { '@/services/localFirst/dataOwner.service': { putAwayLate: async () => {}, claimOldStore: async () => {} } }
+
 const loaded = new WeakMap()
 function nested(s, req) {
   if (s.startsWith('@/constants/')) return realModule(s, req)
@@ -64,7 +71,7 @@ function nested(s, req) {
 export function realModule(spec, req) {
   const constants = /^@\/constants\/(storage|calendar)$/.test(spec) && spec.slice(2)
   const rel = constants || REAL[spec]
-  if (!rel) return null
+  if (!rel) return IDLE[spec] ?? null
   const mine = loaded.get(req) ?? new Map()
   loaded.set(req, mine)
   if (!mine.has(rel)) {

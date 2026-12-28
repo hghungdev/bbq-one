@@ -56,6 +56,7 @@ WHAT'S NEW IN 2.5.2
 
 Security: Signing out no longer leaves unsent notes or events readable on this device — they come back when you sign in again
 Fix: Text typed just before a secure folder's password was changed on another device can be brought back with the old password
+Fix: On a shared computer, what you write while signed out now goes to the account you sign in to next, not to the previous one
 Fix: Repeating events are all kept, even if you close BBQOne or sign out right after creating them
 
 WHAT'S NEW IN 2.5.1

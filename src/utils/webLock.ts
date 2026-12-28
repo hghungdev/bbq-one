@@ -14,13 +14,16 @@ export const CONFLICT_BACKUPS_LOCK = 'bbqone-conflict-backups'
 /** R5: đọc–gộp–ghi kho ghi chú / lịch: cửa sổ và đồng bộ nền không chen vào giữa lượt của nhau (chen vào thì bản ghi sau xóa mất bản ghi trước). */
 export const NOTES_CACHE_LOCK = 'bbqone-notes-cache'
 export const CALENDAR_CACHE_LOCK = 'bbqone-calendar-cache'
-/** A2: đọc–sửa–ghi kho chờ gửi (`bbqone_local_*`). Lấy SAU hai khóa trên; bên trong chỉ được chờ CONFLICT_BACKUPS_LOCK. */
+/** A2: đọc–sửa–ghi kho chờ gửi (`bbqone_local_*`). Lấy SAU hai khóa trên; bên trong chỉ được chờ CONFLICT_BACKUPS_LOCK và FORMER_SALTS_LOCK. */
 export const LOCAL_STORE_LOCK = 'bbqone-local-store'
 /** A3: salt cũ của thư mục bảo mật · nháp chờ mở khóa. */
 export const FORMER_SALTS_LOCK = 'bbqone-former-salts'
 export const HELD_DRAFTS_LOCK = 'bbqone-held-drafts'
 /** R1: sổ các lượt ghi đã gửi (ownWrites.service). */
 export const OWN_WRITES_LOCK = 'bbqone-own-writes'
+
+/** D6: đang báo máy chủ thu hồi phiên vừa đăng xuất — đăng nhập ở cửa sổ nào cũng chờ. */
+export const SIGN_OUT_LOCK = 'bbqone-sign-out'
 
 /** N6/N9: serialize push-sync giữa popup + dashboard-tab + SW (syncInFlight chỉ per-context). */
 export const SYNC_LOCK = 'bbqone-sync'

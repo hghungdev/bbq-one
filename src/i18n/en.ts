@@ -194,6 +194,7 @@ export const en = {
   'secureFolder.err.notAsked': 'Could not ask the server yet whether this password was changed. Wait a few seconds and try again.',
   'secureFolder.titleFormer': 'Get back earlier text',
   'secureFolder.formerDesc': 'This device still has text written in “{folder}” before its password was changed. Enter the old password to get it back.',
+  'secureFolder.formerMore': 'Part of it is back. “{folder}” still has text written with another old password. Enter that one to get the rest.',
   'secureFolder.formerPassphrase': 'Old password',
   'secureFolder.formerSkip': 'Discard it',
   'secureFolder.formerSkipTitle': 'Discard the earlier text?',

@@ -1,5 +1,6 @@
 import {
   BBQ_ACCOUNT_ROWS_KEY,
+  BBQ_AUTH_LOGGED_IN_KEY,
   BBQ_DATA_OWNER_USER_ID_KEY,
   BBQ_FOREIGN_STASH_KEY,
   BBQ_PENDING_DELETE_COMMITS_KEY,
@@ -10,7 +11,10 @@ import {
 } from '@/constants/storage'
 import { CALENDAR_EVENTS_CACHE_KEY } from '@/constants/calendar'
 import { claimConflictBackups, stashConflictBackup, type ConflictBackupKind } from '@/utils/syncConflict'
+import { toStorable } from '@/utils/cacheWrite'
+import { rememberFormerSalts } from '@/services/formerSalts.service'
 import { readCachedRows, withCachedEdits } from './cachedEdits'
+import { emptyStash, readStashMap, STORE_OWNER_KEYS, storeOwner, type CachedRow, type ForeignStash } from './foreignStash'
 import { localStore } from './localStore.service'
 import { OWN_WRITES_KEYS } from '@/services/ownWrites.service'
 import { LOCAL_STORE_LOCK, withWebLock } from '@/utils/webLock'
@@ -23,18 +27,6 @@ import type {
   LocalNoteBody,
 } from '@/types/localFirst'
 
-export interface ForeignStash {
-  stashedAt: string
-  notes: LocalNote[]
-  noteBodies: LocalNoteBody[]
-  folders: LocalFolder[]
-  bookmarks: LocalBookmark[]
-  calendarEvents: LocalCalendarEvent[]
-  /** A2: các hàng chưa gửi trong cache, theo khóa kho — bản đang dùng, gồm cả lần sửa hàng đã có trên máy chủ. */
-  cached?: Record<string, CachedRow[]>
-}
-
-type CachedRow = { id: string; updated_at: string; synced_at?: string | null }
 const CACHED_KEYS = [NOTES_CACHE_KEY, NOTE_BODIES_CACHE_KEY, CALENDAR_EVENTS_CACHE_KEY]
 const unsentRow = (r: CachedRow): boolean => !r.synced_at || new Date(r.updated_at) > new Date(r.synced_at)
 
@@ -81,12 +73,6 @@ async function keepUnsentEdits(owner: string, alreadyStashed: ReadonlySet<string
   }
 }
 
-async function readStashMap(): Promise<Record<string, ForeignStash>> {
-  const chunk = await chrome.storage.local.get(BBQ_FOREIGN_STASH_KEY)
-  const raw = chunk[BBQ_FOREIGN_STASH_KEY]
-  return typeof raw === 'object' && raw !== null ? (raw as Record<string, ForeignStash>) : {}
-}
-
 /** `now` + những hàng của `before`. Trùng id (cửa sổ thứ hai thoát sau, còn giữ bản cũ) → bản sửa sau thắng. */
 function join<T extends { id: string; updated_at?: string }>(now: readonly T[], before: readonly T[] | undefined): T[] {
   const kept = new Map((before ?? []).map((r) => [r.id, r]))
@@ -131,18 +117,21 @@ async function restoreOwnStash(userId: string): Promise<boolean> {
 /**
  * A2: không còn ai đăng nhập → mọi thứ chưa gửi của người vừa thoát rời kho đang mở, vào ngăn mang tên họ; cache trống. Màn hình, thanh địa chỉ, file sao lưu, lượt khôi phục
  * từ file đều chỉ thấy kho đang mở. Đăng nhập lại thì restoreOwnStash trả về, đồng bộ gửi tiếp. MỘT lần ghi.
- * `wasSignedIn`: chính cửa sổ này vừa hết phiên. Không phải thì dựa vào dấu (phiên mất lúc app đóng); không có dấu = kho của lúc chưa đăng nhập, để yên —
- * trừ hàng từng lên máy chủ, còn sót từ bản ≤ 2.5.1, chắc chắn là của tài khoản.
+ * `left`: người mà chính cửa sổ này vừa hết phiên; null = không có (mở app lên đã không có phiên) → dựa vào dấu. Không có dấu = kho do bản ≤ 2.5.1 để lại lúc đã đăng
+ * xuất, không biết của ai: để yên, trừ hàng từng lên máy chủ thì chắc chắn là của tài khoản.
+ * D3: cửa sổ khác đã cất rồi (dấu không còn là `left`) thì thôi — từ lúc đó kho là của người đến sau.
  * Gọi khi đang giữ khóa ghi hai cache.
  */
-export async function putAwayAccountRows(wasSignedIn: boolean): Promise<void> {
+export async function putAwayAccountRows(left: string | null): Promise<void> {
   await withWebLock(LOCAL_STORE_LOCK, async () => {
     const keys = LOCAL_STORAGE_KEYS
     const waiting = [keys.notes, keys.noteBodies, keys.folders, keys.bookmarks, keys.calendarEvents]
-    const all = await chrome.storage.local.get([BBQ_DATA_OWNER_USER_ID_KEY, BBQ_ACCOUNT_ROWS_KEY, ...waiting, ...CACHED_KEYS])
-    const owner: unknown = all[BBQ_ACCOUNT_ROWS_KEY] ?? all[BBQ_DATA_OWNER_USER_ID_KEY]
-    if (typeof owner !== 'string') return
-    const whole = wasSignedIn || all[BBQ_ACCOUNT_ROWS_KEY] !== undefined
+    const all = await chrome.storage.local.get([...STORE_OWNER_KEYS, ...waiting, ...CACHED_KEYS, FOLDERS_CACHE_KEY])
+    const mark: unknown = all[BBQ_ACCOUNT_ROWS_KEY]
+    if (left !== null && typeof mark === 'string' && mark !== left) return
+    const owner: unknown = mark ?? all[BBQ_DATA_OWNER_USER_ID_KEY]
+    if (typeof owner !== 'string' || owner === '') return
+    const whole = left !== null || mark !== undefined
     const rows = <T>(key: string): T[] => (Array.isArray(all[key]) ? (all[key] as T[]) : [])
     const cached = Object.fromEntries(CACHED_KEYS.map((key) => [key, rows<CachedRow>(key).filter((r) => unsentRow(r) && (whole || !!r.synced_at))]))
     if (!whole && !CACHED_KEYS.some((key) => rows<CachedRow>(key).some((r) => r.synced_at))) return
@@ -158,15 +147,38 @@ export async function putAwayAccountRows(wasSignedIn: boolean): Promise<void> {
       calendarEvents: mine(keys.calendarEvents, kept?.calendarEvents),
       cached: Object.fromEntries(CACHED_KEYS.map((key) => [key, join(cached[key], kept?.cached?.[key])])),
     }
+    // D2: danh sách thư mục sắp bị bỏ, mà chữ trong ngăn còn mang khóa của nó.
+    if (whole) await rememberFormerSalts([...rows<LocalFolder>(FOLDERS_CACHE_KEY), ...rows<LocalFolder>(keys.folders)])
     const count = Object.values({ ...stash, ...stash.cached }).reduce<number>((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)
     if (count > 0) stashMap[owner] = stash
     await chrome.storage.local.set({
       [BBQ_FOREIGN_STASH_KEY]: stashMap,
       ...(whole ? Object.fromEntries(waiting.map((key) => [key, []])) : {}),
       ...Object.fromEntries(CACHED_KEYS.map((key) => [key, whole ? [] : rows<CachedRow>(key).filter((r) => !r.synced_at)])),
-      ...(whole ? { [FOLDERS_CACHE_KEY]: [] } : {}),
+      ...(whole ? { [FOLDERS_CACHE_KEY]: [], [BBQ_ACCOUNT_ROWS_KEY]: '' } : {}),
     })
-    await chrome.storage.local.remove(BBQ_ACCOUNT_ROWS_KEY)
+  })
+}
+
+/**
+ * D4: bản ≤ 2.5.1 không ghi kho là của ai. Cờ đăng nhập còn bật = lần cuối app chạy, họ đang đăng nhập → kho là của họ, đánh dấu để được cất như thường.
+ * Phải gọi trước khi cờ tắt (auth.init thấy hết phiên là tắt).
+ */
+export async function claimOldStore(): Promise<void> {
+  const s = await chrome.storage.local.get([BBQ_AUTH_LOGGED_IN_KEY, ...STORE_OWNER_KEYS])
+  const last: unknown = s[BBQ_DATA_OWNER_USER_ID_KEY]
+  if (s[BBQ_AUTH_LOGGED_IN_KEY] === true && s[BBQ_ACCOUNT_ROWS_KEY] === undefined && typeof last === 'string') await chrome.storage.local.set({ [BBQ_ACCOUNT_ROWS_KEY]: last })
+}
+
+/** D3: hàng chưa gửi mà một cửa sổ thoát muộn còn giữ → thẳng vào ngăn của `account`. `rows` theo khóa cache, đã niêm phong như khi ghi kho. */
+export async function putAwayLate(account: string, rows: Record<string, readonly CachedRow[]>): Promise<void> {
+  const late = Object.entries(rows).map(([key, list]) => [key, toStorable(list.filter(unsentRow)) as CachedRow[]] as const).filter(([, list]) => list.length > 0)
+  if (late.length === 0) return
+  await withWebLock(LOCAL_STORE_LOCK, async () => {
+    const stashMap = await readStashMap()
+    const kept = stashMap[account] ?? emptyStash()
+    stashMap[account] = { ...kept, cached: { ...kept.cached, ...Object.fromEntries(late.map(([key, list]) => [key, join(list, kept.cached?.[key])])) } }
+    await chrome.storage.local.set({ [BBQ_FOREIGN_STASH_KEY]: stashMap })
   })
 }
 
@@ -186,7 +198,8 @@ const notSynced = <T extends { __synced?: boolean }>(arr: T[]): T[] =>
 
 /**
  * Gọi khi SIGNED_IN, TRƯỚC mọi push. Đảm bảo local data thuộc đúng user hiện tại:
- * - owner null (anonymous/fresh) → nhận owner, push như cũ (onboarding local-first giữ nguyên).
+ * - owner null (anonymous/fresh) → nhận owner, push như cũ (onboarding local-first giữ nguyên). D1: người trước đã thoát và phần của họ đã cất (dấu '') cũng vậy:
+ *   thứ viết từ đó tới giờ là của lúc chưa đăng nhập, đi theo người đăng nhập kế tiếp, không phải của người trước.
  * - owner === user → như cũ (kèm restore stash nếu có).
  * - owner !== user → stash phần chưa-sync của owner cũ, PURGE cache/local/queue/backups,
  *   nhận owner mới, restore stash của user mới nếu có.
@@ -194,13 +207,15 @@ const notSynced = <T extends { __synced?: boolean }>(arr: T[]): T[] =>
 export async function ensureLocalDataOwnership(
   currentUserId: string,
 ): Promise<OwnershipCheckResult> {
-  const chunk = await chrome.storage.local.get(BBQ_DATA_OWNER_USER_ID_KEY)
+  const chunk = await chrome.storage.local.get(STORE_OWNER_KEYS)
   const owner = (chunk[BBQ_DATA_OWNER_USER_ID_KEY] as string | undefined) ?? null
 
-  if (owner === null || owner === currentUserId) {
+  if (owner === null || owner === currentUserId || chunk[BBQ_ACCOUNT_ROWS_KEY] === '') {
+    // Hai sổ này ghi theo người trước.
+    if (owner !== null && owner !== currentUserId) await chrome.storage.local.remove([BBQ_PENDING_DELETE_COMMITS_KEY, ...OWN_WRITES_KEYS])
     const restoredOwnStash = await restoreOwnStash(currentUserId)
     await chrome.storage.local.set({ [BBQ_DATA_OWNER_USER_ID_KEY]: currentUserId, [BBQ_ACCOUNT_ROWS_KEY]: currentUserId })
-    return { status: owner === null ? 'first-login' : 'same-owner', restoredOwnStash }
+    return { status: owner === currentUserId ? 'same-owner' : 'first-login', restoredOwnStash }
   }
 
   // owner !== currentUserId → quarantine phần chưa-sync của owner cũ. Giữ khóa kho chờ gửi suốt lúc đọc → cất → dọn: lượt ghi còn dở của người cũ không rơi vào kho của người mới.
@@ -219,6 +234,7 @@ async function stashAndPurge(owner: string): Promise<void> {
     localStore.getArray<LocalBookmark>(LOCAL_STORAGE_KEYS.bookmarks),
     localStore.getArray<LocalCalendarEvent>(LOCAL_STORAGE_KEYS.calendarEvents),
   ])
+  await rememberFormerSalts([...(await localStore.getArray<LocalFolder>(FOLDERS_CACHE_KEY)), ...folders]) // D2
   // R4: chữ gõ sau khi tạo lúc mất mạng chỉ nằm trong cache.
   const cached = await readCachedRows()
   const latest = <T extends { id: string; updated_at: string; __synced?: boolean }>(rows: T[]): T[] => notSynced(rows).map((r) => withCachedEdits(r, cached.get(r.id)))
@@ -246,11 +262,10 @@ async function stashAndPurge(owner: string): Promise<void> {
 /**
  * N3.1: guard tại-thời-điểm-push cho MỌI đường push (autoSync alarm, network-restore,
  * manual sync, post-login). true = được phép push local data dưới user này:
- * owner null (anonymous onboarding) hoặc owner === currentUserId.
+ * owner null (anonymous onboarding) hoặc owner === currentUserId. Dấu '' (kho của lúc chưa đăng nhập, chưa ai nhận) → chưa: chờ ensureLocalDataOwnership.
  */
 export async function isPushAllowedFor(currentUserId: string | null): Promise<boolean> {
   if (!currentUserId) return false
-  const chunk = await chrome.storage.local.get(BBQ_DATA_OWNER_USER_ID_KEY)
-  const owner = (chunk[BBQ_DATA_OWNER_USER_ID_KEY] as string | undefined) ?? null
-  return owner === null || owner === currentUserId
+  const owner = storeOwner(await chrome.storage.local.get(STORE_OWNER_KEYS))
+  return owner === undefined || owner === null || owner === currentUserId
 }

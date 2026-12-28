@@ -2,6 +2,7 @@ import { supabase } from '@/services/supabase'
 import { recoverSupabaseAuthFromStaleSession } from '@/services/supabaseAuthRecovery.service'
 import { isOnline } from '@/services/networkReachability.service'
 import { BBQ_AUTH_LOGGED_IN_KEY } from '@/constants/storage'
+import { storeOpenedFor } from '@/services/localFirst/foreignStash'
 import { mfaService } from '@/services/mfa.service'
 
 /** Cờ cache trạng thái logged-in để tránh gọi Supabase khi offline (getSession có thể
@@ -34,6 +35,14 @@ export async function isAuthenticated(): Promise<boolean> {
   }
   // S2: phiên aal1 còn chờ mã 2 bước = chưa đăng nhập (máy chủ cũng chặn bằng RLS aal2).
   return !!data.session && !(await mfaService.isPending())
+}
+
+/**
+ * D3: phiên vừa mất (cửa sổ khác đăng xuất) mà cửa sổ này còn mở kho của tài khoản → chưa phải chế độ chưa đăng nhập. Báo "hết phiên" để nơi gọi giữ lần sửa trên máy như khi
+ * mất mạng, thay vì đi tìm hàng trong kho của lúc chưa đăng nhập rồi báo không có.
+ */
+export function assertSignedOut(): void {
+  if (storeOpenedFor() !== null) throw new Error('Not authenticated')
 }
 
 /** T1: phiên lúc này còn đúng là của người này? (đổi tài khoản giữa lượt đồng bộ → dừng, không gửi hàng của người trước bằng phiên của người sau) */

@@ -8,6 +8,7 @@ import RetroInput from '@/components/ui/RetroInput.vue'
 import { useFoldersStore } from '@/stores/folders'
 import { useSecureFolderStore } from '@/stores/secureFolder'
 import { useLangStore } from '@/stores/uiLang'
+import { keepTabInside } from '@/utils/dialogs'
 import type { I18nKey } from '@/i18n/en'
 
 const props = defineProps<{
@@ -33,6 +34,8 @@ const panelRef = ref<HTMLElement | null>(null)
 const firstInputRef = ref<InstanceType<typeof RetroInput> | null>(null)
 const confirmInputRef = ref<InstanceType<typeof RetroInput> | null>(null)
 const skipAsked = ref(false)
+/** Vừa lấy lại một phần, còn chữ mang một mật khẩu cũ khác nữa. */
+const moreLeft = ref(false)
 const folderName = (): string => useFoldersStore().folders.find((f) => f.id === props.folderId)?.name ?? ''
 
 watch(
@@ -50,6 +53,12 @@ watch(
   },
   { immediate: true }, // hộp dựng ra là mở luôn (mode 'former')
 )
+// Bấm Esc ở hộp "bỏ phần này" → về lại ô mật khẩu.
+watch(skipAsked, async (asked) => {
+  if (asked) return
+  await nextTick()
+  firstInputRef.value?.focus()
+})
 
 const KNOWN_ERRORS: Record<string, I18nKey> = {
   'Wrong passphrase': 'secureFolder.err.wrong',
@@ -61,6 +70,7 @@ const KNOWN_ERRORS: Record<string, I18nKey> = {
 async function submit(): Promise<void> {
   if (busy.value) return
   error.value = ''
+  moreLeft.value = false
   busy.value = true
   let cleared: InstanceType<typeof RetroInput> | null = null
   try {
@@ -74,6 +84,7 @@ async function submit(): Promise<void> {
       await secure.unlockFolder(props.folderId, password.value)
     } else if (props.mode === 'former') {
       await secure.openWithFormer(props.folderId, password.value)
+      moreLeft.value = secure.formerWaiting.has(props.folderId)
     } else if (props.mode === 'upgrade') {
       await secure.upgradeIterations(props.folderId, password.value)
     } else {
@@ -84,8 +95,13 @@ async function submit(): Promise<void> {
         confirmPassword.value,
       )
     }
-    emit('done')
-    emit('close')
+    if (moreLeft.value) {
+      password.value = ''
+      cleared = firstInputRef.value
+    } else {
+      emit('done')
+      emit('close')
+    }
   } catch (e) {
     const message = e instanceof Error ? e.message : ''
     const known = KNOWN_ERRORS[message]
@@ -113,6 +129,7 @@ async function skipFormer(): Promise<void> {
 }
 
 function onPanelKeydown(e: KeyboardEvent): void {
+  keepTabInside(e, panelRef.value)
   if (e.key === 'Escape') {
     e.preventDefault()
     emit('close')
@@ -162,7 +179,7 @@ const titleText = (): string => {
           {{ t('secureFolder.saltChanged') }}
         </p>
         <p v-if="mode === 'upgrade'" class="secure-modal__note">{{ t('secureFolder.upgradeDesc') }}</p>
-        <p v-if="mode === 'former'" class="secure-modal__note">{{ t('secureFolder.formerDesc', { folder: folderName() }) }}</p>
+        <p v-if="mode === 'former'" class="secure-modal__note" role="status">{{ t(moreLeft ? 'secureFolder.formerMore' : 'secureFolder.formerDesc', { folder: folderName() }) }}</p>
         <p v-if="mode === 'enable' || mode === 'change'" class="secure-modal__hint">{{ t('secureFolder.strengthHint') }}</p>
 
         <template v-if="mode === 'change'">

@@ -1,6 +1,6 @@
 import { CALENDAR_MAX_EVENTS_PER_DAY } from '@/constants/calendar'
 import { supabase } from './supabase'
-import { isAuthenticated } from '@/services/localFirst/authMode'
+import { assertSignedOut, isAuthenticated } from '@/services/localFirst/authMode'
 import { localCalendarEventsService } from '@/services/localFirst/localCalendarEvents.service'
 import { whileDeleting } from '@/services/localFirst/localStore.service'
 import type {
@@ -110,6 +110,7 @@ export const calendarEventsService = {
       if (error) throw error
       return acceptServerRow(data) as CalendarEvent
     }
+    assertSignedOut()
     const local = await localCalendarEventsService.update(id, updates)
     return { ...local, user_id: '' } as CalendarEvent
   },

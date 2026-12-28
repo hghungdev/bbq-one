@@ -5,6 +5,7 @@ import { supabase } from '@/services/supabase'
 import { bootstrapBookmarkBaseline } from '@/services/bookmarkAutoBackup.service'
 import { clearPersistedBookmarkTreeHash } from '@/utils/bookmarkFingerprint'
 import { authService, PasswordChangeError } from '@/services/auth.service'
+import { claimOldStore } from '@/services/localFirst/dataOwner.service'
 import { recoverSupabaseAuthFromStaleSession } from '@/services/supabaseAuthRecovery.service'
 import { BBQ_AUTH_LOGGED_IN_KEY } from '@/constants/storage'
 import { clearUpcomingBannerDismiss } from '@/services/calendarBannerDismiss.service'
@@ -88,6 +89,7 @@ export const useAuthStore = defineStore('auth', () => {
       return
     }
     initError.value = null
+    await claimOldStore().catch((e: unknown) => console.warn('[BBQOne] Old store not claimed:', e))
     try {
       let {
         data: { session: current },

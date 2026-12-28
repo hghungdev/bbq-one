@@ -1,6 +1,7 @@
 /** Supabase RPC optimistic lock (migration 014) — client helpers. */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { BBQ_AUTH_LOGGED_IN_KEY, BBQ_DATA_OWNER_USER_ID_KEY } from '@/constants/storage'
+import { storeOpenedFor } from '@/services/localFirst/foreignStash'
 import { textCovers } from '@/utils/text'
 import { CONFLICT_BACKUPS_LOCK, withWebLock } from '@/utils/webLock'
 
@@ -115,6 +116,8 @@ async function dataOwner(): Promise<string> {
   return String(r[BBQ_DATA_OWNER_USER_ID_KEY] ?? '')
 }
 async function currentOwner(): Promise<string> {
+  const here = storeOpenedFor()
+  if (here) return here // D3: cửa sổ khác vừa đăng xuất (cờ đã tắt) mà ở đây còn đang lưu nốt: bản cất vẫn là của người này
   const r = await chrome.storage.local.get(BBQ_AUTH_LOGGED_IN_KEY)
   return r[BBQ_AUTH_LOGGED_IN_KEY] ? dataOwner() : ''
 }

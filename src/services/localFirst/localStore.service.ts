@@ -1,3 +1,4 @@
+import { changeLate } from '@/services/localFirst/foreignStash'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import { LOCAL_STORE_LOCK, withWebLock } from '@/utils/webLock'
 
@@ -41,7 +42,9 @@ export const localStore = {
 
   /** A2: đọc–sửa–ghi trong một khóa: hai lượt sửa cùng lúc không xóa mất phần của nhau, lượt gửi còn dở không ghi danh sách cũ lên kho vừa cất đi. */
   change<T>(key: string, fn: (rows: T[]) => T[]): Promise<void> {
-    return withWebLock(LOCAL_STORE_LOCK, async () => this.setArray(key, fn(await this.getArray<T>(key))))
+    return withWebLock(LOCAL_STORE_LOCK, async () => {
+      if (!(await changeLate(key, fn))) await this.setArray(key, fn(await this.getArray<T>(key)))
+    })
   },
 
   /**

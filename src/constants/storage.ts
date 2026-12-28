@@ -48,8 +48,13 @@ export const BBQ_NOTE_DRAFT_SESSION_KEY = 'bbqone_note_editor_draft'
 
 /** User id sở hữu local data hiện tại (cache + bbqone_local_*). null/absent = anonymous/chưa từng login. */
 export const BBQ_DATA_OWNER_USER_ID_KEY = 'bbqone_data_owner_user_id'
-/** A2: kho đang mở (cache + bbqone_local_*) là của người đang đăng nhập này. Mở app không có phiên mà còn dấu = phiên mất lúc app đóng → cất kho đi. */
+/**
+ * A2: kho đang mở (cache + bbqone_local_*) là của người đang đăng nhập này. Mở app không có phiên mà còn dấu = phiên mất lúc app đóng → cất kho đi.
+ * D1: '' = phần của người trước đã cất, kho từ đó là của lúc chưa đăng nhập. Không có khóa này = kho do bản ≤ 2.5.1 để lại, hoặc chưa ai đăng nhập.
+ */
 export const BBQ_ACCOUNT_ROWS_KEY = 'bbqone_account_rows'
+/** D6, chrome.storage.session: đã bấm Đăng xuất mà chưa xong (popup tự đóng khi bấm ra ngoài) → lần mở sau làm nốt. Hết phiên là khóa này cũng hết. */
+export const BBQ_SIGNING_OUT_KEY = 'bbqone_signing_out'
 export const BBQ_OWN_WRITES_KEY = 'bbqone_own_writes'
 /** Lần đổi khóa thư mục đã gửi mà chưa nghe trả lời (services/localFirst/folderKeyChanges.ts). */
 export const BBQ_FOLDER_KEY_CHANGES_KEY = 'bbqone_folder_key_changes'
