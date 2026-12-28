@@ -106,6 +106,8 @@ const storeMod = tryLoad('src/stores/secureFolder.ts', {
   '@/stores/notes': { useNotesStore: () => notesState },
   '@/services/autoSync.service': { scheduleAutoSync: () => {} },
   '@/services/localFirst/pushGate': { withPushPaused: (fn) => fn() },
+  '@/services/sync.service': { isRowDirty: () => false },
+  '@/utils/secureCache': { sealMemoId: { noteTitle: String, bodyLabel: String, bodyContent: String }, openSealedField: (key, _id, env) => C.decryptField(env, key) },
   '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },
   '@/utils/secureCrypto': C,
   '@/utils/passwordStrength': PW,
@@ -229,7 +231,12 @@ globalThis.chrome = {
 const SVC = tryLoad('src/services/secureRekey.service.ts', {
   './supabase': { supabase: { rpc: async (name, args) => { rpcCalls.push({ name, args }); return { data: { folder: { id: args.p_folder_id, secure_salt: args.p_salt }, notes: [], bodies: [] }, error: null } } } },
   '@/services/supabase': { supabase: { rpc: async (name, args) => { rpcCalls.push({ name, args }); return { data: { folder: { id: args.p_folder_id, secure_salt: args.p_salt }, notes: [], bodies: [] }, error: null } } } },
-  '@/services/localFirst/authMode': { isAuthenticated: async () => authed },
+  '@/services/localFirst/authMode': { isAuthenticated: async () => authed, getCurrentUserId: async () => 'A' },
+  '@/services/localFirst/folderKeyChanges': tryLoad('src/services/localFirst/folderKeyChanges.ts', {
+    '@/constants/storage': loadTs('src/constants/storage.ts'), '@/types/localFirst': loadTs('src/types/localFirst.ts'), '@/services/supabase': { supabase: {} }, '@/utils/secureCrypto': C,
+    '@/utils/supabaseFetchAll': {}, '@/utils/syncConflict': { nextLocalUpdatedAt: () => T }, '@/utils/webLock': { withWebLock: (_n, fn) => fn() },
+  }),
+  '@/utils/withTimeout': { withTimeout: (p) => p },
   '@/types/localFirst': { LOCAL_STORAGE_KEYS: { folders: 'bbqone_local_folders', notes: 'bbqone_local_notes', noteBodies: 'bbqone_local_note_bodies' } },
 })
 const svc = SVC.secureRekeyService

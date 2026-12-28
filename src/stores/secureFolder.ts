@@ -4,10 +4,12 @@ import { FOLDERS_CACHE_KEY } from '@/constants/storage'
 import { scheduleAutoSync } from '@/services/autoSync.service'
 import { withPushPaused } from '@/services/localFirst/pushGate'
 import { secureRekeyService, type RekeyResult } from '@/services/secureRekey.service'
+import { isRowDirty } from '@/services/sync.service'
 import { useFoldersStore } from '@/stores/folders'
 import { useNotesStore } from '@/stores/notes'
 import { useLangStore } from '@/stores/uiLang'
 import type { Folder } from '@/types'
+import { openSealedField, sealMemoId } from '@/utils/secureCache'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import { secureFolderPasswordIssue } from '@/utils/passwordStrength'
 import {
@@ -42,6 +44,10 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
    * folders.loadAll nạp folders_cache (salt cũ) trước → không được coi là "đổi ở máy khác".
    */
   const rekeying = new Set<string>()
+  /** W1: ghi chú của thư mục đang mở mà khóa không giải được (bản mã của mật khẩu cũ) — danh sách nói rõ, không mở vào khung soạn. */
+  const unreadable = shallowRef<ReadonlySet<string>>(new Set())
+  /** Thư mục mà cửa sổ này từng thấy là thư mục thường. */
+  const plainFolders = new Set<string>()
 
   function keyMatchesFolder(folderId: string): boolean {
     const f = useFoldersStore().folders.find((x) => x.id === folderId)
@@ -82,6 +88,13 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
     return getKey(folderId) === null
   }
 
+  /** U40: thư mục vừa thành khóa → đóng ghi chú đang mở, nạp lại để bản rõ rời màn hình. */
+  function closeFolder(folderId: string): void {
+    const notes = useNotesStore()
+    if (notes.activeNote?.folder_id === folderId || notes.newNote?.folderId === folderId) notes.selectNote(null)
+    void notes.loadAll()
+  }
+
   /**
    * S9: thư mục đồng bộ về mang salt mới (đổi mật khẩu ở máy khác) → quên khóa cũ, nạp lại ghi chú như khóa tay (bản rõ
    * rời RAM). Đổi trên chính máy này: setKey(…, salt mới) chạy TRƯỚC khi thư mục mới vào store → ở đây thấy khớp.
@@ -89,34 +102,39 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
   watch(
     () => useFoldersStore().folders.map((f) => `${f.id}:${f.is_secure ? (f.secure_salt ?? '') : '-'}`).join('|'),
     () => {
+      const all = useFoldersStore().folders
       for (const folderId of [...sessionKeys.value.keys()]) {
         if (rekeying.has(folderId) || keyMatchesFolder(folderId)) continue
-        const f = useFoldersStore().folders.find((x) => x.id === folderId)
+        const f = all.find((x) => x.id === folderId)
         deleteKey(folderId)
         if (!f?.is_secure) continue
         const ids = new Set(saltChangedIds.value)
         ids.add(folderId)
         saltChangedIds.value = ids
-        const notes = useNotesStore()
-        // U40: mật khẩu vừa đổi ở máy khác → đóng ghi chú đang mở, không để bản rõ trên màn hình.
-        if (notes.activeNote?.folder_id === folderId || notes.newNote?.folderId === folderId) notes.selectNote(null)
-        void notes.loadAll()
+        closeFolder(folderId)
+      }
+      // W2: vừa được bảo mật ở cửa sổ / máy khác.
+      for (const f of all) {
+        if (!f.is_secure) plainFolders.add(f.id)
+        else if (plainFolders.delete(f.id) && !rekeying.has(f.id) && !getKey(f.id)) closeFolder(f.id)
       }
     },
+    { immediate: true },
   )
 
   /**
-   * S9: tab khác / popup / SW (đồng bộ về) ghi danh sách thư mục — ngữ cảnh này không tự nạp lại. Salt mới khác khóa đang
-   * giữ → nạp lại thư mục, watcher ở trên quên khóa cũ. Khớp (ghi của chính mình) → không làm gì. Không có chrome → bỏ qua.
+   * S9: tab khác / popup / SW (đồng bộ về) ghi danh sách thư mục — ngữ cảnh này không tự nạp lại. Salt trên đĩa khác salt
+   * cửa sổ này biết (W2: kể cả thư mục vừa mới được bảo mật) → nạp lại thư mục, watcher ở trên lo phần còn lại. Khớp → không làm gì. Không có chrome → bỏ qua.
    */
   if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== 'local' || keySalts.size === 0) return
+      if (area !== 'local' || !(FOLDERS_CACHE_KEY in changes || LOCAL_STORAGE_KEYS.folders in changes)) return
+      const saltHere = new Map(useFoldersStore().folders.map((f) => [f.id, f.secure_salt ?? null]))
       for (const k of [FOLDERS_CACHE_KEY, LOCAL_STORAGE_KEYS.folders]) {
         const rows = changes[k]?.newValue
         if (!Array.isArray(rows)) continue
         const stale = (rows as Folder[]).some(
-          (f) => keySalts.has(f.id) && !rekeying.has(f.id) && f.is_secure && f.secure_salt !== keySalts.get(f.id),
+          (f) => f.is_secure && !rekeying.has(f.id) && saltHere.has(f.id) && f.secure_salt !== saltHere.get(f.id),
         )
         if (stale) {
           void useFoldersStore().loadAll()
@@ -183,6 +201,16 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
   async function decryptLoadedSecureRows(): Promise<void> {
     if (sessionKeys.value.size === 0) return
     const notes = useNotesStore()
+    const failed = new Set<string>()
+    /** Mỗi hàng một lượt: một hàng hỏng không được chặn cả thư mục. Nhớ bản mã đã mở → lần niêm phong sau dùng lại đúng nó, máy chủ không thấy "đổi". */
+    const open = async (noteId: string, read: () => Promise<string>): Promise<string | null> => {
+      try {
+        return await read()
+      } catch {
+        failed.add(noteId)
+        return null
+      }
+    }
     for (const [folderId, key] of sessionKeys.value) {
       // S9: khóa dẫn từ salt cũ không giải mã được bản của mật khẩu mới — bỏ qua (watcher sẽ quên khóa).
       if (!keyMatchesFolder(folderId)) continue
@@ -192,8 +220,8 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
         if (!isEncryptedEnvelope(n.title)) {
           continue
         }
-        const title = await decryptField(n.title, key)
-        notes.notes[i] = { ...n, title }
+        const title = await open(n.id, () => openSealedField(key, sealMemoId.noteTitle(n.id), n.title))
+        if (title !== null) notes.notes[i] = { ...n, title }
       }
       for (let j = 0; j < notes.bodies.length; j++) {
         const b = notes.bodies[j]
@@ -203,18 +231,25 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
         const sealedLabel = isEncryptedEnvelope(b.label)
         const sealedContent = isEncryptedEnvelope(b.content) || wrappedEnvelope(b.content) !== null
         if (!sealedLabel && !sealedContent) continue
-        const label = sealedLabel ? await decryptField(b.label, key) : b.label
-        const content = sealedContent ? await openSealedText(b.content, key) : b.content
+        const label = sealedLabel ? await open(note.id, () => openSealedField(key, sealMemoId.bodyLabel(b.id), b.label)) : b.label
+        const content = sealedContent ? await open(note.id, async () => openSealedText(isEncryptedEnvelope(b.content) ? await openSealedField(key, sealMemoId.bodyContent(b.id), b.content) : b.content, key)) : b.content
+        if (label === null || content === null) continue
         if (content === b.content && label === b.label) continue
         notes.bodies[j] = { ...b, label, content }
       }
     }
+    if (failed.size > 0 || unreadable.value.size > 0) unreadable.value = failed
   }
 
   async function unlockFolder(folderId: string, password: string): Promise<void> {
     await verifyPassphrase(folderId, password)
     const notes = useNotesStore()
     await notes.loadAll()
+    // W3: thư mục được bảo mật lúc ở đây còn chữ chưa gửi → giờ có khóa: niêm phong trên đĩa rồi gửi.
+    const waits = notes.notes.some((n) => n.folder_id === folderId && (isRowDirty(n) || notes.bodiesForNote(n.id).some(isRowDirty)))
+    if (!waits) return
+    await notes.persistCache()
+    scheduleAutoSync('folder-unlocked')
   }
 
   async function lockFolder(folderId: string): Promise<void> {
@@ -293,17 +328,20 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
     const list = notes.notes.filter((n) => n.folder_id === folder.id)
     const noteRows: { id: string; title: string }[] = []
     const bodyRows: { id: string; label: string; content: string }[] = []
+    const unsent: Record<string, string> = {}
+    /** W1: hàng mà khóa cũ (đã kiểm là đúng) không giải được thì để nguyên như thế, không chặn cả thư mục và không mã hóa chồng. */
+    const reseal = async (id: string, value: string): Promise<string> => {
+      const text = await plainOf(value).catch(() => null)
+      plain.set(id, text ?? value)
+      return text === null ? value : encryptField(text, newKey)
+    }
     const plain = new Map<string, string>()
     for (const n of list) {
-      const title = await plainOf(n.title)
-      plain.set(`n:${n.id}`, title)
-      noteRows.push({ id: n.id, title: await encryptField(title, newKey) })
+      if (isRowDirty(n)) unsent[n.id] = n.updated_at
+      noteRows.push({ id: n.id, title: await reseal(`n:${n.id}`, n.title) })
       for (const b of notes.bodiesForNote(n.id)) {
-        const label = await plainOf(b.label)
-        const content = await plainOf(b.content)
-        plain.set(`l:${b.id}`, label)
-        plain.set(`c:${b.id}`, content)
-        bodyRows.push({ id: b.id, label: await encryptField(label, newKey), content: await encryptField(content, newKey) })
+        if (isRowDirty(b)) unsent[b.id] = b.updated_at
+        bodyRows.push({ id: b.id, label: await reseal(`l:${b.id}`, b.label), content: await reseal(`c:${b.id}`, b.content) })
       }
     }
     const verifier = await encryptField(SECURE_VERIFIER_PLAINTEXT, newKey)
@@ -316,6 +354,7 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
         secure: { salt: newSaltB64, iterations: DEFAULT_PBKDF2_ITERATIONS, verifier },
         notes: noteRows,
         bodies: bodyRows,
+        unsent,
       })
     } catch (e) {
       const { t } = useLangStore()
@@ -477,6 +516,7 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
   return {
     sessionKeys,
     saltChangedIds,
+    unreadable,
     getKey,
     forgetFolderKey,
     isFolderLocked,

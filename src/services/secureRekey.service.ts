@@ -1,7 +1,9 @@
 import { supabase } from './supabase'
-import { isAuthenticated } from '@/services/localFirst/authMode'
+import { getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMode'
+import { keyChangeDone, keyChangeRefused, noteKeyChange } from '@/services/localFirst/folderKeyChanges'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import type { Folder } from '@/types'
+import { withTimeout } from '@/utils/withTimeout'
 
 /**
  * SEC-13: đổi khóa thư mục bảo mật (Bật bảo mật / Nâng cấp / Đổi mật khẩu) trong MỘT lần ghi — hoặc xong hết, hoặc không
@@ -16,6 +18,8 @@ export interface RekeyPayload {
   notes: { id: string; title: string }[]
   /** MỌI section của các ghi chú đó (bản mã mới). */
   bodies: { id: string; label: string; content: string }[]
+  /** Hàng chưa gửi (kể cả lần sửa sau cùng của hàng đã có trên máy chủ): id → giờ sửa. Máy chủ không đổi khóa giúp chúng được. */
+  unsent?: Record<string, string>
 }
 
 export interface RekeyRowMeta {
@@ -81,27 +85,23 @@ async function applyLocal(p: RekeyPayload): Promise<RekeyResult> {
   }
 }
 
-/**
- * V2: ghi chú tạo lúc chưa đăng nhập / mất mạng còn nằm trong kho chờ gửi, máy chủ chưa có → đổi chúng sang bản mã mới ngay tại đó. Để nguyên thì chữ của thư mục
- * bảo mật nằm lại trên đĩa ở dạng đọc được và được gửi đi như vậy (hoặc là bản mã của khóa vừa bỏ).
- */
-async function sealWaiting(p: RekeyPayload): Promise<void> {
-  const keys = [LOCAL_STORAGE_KEYS.folders, LOCAL_STORAGE_KEYS.notes, LOCAL_STORAGE_KEYS.noteBodies]
-  const r = await chrome.storage.local.get(keys)
-  const title = new Map(p.notes.map((n) => [n.id, { title: n.title }]))
-  const body = new Map(p.bodies.map((b) => [b.id, { label: b.label, content: b.content }]))
-  const folder = new Map([[p.folderId, { is_secure: true, secure_salt: p.secure.salt, pbkdf2_iterations: p.secure.iterations, secure_verifier_enc: p.secure.verifier }]])
-  const next: Record<string, LocalRow[]> = {}
-  for (const [key, changes] of [[keys[0], folder], [keys[1], title], [keys[2], body]] as [string, Map<string, object>][]) {
-    const rows: LocalRow[] = Array.isArray(r[key]) ? (r[key] as LocalRow[]) : []
-    if (rows.some((row) => changes.has(row.id))) next[key] = rows.map((row) => ({ ...row, ...changes.get(row.id) }))
+/** Hỏi lại sau khi gọi hỏng: đừng bắt người dùng chờ thêm lâu. */
+const ASK_AGAIN_MS = 5_000
+
+/** W3: thư mục trên máy chủ lúc này. Không hỏi được → `undefined`. */
+async function folderOnServer(id: string): Promise<Folder | null | undefined> {
+  const ask = async (): Promise<Folder | null | undefined> => {
+    const { data, error } = await supabase.from('folders').select('*').eq('id', id).maybeSingle()
+    return error ? undefined : (data as Folder | null)
   }
-  if (Object.keys(next).length > 0) await chrome.storage.local.set(next)
+  return withTimeout(ask(), ASK_AGAIN_MS).catch(() => undefined)
 }
 
 export const secureRekeyService = {
   async apply(p: RekeyPayload): Promise<RekeyResult> {
     if (await isAuthenticated()) {
+      const owner = await getCurrentUserId()
+      await noteKeyChange(owner, p)
       // migration 020 — một giao dịch, khóa dòng thư mục, từ chối salt lệch / thiếu ghi chú.
       const { data, error } = await supabase.rpc('bbq_rekey_secure_folder', {
         p_folder_id: p.folderId,
@@ -112,8 +112,18 @@ export const secureRekeyService = {
         p_notes: p.notes,
         p_bodies: p.bodies,
       })
-      if (error) throw new Error(error.message || 'Rekey failed')
-      await sealWaiting(p)
+      if (error) {
+        // W3: mất trả lời, hoặc Chrome tự gửi lại và chỉ nghe câu từ chối của lần hai → xem máy chủ đang giữ khóa nào.
+        const there = await folderOnServer(p.folderId)
+        if (there?.secure_salt !== p.secure.salt) {
+          // Có mã lỗi = máy chủ đã từ chối. Không có = chưa biết, nó có thể nhận muộn → để trong sổ.
+          if (there !== undefined && error.code) await keyChangeRefused(owner, p)
+          throw new Error(error.message || 'Rekey failed')
+        }
+        await keyChangeDone(owner, p)
+        return { folder: there, notes: [], bodies: [] } // giờ của từng hàng: nơi gọi tải lại ngay sau đó
+      }
+      await keyChangeDone(owner, p)
       return data as RekeyResult
     }
     return applyLocal(p)

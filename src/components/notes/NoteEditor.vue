@@ -238,7 +238,10 @@ function loadIntoEditor(bodyId: string | null): void {
   if (bodyId && unsaved === undefined) bodyBases.set(bodyId, heldContent ?? '')
   for (const id of [...bodyBases.keys()]) if (id !== bodyId && bodySaves.unsaved(id) === undefined) bodyBases.delete(id)
   // Q2: mở ghi chú không được đổi nội dung. Style lạ trong HTML cũ thì schema của khung soạn tự bỏ khi vẽ.
-  showContent(ed, heldContent || '<p></p>')
+  // W1: nội dung còn là bản mã → để trống và không cho gõ; giải được thì watch ở dưới nạp lại.
+  const sealed = isEncryptedEnvelope(heldContent ?? '')
+  ed.setEditable(!sealed && !contentLocked.value, false)
+  showContent(ed, sealed ? '' : heldContent || '<p></p>')
   notesStore.setDirty(false)
   keepDirtyFlag()
 }

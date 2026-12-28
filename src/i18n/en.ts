@@ -200,6 +200,7 @@ export const en = {
   'account.later': 'Later',
   'account.forgot': 'Forgot passphrase? Use recovery key',
   'account.backToPassphrase': 'Back to passphrase',
+  'notes.unreadable': "Can't open: still locked with an old passphrase",
   'account.lockedNote': 'Encrypted note · unlock to view',
   'account.statusUnlocked': 'Unlocked — locks after 30 minutes idle or when the browser closes',
   'account.statusUnknown': 'Could not check encryption status with the server — check your connection and reopen Settings.',

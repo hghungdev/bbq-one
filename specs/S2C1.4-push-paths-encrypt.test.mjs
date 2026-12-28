@@ -215,6 +215,7 @@ const engine = loadTsModule(path.join(ROOT, 'src', 'services', 'localFirst', 'sy
     supabase: {
       auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }) },
       from: (table) => ({
+        select: () => { const q = { eq: () => q, order: () => q, range: async () => ({ data: [], error: null }) }; return q }, // QC5: hỏi thư mục nào đang bảo mật trước khi gửi
         update: () => ({ eq: () => ({ eq: async () => ({ error: null }) }) }),
         upsert: async (row) => {
           upserts.push({ table, row })

@@ -18,7 +18,7 @@ import type { Note, NoteBody } from '@/types'
 import { decryptField, encryptField, encryptFieldV2, isEncryptedEnvelope, openSealedText } from '@/utils/secureCrypto'
 import { withTimeout } from '@/utils/withTimeout'
 import { isNetworkError, isSessionGoneError } from '@/utils/networkErrors'
-import { isSyncConflictError, nextLocalUpdatedAt, stashConflictBackup } from '@/utils/syncConflict'
+import { FolderSealedError, isSyncConflictError, nextLocalUpdatedAt, stashConflictBackup } from '@/utils/syncConflict'
 import { scheduleAutoSync } from '@/services/autoSync.service'
 import { isOnline } from '@/services/networkReachability.service'
 import { isRowDirty, mergeFreshWithDirtyLocal, mergeSnapshotWithStored, stampsOf } from '@/services/sync.service'
@@ -72,7 +72,7 @@ async function parentNotPushed(e: unknown, folderId: string | null): Promise<boo
 
 /** Không phải máy chủ từ chối, mà là chưa gửi được lúc này → giữ trên máy, đồng bộ gửi sau. */
 const sendLater = (e: unknown): boolean =>
-  e === HOLD_LOCAL || !isOnline() || isNetworkError(e) || isSessionGoneError(e)
+  e === HOLD_LOCAL || e instanceof FolderSealedError || !isOnline() || isNetworkError(e) || isSessionGoneError(e)
 
 /** S2C1.6: key lúc bắt đầu mutation còn là key hiện tại? lockNow chạy xong giữa chừng → không. */
 function keyStillHeld(key: CryptoKey): boolean {
@@ -299,10 +299,16 @@ export const useNotesStore = defineStore('notes', () => {
       account: accountKey ? { key: accountKey, kid: account.getDekId() } : null,
     })
 
+    // W2: thư mục vừa được bảo mật ở nơi khác, ở đây chưa có khóa để niêm phong. Đĩa vốn đang giữ chữ CHƯA GỬI ở dạng đọc được → để nguyên tới khi mở khóa, bỏ đi là mất.
+    const stays = <T extends Note | NoteBody>(out: T[], shown: T[], disk: T[]): T[] => {
+      if (sealed.dropped === 0) return out
+      const [written, here] = [new Set(out.map((r) => r.id)), new Set(shown.map((r) => r.id))]
+      return [...out, ...disk.filter((r) => isRowDirty(r) && here.has(r.id) && !written.has(r.id))]
+    }
     await safeCacheWrite(
       {
-        [NOTES_CACHE_KEY]: sealed.notes,
-        [NOTE_BODIES_CACHE_KEY]: sealed.bodies,
+        [NOTES_CACHE_KEY]: stays(sealed.notes, shownNotes, diskNotes),
+        [NOTE_BODIES_CACHE_KEY]: stays(sealed.bodies, shownBodies, diskBodies),
       },
       (e) => {
         loadError.value = e instanceof Error ? e.message : 'Cache write failed'
@@ -483,6 +489,19 @@ export const useNotesStore = defineStore('notes', () => {
       : useAccountCryptoStore().getContentKey()
     if (!key) throw new Error('Folder locked')
     return openSealedText(text, key)
+  }
+
+  /** W2: máy khác vừa đổi mật khẩu thư mục mà cửa sổ này còn giữ khóa cũ → không mở được bản trên máy chủ thì không được ghi đè lên nó. */
+  async function refuseUnknownKey(folderId: string | null, there: unknown): Promise<void> {
+    if (typeof there !== 'string' || !isEncryptedEnvelope(there) || !useFoldersStore().isSecureFolder(folderId)) return
+    await openText(folderId, there).catch(() => {
+      throw new FolderSealedError()
+    })
+  }
+
+  /** … và tải lại thư mục ngay: cửa sổ này đóng ghi chú, hỏi mật khẩu mới. */
+  function learnFolders(e: unknown): void {
+    if (e instanceof FolderSealedError) void useFoldersStore().loadAll()
   }
 
   /**
@@ -721,6 +740,7 @@ export const useNotesStore = defineStore('notes', () => {
         row: prev,
         retryOnConflictWithServerState: true,
         beforeOverwrite: async (fresh) => {
+          await refuseUnknownKey(folderId, fresh.title)
           if (nextTitle !== undefined) await keepOverwritten('note', fresh, prev.folder_id, nextTitle, [base, prev.title])
         },
       })
@@ -763,6 +783,7 @@ export const useNotesStore = defineStore('notes', () => {
           : { ...prev, ...updates, updated_at: ts }
       isDirty.value = true
       await persistCache()
+      learnFolders(e)
       scheduleAutoSync('note-offline')
     }
   }
@@ -856,6 +877,7 @@ export const useNotesStore = defineStore('notes', () => {
         row: prev,
         retryOnConflictWithServerState: true,
         beforeOverwrite: async (fresh) => {
+          await refuseUnknownKey(folderId, fresh.content)
           if (nextContent !== undefined) await keepOverwritten('note_body', fresh, folderId, nextContent, [base, prev.content])
         },
       })
@@ -923,6 +945,7 @@ export const useNotesStore = defineStore('notes', () => {
       }
       isDirty.value = true
       await persistCache()
+      learnFolders(e)
       scheduleAutoSync('body-offline')
     }
   }

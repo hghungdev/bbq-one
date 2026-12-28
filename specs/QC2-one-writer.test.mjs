@@ -191,7 +191,7 @@ await section('R6 — ghi chú tạo lúc mạng lỗi được gửi lại nhi�
   check('R6.1 gửi lại không đưa bản lúc vừa tạo đè lên chữ đã lưu', first === '<p>k16</p>' && onServer('bM') === '<p>k16 k19</p>' && (await kept(w)).length === 0, [first, onServer('bM'), await kept(w)])
   check('R6.2 kho chờ gửi đã dọn, đúng một ghi chú', (local.m.get('bbqone_local_note_bodies') ?? []).length === 0 && srv.notes.filter((n) => n.title === 'Mới').length === 1)
 
-  w = await make('<p>k16</p>'); srv.lose = (op) => /upsert/.test(op); srv.fail = (op) => /^(select|rpc|update)/.test(op) && NET; await push(w); srv.lose = srv.fail = null
+  w = await make('<p>k16</p>'); srv.lose = (op) => /upsert/.test(op); srv.fail = (op) => /^(select (?!folders)|rpc|update)/.test(op) && NET; await push(w); srv.lose = srv.fail = null
   other('bM', '<p>MÁY-KIA viết tiếp</p>'); await push(w)
   check('R6.3 … mà máy khác đã viết vào ghi chú đó: chữ của cả hai đều còn', onServer('bM') === '<p>MÁY-KIA viết tiếp</p>' && (await kept(w)).join() === 'mine:<p>k16</p>', [onServer('bM'), await kept(w)])
 

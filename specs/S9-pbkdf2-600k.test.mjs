@@ -134,6 +134,8 @@ const mocks = {
   '@/stores/notes': { useNotesStore: () => notesState },
   '@/services/autoSync.service': { scheduleAutoSync: () => {} },
   '@/services/localFirst/pushGate': { withPushPaused: (fn) => fn() },
+  '@/services/sync.service': { isRowDirty: () => false },
+  '@/utils/secureCache': { sealMemoId: { noteTitle: String, bodyLabel: String, bodyContent: String }, openSealedField: (key, _id, env) => C.decryptField(env, key) },
   '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },
   '@/utils/secureCrypto': C,
   '@/utils/passwordStrength': PW,

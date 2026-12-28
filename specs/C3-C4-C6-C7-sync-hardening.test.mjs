@@ -193,6 +193,7 @@ const syncEngine = loadTsModule(
         },
         from: () => ({
           upsert: async () => ({ error: null }),
+          select: () => { const q = { eq: () => q, order: () => q, range: async () => ({ data: [], error: null }) }; return q }, // QC5: hỏi thư mục nào đang bảo mật trước khi gửi
         }),
       },
     },

@@ -27,6 +27,11 @@ const REAL = {
   './pushGate': 'services/localFirst/pushGate',
   './localFirst/pushGate': 'services/localFirst/pushGate',
   '@/services/localFirst/pushGate': 'services/localFirst/pushGate',
+  './folderKeyChanges': 'services/localFirst/folderKeyChanges',
+  './localFirst/folderKeyChanges': 'services/localFirst/folderKeyChanges',
+  '@/services/localFirst/folderKeyChanges': 'services/localFirst/folderKeyChanges',
+  '@/utils/secureCrypto': 'utils/secureCrypto',
+  '@/utils/supabaseFetchAll': 'utils/supabaseFetchAll',
   '@/utils/storage': 'utils/storage',
   '@/types/localFirst': 'types/localFirst',
 }
@@ -36,8 +41,11 @@ function nested(s, req) {
   try {
     return req(s)
   } catch (e) {
-    if (s === './supabase') return req('@/services/supabase') // file test giả nó dưới tên này
-    throw e
+    if (!/\/supabase$/.test(s)) throw e
+    for (const other of ['@/services/supabase', './supabase']) { // file test giả nó dưới tên khác
+      if (other !== s) try { return req(other) } catch { /* thử tên sau */ }
+    }
+    return { supabase: { from: () => { throw new Error('file test này không giả máy chủ') } } }
   }
 }
 

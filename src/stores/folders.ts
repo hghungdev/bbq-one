@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { BBQ_DATA_OWNER_USER_ID_KEY, FOLDERS_CACHE_KEY } from '@/constants/storage'
+import { settleKeyChanges } from '@/services/localFirst/folderKeyChanges'
 import { trackRowsOwner } from '@/services/localFirst/rowsOwner'
 import { useAuthStore } from '@/stores/auth'
 import { LOCAL_STORAGE_KEYS, type LocalFolder } from '@/types/localFirst'
@@ -94,6 +95,9 @@ export const useFoldersStore = defineStore('folders', () => {
         NETWORK_LOAD_MS,
         'Load folders timed out',
       )
+      // W1: khóa mới của thư mục vào máy cùng lúc với bản mã mới của các ghi chú chưa gửi.
+      const { user } = useAuthStore()
+      if (user && started === signOuts) await settleKeyChanges(user.id, fresh.filter((f) => f.is_secure))
       const waiting = await waitingToBeSent()
       if (started !== signOuts) return
       // U40: thư mục vừa tạo trong lúc lượt tải còn chạy chưa có trong bản chụp → giữ, không thì ghi chú đang gõ mất chỗ.

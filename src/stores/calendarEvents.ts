@@ -204,35 +204,34 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
     }
     const nextPos =
       siblings.length === 0 ? 0 : Math.max(...siblings.map((e) => e.position)) + 1
-    let created: CalendarEvent
-    let createdOffline = false
     const started = signOuts
-    const id = crypto.randomUUID() // gửi hỏng rồi tạo trên máy vẫn là một sự kiện (N8)
-    try {
-      created = await calendarEventsService.create({
-        ...input,
-        id,
-        event_date: dayKey,
-        position: nextPos,
-      })
-    } catch (e) {
-      if ((isOnline() && !isNetworkError(e)) || started !== signOuts) throw e
-      // Offline fallback: tạo trong LocalFirst → autoSync push qua pushLocalToCloud.
-      const local = await localCalendarEventsService.create({
-        ...input,
-        id,
-        event_date: dayKey,
-        position: nextPos,
-      })
-      created = { ...local, user_id: '' } as CalendarEvent
-      createdOffline = true
+    const fields = { ...input, id: crypto.randomUUID(), event_date: dayKey, position: nextPos } // cùng id ở mọi nơi: gửi lại vẫn là một sự kiện (N8)
+    const show = async (e: CalendarEvent): Promise<CalendarEvent> => {
+      const row = { ...e, event_date: normalizeLocalDateKey(e.event_date) }
+      if (started !== signOuts) return row // T1: đã đăng xuất / đổi người trong lúc chờ
+      events.value = [...events.value.filter((x) => x.id !== row.id), row]
+      await persistCache()
+      return row
     }
-    const row = { ...created, event_date: normalizeLocalDateKey(created.event_date) }
-    if (started !== signOuts) return row // T1: đã đăng xuất / đổi người trong lúc chờ
-    events.value = [...events.value, row]
-    await persistCache()
-    if (createdOffline) scheduleAutoSync('calendar-create-offline')
-    return row
+    if (!useAuthStore().isAuthenticated) return show(await calendarEventsService.create(fields))
+    // W4: xếp vào kho chờ gửi trước, gửi sau — đóng popup trước khi máy chủ trả lời thì lượt đồng bộ kế tiếp gửi giúp.
+    const waiting = await show({ ...(await localCalendarEventsService.create(fields)), user_id: '' } as CalendarEvent)
+    try {
+      const row = await show(await calendarEventsService.create(fields))
+      if (started === signOuts && row.synced_at) await localCalendarEventsService.delete(row.id) // chưa có giờ máy chủ = phiên vừa hết hạn, mới chỉ nằm trên máy
+      return row
+    } catch (e) {
+      if (started !== signOuts) throw e
+      if (!isOnline() || isNetworkError(e)) {
+        scheduleAutoSync('calendar-create-offline')
+        return waiting
+      }
+      await localCalendarEventsService.delete(fields.id)
+      removedIds.add(fields.id)
+      events.value = events.value.filter((x) => x.id !== fields.id)
+      await persistCache()
+      throw e
+    }
   }
 
   /**
@@ -273,28 +272,32 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
     const put = (next: CalendarEvent): void => {
       events.value = events.value.map((e) => (e.id === id ? next : e))
     }
+    // W4: ghi xuống máy trước, gửi sau — đóng popup trước khi máy chủ trả lời thì syncFromCache gửi giúp (hàng có cột synced_at → nhận ra là chưa gửi).
+    const mine: CalendarEvent = { ...row, ...updates, event_date: normalizeLocalDateKey(updates.event_date ?? row.event_date), updated_at: nextLocalUpdatedAt(row) }
+    put(mine)
+    await persistCache()
+    /** Trong lúc chờ, sự kiện này lại được sửa tiếp → để lần sửa sau lo. */
+    const current = (): CalendarEvent | undefined => events.value.find((e) => e.id === id)
     try {
       const updated = await calendarEventsService.update(id, updates, {
         row,
         retryOnConflictWithServerState: true,
       })
+      const cur = current()
+      const older = !!cur && !isCalendarEventDirty(cur) && new Date(updated.updated_at) > new Date(cur.updated_at)
+      if (cur?.updated_at !== mine.updated_at && !older) return
       put({ ...updated, event_date: normalizeLocalDateKey(updated.event_date) })
       await persistCache()
     } catch (e) {
-      if (isSyncConflictError(e)) throw e
       // Sự kiện tạo lúc mất mạng / máy chủ lỗi còn chờ đẩy: máy chủ báo "không có hàng" → cũng sửa trên máy, đẩy sau.
       const notPushedYet = !row.synced_at && isRowMissingOnServerError(e)
-      if (isOnline() && !isNetworkError(e) && !notPushedYet) throw e
-      // Offline: cập nhật Pinia + cache với updated_at mới; syncFromCache push sau
-      // qua dirty-detection (calendar event có cột synced_at trong DB).
-      const cur = events.value.find((e) => e.id === id) ?? row
-      put({
-        ...cur,
-        ...updates,
-        event_date: normalizeLocalDateKey(updates.event_date ?? cur.event_date),
-        updated_at: nextLocalUpdatedAt(cur),
-      })
-      await persistCache()
+      if (isSyncConflictError(e) || (isOnline() && !isNetworkError(e) && !notPushedYet)) {
+        if (current()?.updated_at === mine.updated_at) {
+          put(row)
+          await persistCache()
+        }
+        throw e
+      }
       scheduleAutoSync('calendar-update-offline')
     }
   }

@@ -12,6 +12,7 @@ import { useNotesStore } from '@/stores/notes'
 import { useSecureFolderStore } from '@/stores/secureFolder'
 import { useLangStore } from '@/stores/uiLang'
 import { useProgressiveList } from '@/composables/useProgressiveList'
+import type { Note } from '@/types'
 import { DEFAULT_PBKDF2_ITERATIONS, isEncryptedEnvelope } from '@/utils/secureCrypto'
 
 const props = defineProps<{
@@ -97,9 +98,11 @@ const displayedNotes = computed(() => {
   return list
 })
 
+/** W1: bỏ qua ghi chú mà khóa thư mục không giải được. */
+const firstNote = (): Note | undefined => displayedNotes.value.find((n) => !secure.unreadable.has(n.id))
 /** Có ghi chú đầu danh sách và đã giải mã (vừa mở khóa thư mục thì tên còn là bản mã hóa trong chốc lát). */
 const firstReadable = computed(() => {
-  const first = displayedNotes.value[0]
+  const first = firstNote()
   return first !== undefined && !isEncryptedEnvelope(first.title)
 })
 
@@ -112,7 +115,7 @@ watch(
   [() => props.active, () => folders.activeFolderId, firstReadable, searching],
   ([active, folderId, readable, isSearching]) => {
     if (!active || !folderId || !readable || isSearching || notes.activeNoteId || notes.newNote) return
-    notes.selectNote(displayedNotes.value[0].id)
+    notes.selectNote(firstNote()!.id)
   },
   { immediate: true },
 )

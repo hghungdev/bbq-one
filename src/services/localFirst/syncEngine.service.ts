@@ -1,6 +1,7 @@
 import { supabase } from '@/services/supabase'
 import { getCurrentUserId, isStillUser } from './authMode'
 import { isPushAllowedFor } from './dataOwner.service'
+import { secureFoldersOnServer, settleKeyChanges } from './folderKeyChanges'
 import { pushShouldYield } from './pushGate'
 import { FOLDERS_CACHE_KEY } from '@/constants/storage'
 import { readCachedRows, withCachedEdits } from './cachedEdits'
@@ -123,6 +124,15 @@ export async function pushLocalToCloud(
   }
 
   /**
+   * W1–W3: hỏi máy chủ thư mục nào đang bảo mật rồi mới gửi ghi chú — danh sách trên máy có thể cũ. Lần đổi khóa nào còn dở thì áp nốt (đổi cả kho chờ gửi) TRƯỚC khi đọc
+   * kho ở dưới. Hỏi không được thì cả lượt dừng ở đây, để lượt sau.
+   */
+  const notSent = (r: { __synced?: boolean }): boolean => !r.__synced
+  const anyNote = (await localStore.getArray<LocalNote>(LOCAL_STORAGE_KEYS.notes)).some(notSent) || (await localStore.getArray<LocalNoteBody>(LOCAL_STORAGE_KEYS.noteBodies)).some(notSent)
+  const secureThere = anyNote ? await secureFoldersOnServer() : []
+  const undecided: ReadonlySet<string | null> = anyNote ? await settleKeyChanges(userId, secureThere) : new Set()
+
+  /**
    * R6: hàng còn nằm trong kho chờ gửi có thể đã lên máy chủ rồi (lượt trước mất trả lời) và được viết tiếp. Cache biết điều đó:
    * - cache đã có mốc của máy chủ → xong từ trước, chỉ còn dọn (`null`);
    * - cache có, chưa có mốc → gửi bản mới nhất, nhưng chỉ THÊM; máy chủ đã có hàng này thì để syncFromCache so sổ rồi mới ghi;
@@ -146,7 +156,7 @@ export async function pushLocalToCloud(
     let ids = new Set<string>()
     let readAt = 0
     return async (row) => {
-      if ((yields && pushShouldYield()) || isDeletedHere(row.id) || (row.note_id !== undefined && isDeletedHere(row.note_id)) || !(await isStillUser(userId))) return true
+      if ((yields && (await pushShouldYield())) || isDeletedHere(row.id) || (row.note_id !== undefined && isDeletedHere(row.note_id)) || !(await isStillUser(userId))) return true
       if (Date.now() - readAt > PRESENCE_MS) {
         ids = new Set((await localStore.getArray<{ id: string }>(key)).map((r) => r.id))
         readAt = Date.now()
@@ -198,6 +208,7 @@ export async function pushLocalToCloud(
   // 2. Notes
   const shownFolders: unknown = (await chrome.storage.local.get(FOLDERS_CACHE_KEY))[FOLDERS_CACHE_KEY]
   const secureFolderIds = new Set([...folders, ...(Array.isArray(shownFolders) ? (shownFolders as LocalFolder[]) : [])].filter((f) => f.is_secure).map((f) => f.id))
+  for (const f of secureThere) secureFolderIds.add(f.id)
   const notes = await localStore.getArray<LocalNote>(LOCAL_STORAGE_KEYS.notes)
   const folderOfLocalNote = new Map(notes.map((n) => [n.id, n.folder_id]))
   /** Note bị giữ lại (account khóa) — body của nó cũng phải chờ (FK note_id). */
@@ -211,13 +222,9 @@ export async function pushLocalToCloud(
     if (await noteGone(note)) continue
     try {
       const { __synced: _s, ...rest } = withCachedEdits(note, cached.get(note.id))
-      const sealed = await sealLocalRowForAccount(
-        rest,
-        ['title'],
-        account,
-        secureFolderIds.has(rest.folder_id ?? ''),
-        cached.get(note.id),
-      )
+      const sealed = undecided.has(rest.folder_id)
+        ? null
+        : await sealLocalRowForAccount(rest, ['title'], account, secureFolderIds.has(rest.folder_id ?? ''), cached.get(note.id))
       if (!sealed) {
         heldNoteIds.add(note.id)
         result.heldForEncryption = (result.heldForEncryption ?? 0) + 1
@@ -250,13 +257,8 @@ export async function pushLocalToCloud(
     }
     try {
       const { __synced: _s, ...rest } = withCachedEdits(body, cached.get(body.id))
-      const sealed = await sealLocalRowForAccount(
-        rest,
-        ['label', 'content'],
-        account,
-        secureFolderIds.has(folderOfLocalNote.get(rest.note_id) ?? String(cached.get(rest.note_id)?.folder_id ?? '')),
-        cached.get(body.id),
-      )
+      const folderId = folderOfLocalNote.get(rest.note_id) ?? String(cached.get(rest.note_id)?.folder_id ?? '')
+      const sealed = undecided.has(folderId) ? null : await sealLocalRowForAccount(rest, ['label', 'content'], account, secureFolderIds.has(folderId), cached.get(body.id))
       if (!sealed) {
         result.heldForEncryption = (result.heldForEncryption ?? 0) + 1
         continue

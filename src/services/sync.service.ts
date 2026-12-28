@@ -12,6 +12,7 @@ import { noteBodiesService } from './noteBodies.service'
 import { notesService } from './notes.service'
 import { isAuthenticated, isStillUser, getCurrentUserId } from './localFirst/authMode'
 import { isPushAllowedFor } from './localFirst/dataOwner.service'
+import { settlePendingKeyChanges } from './localFirst/folderKeyChanges'
 import { pushShouldYield } from './localFirst/pushGate'
 import { isRowMissingOnServerError, isSyncConflictError, stashConflictBackup } from '@/utils/syncConflict'
 import { readCachedRows } from './localFirst/cachedEdits'
@@ -159,7 +160,7 @@ export const syncService = {
     let count = 0
     const ts = new Date().toISOString()
     for (const n of candidates) {
-      if (pushShouldYield()) break
+      if (await pushShouldYield()) break
       if (userId && !(await isStillUser(userId))) break
       const folder = n.folder_id ? byId.get(n.folder_id) : undefined
       const key = n.folder_id ? getKey(n.folder_id) : null
@@ -269,7 +270,7 @@ export const syncService = {
     let count = 0
     const ts = new Date().toISOString()
     for (const ev of dirty) {
-      if (pushShouldYield()) break
+      if (await pushShouldYield()) break
       if (userId && !(await isStillUser(userId))) break
       try {
         const saved = await calendarEventsService.update(
@@ -314,9 +315,11 @@ export const syncService = {
     // N3.1: cache có thể còn dirty rows của account cũ (context cũ persist lại sau purge) —
     // không được push/stash chúng dưới session account mới.
     let userId: string
+    let undecided: ReadonlySet<string | null>
     try {
       userId = await getCurrentUserId()
       if (!(await isPushAllowedFor(userId))) return 0
+      undecided = await settlePendingKeyChanges(userId) // W1: có thể đổi kho → trước khi đọc kho ở dưới
     } catch {
       return 0
     }
@@ -344,7 +347,7 @@ export const syncService = {
         ? await resolveAccount(userId).catch(() => ({ key: null, kid: 'k1' }))
         : null
       count += await this.syncDirtyNotesFromList(
-        notes,
+        undecided.size > 0 ? notes.filter((n) => !undecided.has(n.folder_id)) : notes,
         noteBodies,
         folders,
         () => null,

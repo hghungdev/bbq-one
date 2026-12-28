@@ -247,7 +247,7 @@ const syncSvc = loadTs('src/services/sync.service.ts', {
   './notes.service': { notesService },
   './localFirst/authMode': {},
   './localFirst/dataOwner.service': {},
-  '@/utils/syncConflict': { isSyncConflictError: () => false, stashConflictBackup: async () => {} },
+  '@/utils/syncConflict': { FolderSealedError: class extends Error {}, isSyncConflictError: () => false, stashConflictBackup: async () => {} },
 })
 
 let notesStore = null
@@ -276,7 +276,7 @@ notesStore = loadTs('src/stores/notes.ts', {
   '@/utils/secureCrypto': secureCrypto,
   '@/utils/withTimeout': { withTimeout: (p) => p },
   '@/utils/networkErrors': { isNetworkError: (e) => e?.network === true },
-  '@/utils/syncConflict': { isSyncConflictError: () => false, nextLocalUpdatedAt: () => stamp() },
+  '@/utils/syncConflict': { FolderSealedError: class extends Error {}, isSyncConflictError: () => false, nextLocalUpdatedAt: () => stamp() },
   '@/services/autoSync.service': { scheduleAutoSync: () => {} }, '@/utils/text': { textCovers: () => true },
   '@/services/networkReachability.service': { isOnline: () => net.online },
   '@/services/sync.service': syncSvc,
@@ -532,7 +532,7 @@ console.log('R3 — noteBodiesService.delete (đã đăng nhập) xóa cả bả
         },
       },
     },
-    '@/utils/syncConflict': {
+    '@/utils/syncConflict': { FolderSealedError: class extends Error {},
       acceptServerRow: (x) => x,
       isSyncConflictError: () => false,
       resolveExpectedServerUpdatedAt: () => null,
@@ -577,7 +577,7 @@ console.log('R3 — noteBodiesService.delete (đã đăng nhập) xóa cả bả
   const { foldersService } = loadTs('src/services/folders.service.ts', {
     './supabase': { supabase: sb },
     '@/utils/secureCrypto': { DEFAULT_PBKDF2_ITERATIONS: 600_000 },
-    '@/utils/syncConflict': { insertOnce: async () => ({}) },
+    '@/utils/syncConflict': { FolderSealedError: class extends Error {}, insertOnce: async () => ({}) },
     '@/services/localFirst/authMode': { isAuthenticated: async () => r3.authed },
     '@/services/localFirst/localNotes.service': {
       localFoldersService: {

@@ -12,6 +12,7 @@ import {
 } from '@/utils/text'
 import { useFoldersStore } from '@/stores/folders'
 import { useNotesStore } from '@/stores/notes'
+import { useSecureFolderStore } from '@/stores/secureFolder'
 import { useAccountCryptoStore } from '@/stores/accountCrypto'
 import { useLangStore } from '@/stores/uiLang'
 import type { Note, NoteBody } from '@/types'
@@ -41,6 +42,9 @@ const notes = useNotesStore()
 const folders = useFoldersStore()
 const { t } = useLangStore()
 
+const secure = useSecureFolderStore()
+/** W1: khóa thư mục đúng mà vẫn không giải được → nói rõ, không mở vào khung soạn. */
+const unreadable = computed(() => secure.unreadable.has(props.note.id))
 const rowLocked = computed(() => isEncryptedEnvelope(props.note.title))
 
 const canMove = computed(
@@ -56,8 +60,9 @@ const inputRef = ref<InstanceType<typeof RetroInput> | null>(null)
 const bodies = computed(() => notes.bodiesByNote.get(props.note.id) ?? NO_BODIES)
 
 const label = computed(() => {
-  if (rowLocked.value) return t('account.lockedNote')
-  return noteListLabel(props.note, bodies.value, t('notes.untitled'))
+  if (rowLocked.value) return t(unreadable.value ? 'notes.unreadable' : 'account.lockedNote')
+  const name = noteListLabel(props.note, bodies.value, t('notes.untitled'))
+  return unreadable.value ? `${name} · ${t('notes.unreadable')}` : name
 })
 
 const titleHtml = computed(() =>
@@ -94,7 +99,7 @@ watch(
 )
 
 function onMainClick(): void {
-  if (props.renaming) return
+  if (props.renaming || unreadable.value) return
   if (rowLocked.value) {
     useAccountCryptoStore().unlockModalOpen = true
     return

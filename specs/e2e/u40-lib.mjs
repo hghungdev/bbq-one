@@ -25,6 +25,20 @@ export function makeRest(uid) {
     const refuse = api.refuse?.(m, t) // { status, code } → máy chủ từ chối / trục trặc
     if (refuse) return send({ code: refuse.code ?? 'XX000', message: 'máy chủ thử từ chối' }, refuse.status)
     if (m === 'POST' && !t.startsWith('rpc/') && t in db && !/(merge|ignore)-duplicates/.test(req.headers().prefer ?? '') && [body].flat().some((b) => b.id && db[t].some((x) => x.id === b.id))) return send({ code: '23505', message: 'duplicate key' }, 409)
+    if (t === 'rpc/bbq_rekey_secure_folder') { // như 020_secure_folder_rekey.sql; `rekeyDelay` = trả lời muộn, ghi xong từ trước
+      const f = db.folders.find((x) => x.id === body.p_folder_id), mine = db.notes.filter((n) => n.folder_id === body.p_folder_id), theirs = db.note_bodies.filter((b) => mine.some((n) => n.id === b.note_id))
+      const no = (why) => send({ code: 'P0001', message: why }, 400)
+      if (!f) return no('BBQ_REKEY_NOT_FOUND')
+      if ((f.secure_salt ?? null) !== body.p_expected_salt) return no('BBQ_REKEY_STALE')
+      if (mine.some((n) => !body.p_notes.some((x) => x.id === n.id)) || theirs.some((b) => !body.p_bodies.some((x) => x.id === b.id))) return no('BBQ_REKEY_INCOMPLETE')
+      const at = stamp(), meta = (r) => ({ id: r.id, updated_at: at, synced_at: at })
+      for (const n of mine) Object.assign(n, { title: body.p_notes.find((x) => x.id === n.id).title, updated_at: at, synced_at: at })
+      for (const b of theirs) { const { label, content } = body.p_bodies.find((x) => x.id === b.id); Object.assign(b, { label, content, updated_at: at, synced_at: at }) }
+      Object.assign(f, { is_secure: true, secure_salt: body.p_salt, pbkdf2_iterations: body.p_iterations, secure_verifier_enc: body.p_verifier, updated_at: at })
+      const reply = { folder: { ...f }, notes: mine.map(meta), bodies: theirs.map(meta) }
+      if (api.rekeyDelay) await wait(api.rekeyDelay)
+      return send(reply)
+    }
     if (t.startsWith('rpc/bbq_update_note')) {
       if (api.updateDelay) await wait(api.updateDelay)
       const row = db[t.includes('body') ? 'note_bodies' : 'notes'].find((r) => r.id === body.p_id)

@@ -76,6 +76,9 @@ export function isEncryptedEnvelope(value: string): boolean {
   return value.startsWith(ENVELOPE_PREFIX) || parseEnvelopeV2(value) !== null
 }
 
+/** Bản mã bằng khóa thư mục bảo mật (v1), không phải khóa tài khoản. */
+export const isFolderEnvelope = (value: unknown): boolean => typeof value === 'string' && value.startsWith(ENVELOPE_PREFIX)
+
 export async function deriveKeyFromPassword(
   password: string,
   salt: Uint8Array,

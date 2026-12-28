@@ -3,6 +3,7 @@ import { confirmWrite, forgetWrite, isOwn, printOf, NOTE_COLUMNS, readWrites, re
 import {
   acceptServerRow,
   coversRow,
+  FolderSealedError,
   insertOnce,
   isSyncConflictError,
   nextLocalUpdatedAt,
@@ -10,6 +11,7 @@ import {
   SyncConflictError,
   throwIfSyncConflict,
 } from '@/utils/syncConflict'
+import { isFolderEnvelope } from '@/utils/secureCrypto'
 
 /** RPC so giờ (migration 014) và các cột mà mỗi RPC ghi. */
 const GUARDED = {
@@ -88,6 +90,9 @@ export async function guardedUpdate<T extends Row>(o: {
       return acceptServerRow(fresh)
     }
     if (attempt) await forgetWrite(id, attempt.sending)
+    // W2: thư mục được bảo mật ở nơi khác mà ở đây chưa biết → chữ đọc được không bao giờ ghi đè lên bản mã.
+    const next = valuesOf(table, target(options.background ? row : fresh))
+    if (there.some((v, i) => isFolderEnvelope(v) && typeof next[i] === 'string' && !isFolderEnvelope(next[i]))) throw new FolderSealedError()
     if (options.background) {
       const book = await readWrites(id)
       const [theirs, mine] = [await printOf(there), await printOf(valuesOf(table, target(row)))]

@@ -202,6 +202,7 @@ export const vi: Record<I18nKey, string> = {
   'account.later': 'Để sau',
   'account.forgot': 'Quên passphrase? Dùng Recovery key',
   'account.backToPassphrase': 'Quay lại passphrase',
+  'notes.unreadable': 'Không mở được: còn khóa bằng mật khẩu cũ',
   'account.lockedNote': 'Ghi chú được mã hóa · mở khóa để xem',
   'account.statusUnlocked': 'Đang mở khóa — tự khóa sau 30 phút không dùng hoặc khi đóng trình duyệt',
   'account.statusUnknown': 'Chưa kiểm tra được trạng thái mã hóa với máy chủ — kiểm tra kết nối rồi mở lại Settings.',

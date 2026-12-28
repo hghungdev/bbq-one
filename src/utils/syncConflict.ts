@@ -13,6 +13,14 @@ export class SyncConflictError extends Error {
   }
 }
 
+/** W2: bản trên máy chủ thuộc thư mục bảo mật mà cửa sổ này không giữ đúng khóa → không được ghi đè lên nó; chữ ở đây giữ lại trên máy. */
+export class FolderSealedError extends Error {
+  constructor() {
+    super('Folder was secured or its passphrase changed elsewhere')
+    this.name = 'FolderSealedError'
+  }
+}
+
 export function isSyncConflictError(error: unknown): boolean {
   if (error instanceof SyncConflictError) return true
   if (typeof error === 'object' && error !== null) {

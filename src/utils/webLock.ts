@@ -20,6 +20,9 @@ export const OWN_WRITES_LOCK = 'bbqone-own-writes'
 /** N6/N9: serialize push-sync giữa popup + dashboard-tab + SW (syncInFlight chỉ per-context). */
 export const SYNC_LOCK = 'bbqone-sync'
 
+/** W2: đang đổi khóa thư mục — lượt gửi ở mọi cửa sổ thấy thì nhường (localFirst/pushGate). */
+export const FOLDER_KEY_LOCK = 'bbqone-folder-key'
+
 /** N13: serialize luồng copy qua offscreen document (create → sendMessage → close). */
 export const OFFSCREEN_CLIPBOARD_LOCK = 'bbqone-offscreen-clipboard'
 

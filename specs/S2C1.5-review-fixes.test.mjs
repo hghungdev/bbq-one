@@ -212,7 +212,7 @@ const syncSvc = loadTs('src/services/sync.service.ts', {
   './notes.service': { notesService },
   './localFirst/authMode': {},
   './localFirst/dataOwner.service': {},
-  '@/utils/syncConflict': { isSyncConflictError: () => false, stashConflictBackup: async () => {} },
+  '@/utils/syncConflict': { FolderSealedError: class extends Error {}, isSyncConflictError: () => false, stashConflictBackup: async () => {} },
 })
 
 let notesStore = null
@@ -240,7 +240,7 @@ notesStore = loadTs('src/stores/notes.ts', {
   '@/utils/secureCrypto': secureCrypto,
   '@/utils/withTimeout': { withTimeout: (p) => p },
   '@/utils/networkErrors': { isNetworkError: (e) => e?.network === true },
-  '@/utils/syncConflict': { isSyncConflictError: () => false, nextLocalUpdatedAt: () => stamp() },
+  '@/utils/syncConflict': { FolderSealedError: class extends Error {}, isSyncConflictError: () => false, nextLocalUpdatedAt: () => stamp() },
   '@/services/autoSync.service': { scheduleAutoSync: () => {} }, '@/utils/text': { textCovers: () => true },
   '@/services/networkReachability.service': { isOnline: () => net.online },
   '@/services/sync.service': syncSvc,
