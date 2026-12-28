@@ -55,7 +55,7 @@ await section('A1 — mở khóa bằng mật khẩu mới khi ghi chú chưa t�
   // máy kia chỉ đổi mật khẩu, ở đây đang gõ, lượt tải ghi chú sau khi mở khóa về chậm
   w = await fresh(true); editing(w, { bA: ['<p>gốc A đang gõ</p>', '<p>gốc A</p>'] }); await elsewhere(change); await w.folders.loadAll(); await wait(20); editing(w, {})
   let ready; const slow = new Promise((r) => { ready = r }), get = [w.load('src/services/notes.service.ts').notesService, w.load('src/services/noteBodies.service.ts').noteBodiesService], fast = get.map((s) => s.getAll); get.forEach((s, i) => { s.getAll = async () => { await slow; return fast[i]() } })
-  const unlocking = w.secure.unlockFolder('F', P2); await wait(900); await w.restore('yes'); await push(w); const early = body(w, 'bA'); ready(); await unlocking; await w.restore('yes'); await push(w); await w.notes.loadAll()
+  const unlocking = w.secure.unlockFolder('F', P2); while (!w.secure.getKey('F')) await wait(5); await wait(30); await Promise.race([w.restore('yes'), wait(300)]); const sent = push(w); await wait(50); const early = body(w, 'bA'); ready(); await sent; await unlocking; await w.restore('yes'); await push(w); await w.notes.loadAll()
   check('A1.3 chữ vừa gõ chờ bản mới về rồi mới áp: nằm trong ghi chú, không vào hộp xung đột', early === '<p>gốc A</p>' && body(w, 'bA') === '<p>gốc A đang gõ</p>' && (await there('bA', P2)) === '<p>gốc A đang gõ</p>' && (await copies(w)) === 0, [early, body(w, 'bA'), await there('bA', P2), await copies(w)])
 
   // 60 dòng xung đột thật + bản cất của người khác
@@ -98,6 +98,10 @@ await section('A2 — đăng xuất rồi không đọc được gì của ngư�
   w = await settled(await fresh()); srv.fail = (op) => !/select/.test(op) && NET; const e3 = await w.calendar.createEvent(day('2026-12-30', { title: 'RIÊNG-A một' })); const late = await settled(await reopen()); await late.calendar.hydrateFromCache()
   await w.calendar.updateEvent(e3.id, { title: 'RIÊNG-A hai' }); await signOut(w); await late.calendar.persistCache(); await signOut(late); srv.fail = null; await signIn(late)
   check('A2.15 hai cửa sổ, cửa sổ giữ bản cũ thoát sau: bản sửa mới hơn vẫn thắng', srv.calendar_events.map((e) => e.title).join() === 'RIÊNG-A hai', srv.calendar_events.map((e) => e.title))
+
+  // phiên vừa bị xóa khỏi kho chung (cửa sổ khác đăng xuất) mà cửa sổ này chưa kịp biết
+  w = await settled(await fresh()); srv.user = null; await w.calendar.createEvent(day('2026-12-30')).catch(() => {}); await signOut(w); const quiet = !SECRET.test(ram(w)) && !SECRET.test(disk()); await signIn(w)
+  check('A2.16 tạo sự kiện đúng lúc cửa sổ khác vừa đăng xuất: không rơi vào kho của lúc chưa đăng nhập, đăng nhập lại thì có', quiet && srv.calendar_events.map((e) => e.title).join() === 'RIÊNG-A', [quiet, srv.calendar_events.length])
 
   // phiên bị thu hồi lúc app đóng
   w = await settled(await fresh()); srv.fail = (op) => !/select/.test(op) && NET; await w.calendar.createEvent(day('2026-12-30')); srv.fail = null

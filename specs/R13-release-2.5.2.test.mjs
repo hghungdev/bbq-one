@@ -34,7 +34,7 @@ check('R13.2 quyền, host, CSP, omnibox, phím tắt y như 2.5.1',
 const readme = read('README.md'), sec = readme.slice(readme.indexOf('## What changed in 2.5.2'), readme.indexOf('## What changed in 2.5.1'))
 check('R13.3 README: mục lục + "What changed in 2.5.2" trước 2.5.1, đủ bốn lỗi, nói không thêm quyền / migration',
   readme.includes('- [What changed in 2.5.2](#what-changed-in-252)\n- [What changed in 2.5.1]') && /No new permission, no database migration/.test(sec) && ['Signing out', 'Secure folder password', 'Text typed before', 'Repeating events', 'QC8-sign-out-and-former-key'].every((s) => sec.includes(s)), sec.slice(0, 200))
-const block = (text, head, tail) => { const a = text.indexOf(head), b = text.indexOf(tail, a); return a < 0 || b < 0 ? [] : text.slice(a, b).split('\n').filter((l) => /^(Fix|Sửa): /.test(l)) }
+const block = (text, head, tail) => { const a = text.indexOf(head), b = text.indexOf(tail, a); return a < 0 || b < 0 ? [] : text.slice(a, b).split('\n').filter((l) => /^(Security|Fix|Bảo mật|Sửa): /.test(l)) }
 const en = read('docs', 'chrome-store-detailed-description.txt'), vi = read('docs', 'chrome-store-detailed-description.vi.txt')
 const e = block(en, "WHAT'S NEW IN 2.5.2", "WHAT'S NEW IN 2.5.1"), v = block(vi, 'CÓ GÌ MỚI TRONG 2.5.2', 'CÓ GÌ MỚI TRONG 2.5.1')
 check('R13.4 mô tả Store en + vi: ba dòng mới cùng nội dung, dưới 16.000 ký tự', e.length === 3 && v.length === 3 && /Signing out/.test(e[0]) && /Đăng xuất/.test(v[0]) && /old password/.test(e[1]) && /mật khẩu cũ/.test(v[1]) && [en, vi].every((t) => [...t].length < 16_000), [e.length, v.length, [...vi].length].join())

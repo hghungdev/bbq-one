@@ -54,7 +54,7 @@ Link Google Calendar: chỉ được tạo khi bạn yêu cầu. Ai có link cũ
 CÓ GÌ MỚI TRONG 2.5.2
 ═══════════════════════════════════════════════════
 
-Sửa: Đăng xuất rồi thì ghi chú và sự kiện chưa gửi không còn đọc được trên máy này — đăng nhập lại là có lại
+Bảo mật: Đăng xuất rồi thì ghi chú và sự kiện chưa gửi không còn đọc được trên máy này — đăng nhập lại là có lại
 Sửa: Chữ gõ ngay trước khi mật khẩu thư mục bảo mật bị đổi ở máy khác lấy lại được bằng mật khẩu cũ
 Sửa: Sự kiện lặp được giữ đủ, kể cả khi đóng BBQOne hoặc đăng xuất ngay sau khi tạo
 
