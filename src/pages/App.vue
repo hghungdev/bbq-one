@@ -601,7 +601,7 @@
   const signOutLosesText = ref(false)
 
   async function onLogout(): Promise<void> {
-    await Promise.all([notes.flushEditor(15_000), calendarEvents.flush(15_000)])
+    await Promise.all([notes.flushEditor(15_000), calendarEvents.flush(5_000)])
     if (notes.editorHoldsDraft() || (await readNoteDrafts(undefined, true)).length > 0) signOutLosesText.value = true
     else await signOutNow()
   }

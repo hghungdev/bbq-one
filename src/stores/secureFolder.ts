@@ -17,7 +17,7 @@ import type { Folder, Note, NoteBody } from '@/types'
 import { openSealedField, sealMemoId } from '@/utils/secureCache'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import { secureFolderPasswordIssue } from '@/utils/passwordStrength'
-import { backupsWith, listConflictBackups } from '@/utils/syncConflict'
+import { backupsWith, listConflictBackups, nextLocalUpdatedAt } from '@/utils/syncConflict'
 import { CONFLICT_BACKUPS_LOCK, withWebLock } from '@/utils/webLock'
 import {
   DEFAULT_PBKDF2_ITERATIONS,
@@ -220,7 +220,8 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
       return await attempt()
     } catch (e) {
       if (!useAuthStore().isAuthenticated || !(e instanceof Error && /wrong/i.test(e.message))) throw e
-      await useFoldersStore().loadAll()
+      // Máy chủ treo thì đừng bắt chờ mới được nghe là sai.
+      await Promise.race([useFoldersStore().loadAll(), new Promise((resolve) => setTimeout(resolve, 3000))])
       if (salt() === before) throw e
       return attempt()
     }
@@ -286,13 +287,21 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
     }
     for (const folderId of sessionKeys.value.keys()) {
       const keys = keysFor(folderId)
+      /** Hàng mở được bằng khóa vừa bỏ → coi như vừa sửa, để nó được gửi lại bằng khóa mới. */
+      let old = false
       const openField = async (memoId: string, env: string): Promise<string> => {
         for (const k of keys.slice(0, -1)) {
           const text = await openSealedField(k, memoId, env).catch(() => null)
-          if (text !== null) return text
+          if (text !== null) {
+            old ||= k !== keys[0]
+            return text
+          }
         }
-        return openSealedField(keys[keys.length - 1], memoId, env)
+        const text = await openSealedField(keys[keys.length - 1], memoId, env)
+        old ||= keys.length > 1
+        return text
       }
+      const stamp = (r: Note | NoteBody): { updated_at?: string } => (old && !isRowDirty(r) ? { updated_at: nextLocalUpdatedAt(r) } : {})
       // S9: khóa dẫn từ salt cũ không giải mã được bản của mật khẩu mới — bỏ qua (watcher sẽ quên khóa).
       if (!keyMatchesFolder(folderId)) continue
       for (let i = 0; i < notes.notes.length; i++) {
@@ -301,8 +310,9 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
         if (!isEncryptedEnvelope(n.title)) {
           continue
         }
+        old = false
         const title = await open(n.id, () => openField(sealMemoId.noteTitle(n.id), n.title))
-        if (title !== null) notes.notes[i] = { ...n, title }
+        if (title !== null) notes.notes[i] = { ...n, title, ...stamp(n) }
       }
       for (let j = 0; j < notes.bodies.length; j++) {
         const b = notes.bodies[j]
@@ -312,11 +322,12 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
         const sealedLabel = isEncryptedEnvelope(b.label)
         const sealedContent = isEncryptedEnvelope(b.content) || wrappedEnvelope(b.content) !== null
         if (!sealedLabel && !sealedContent) continue
+        old = false
         const label = sealedLabel ? await open(note.id, () => openField(sealMemoId.bodyLabel(b.id), b.label)) : b.label
         const content = sealedContent ? await open(note.id, async () => openSealedText(isEncryptedEnvelope(b.content) ? await openField(sealMemoId.bodyContent(b.id), b.content) : b.content, keys[0])) : b.content
         if (label === null || content === null) continue
         if (content === b.content && label === b.label) continue
-        notes.bodies[j] = { ...b, label, content }
+        notes.bodies[j] = { ...b, label, content, ...stamp(b) }
       }
     }
     if (failed.size > 0 || unreadable.value.size > 0) unreadable.value = failed
@@ -556,6 +567,7 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
       const { t } = useLangStore()
       if (e instanceof RekeyUndecidedError) {
         const sent = new Map([...noteRows, ...bodyRows].map(({ id, ...text }) => [id, text]))
+        setTimeout(() => scheduleAutoSync('folder-key-settle'), GIVE_UP_MS) // tới lúc đó mới được gửi ghi chú của thư mục này — gửi ngay, không đợi lần sửa sau
         undecided.set(folder.id, { key: newKey, salt: newSaltB64, from: folder.secure_salt ?? null, at: Date.now(), sent, stamps: new Map(Object.entries(unsent)) })
       }
       if (/BBQ_REKEY_(STALE|INCOMPLETE)/.test(e instanceof Error ? e.message : '')) {

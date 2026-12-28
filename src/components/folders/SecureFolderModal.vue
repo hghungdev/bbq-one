@@ -29,6 +29,7 @@ const confirmPassword = ref('')
 const oldPassword = ref('')
 const panelRef = ref<HTMLElement | null>(null)
 const firstInputRef = ref<InstanceType<typeof RetroInput> | null>(null)
+const confirmInputRef = ref<InstanceType<typeof RetroInput> | null>(null)
 
 watch(
   () => props.open,
@@ -56,6 +57,7 @@ async function submit(): Promise<void> {
   if (busy.value) return
   error.value = ''
   busy.value = true
+  let cleared: InstanceType<typeof RetroInput> | null = null
   try {
     if (props.mode === 'enable') {
       await secure.enableSecureFolder(
@@ -82,15 +84,20 @@ async function submit(): Promise<void> {
     const known = KNOWN_ERRORS[message]
     error.value = known ? t(known) : message || t('common.operationFailed')
     // Như hộp đăng nhập (U41): sai mật khẩu thì xóa, nhập lại từ đầu.
-    if (known === 'secureFolder.err.mismatch') confirmPassword.value = ''
-    else if (known && props.mode === 'change') oldPassword.value = ''
-    else if (known) password.value = ''
+    if (known === 'secureFolder.err.mismatch') {
+      confirmPassword.value = ''
+      cleared = confirmInputRef.value
+    } else if (known) {
+      if (props.mode === 'change') oldPassword.value = ''
+      else password.value = ''
+      cleared = firstInputRef.value
+    }
   } finally {
     busy.value = false
   }
-  if (!error.value) return
+  if (!cleared) return
   await nextTick()
-  if (oldPassword.value === '' || password.value === '') firstInputRef.value?.focus()
+  cleared.focus()
 }
 
 function onPanelKeydown(e: KeyboardEvent): void {
@@ -185,6 +192,7 @@ const titleText = (): string => {
           <label class="secure-modal__label" for="secure-confirm">{{ t('secureFolder.confirm') }}</label>
           <RetroInput
             id="secure-confirm"
+            ref="confirmInputRef"
             v-model="confirmPassword"
             type="password"
             autocomplete="off"

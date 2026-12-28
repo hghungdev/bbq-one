@@ -94,7 +94,7 @@ viện. Đề xuất dời nguyên nhóm sang **2.6.0**:
 - Việc lớn: giao diện một cột (hiện `--popup-width: 800px`); gom `chrome.storage` vào một lớp (67 / 200 file có `chrome.*`); đăng ký + xóa tài khoản trong app (hiện chỉ có đăng nhập); chạy các đề xuất
   database trước, vì hai máy cùng sửa sẽ thành chuyện thường.
 - **Chặn trên điện thoại** (Sir, 2026-12-28): tab Bookmark, tìm bằng `bbq` trên thanh địa chỉ, menu chuột phải. Ẩn hẳn, không để nút mờ: cả dòng mẹo "gõ bbq + dấu cách", mục Cài đặt › Tìm từ thanh địa
-  chỉ và Phím tắt. Việc đang nằm trong menu chuột phải của thư mục / ghi chú (bảo mật, mở khóa, đổi tên, xóa) phải có nút bấm thay. Bản Chrome giữ nguyên.
+  chỉ và Phím tắt. Các lệnh Bảo mật, Mở khóa, Khóa lại, Đổi mật khẩu của thư mục đang chỉ có trong menu chuột phải → đưa vào nút bánh răng. Bản Chrome giữ nguyên.
 - Đo trước: Argon2id 64 MiB trên máy yếu.
 - Google Play: tài khoản cá nhân mới cần 12 người thử liên tục 14 ngày.
 

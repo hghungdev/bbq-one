@@ -53,7 +53,7 @@ async function wrong(lang) {
   try {
     const p = s.page, err = p.locator('.secure-modal__err'), at = () => p.evaluate(() => document.activeElement?.id), val = (k) => p.locator(`#secure-${k}`).inputValue()
     await menu(p, w.secure); await fill(p, ['pw', P1], ['confirm', `${P1}x`]); await err.waitFor(); await wait(150)
-    ok(`${lang}: bật bảo mật, hai ô không khớp → chỉ xóa ô xác nhận`, (await err.innerText()) === say[2] && (await val('confirm')) === '' && (await val('pw')) === P1, await err.innerText())
+    ok(`${lang}: bật bảo mật, hai ô không khớp → chỉ xóa ô xác nhận`, (await err.innerText()) === say[2] && (await val('confirm')) === '' && (await val('pw')) === P1 && (await at()) === 'secure-confirm', JSON.stringify([await err.innerText(), await at()]))
     await fill(p, ['confirm', P1]); await closed(p); await wait(600); await menu(p, w.change); await fill(p, ['old', 'sai-bet-2026'], ['pw', P2], ['confirm', P2]); await err.waitFor(); await wait(150)
     ok(`${lang}: đổi mật khẩu, sai mật khẩu hiện tại → chỉ xóa ô đó, con trỏ ở đó`, (await err.innerText()) === say[1] && (await val('old')) === '' && (await val('pw')) === P2 && (await at()) === 'secure-old', JSON.stringify([await err.innerText(), await at()]))
     await p.reload(); await wait(1500); await go(p); await menu(p, w.unlock); await fill(p, ['pw', 'sai-bet-2026']); await err.waitFor(); await wait(150); await shot(p, `sai-mat-khau-thu-muc-${lang}`)

@@ -42,7 +42,7 @@ export const AROUND_REKEY = {
   '@/services/noteDraft.service': { resealDrafts: async () => {} },
   '@/stores/accountCrypto': { useAccountCryptoStore: () => ({ isEnabled: () => false, getContentKey: () => null, getDekId: () => 'k1' }) },
   '@/stores/auth': { useAuthStore: () => ({ isAuthenticated: false, user: null }) },
-  '@/utils/syncConflict': { listConflictBackups: async () => [], backupsWith: async () => ({}) },
+  '@/utils/syncConflict': { listConflictBackups: async () => [], backupsWith: async () => ({}), nextLocalUpdatedAt: () => new Date().toISOString() },
   '@/utils/webLock': { withWebLock: (_n, fn) => fn(), CONFLICT_BACKUPS_LOCK: 'x' },
 }
 export const NOTES_AROUND_REKEY = { flushEditor: async () => {}, setAsideTyped() {}, releaseTyped() {}, keepServerEdits: async () => {} }

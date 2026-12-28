@@ -712,6 +712,8 @@ export const useNotesStore = defineStore('notes', () => {
         tags: [],
       })
       halfMadeId = note.id
+      // Mật khẩu thư mục vừa đổi ở nơi khác trong lúc chờ → khóa này đã bỏ; phần nội dung còn trống thì để trống, đừng niêm phong bằng nó.
+      if (folder?.is_secure && secure.getKey(folderId!) !== key) bodyLabel = bodyContent = ''
       bodyRow = await noteBodiesService.create(note.id, {
         id: ids.body,
         label: bodyLabel,

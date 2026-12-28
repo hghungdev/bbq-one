@@ -12,7 +12,7 @@ Nguồn: báo cáo QC độc lập vòng 6 trên `e3f1826` (2.5.1). Test: `specs
 | Y4 | Bản cất trong hộp xung đột vẫn mang khóa cũ: đổi mật khẩu xong không đọc được | Đổi khóa theo, trong cùng một lần ghi. Nháp của cửa sổ đã đóng cũng vậy |
 | Y5 | Mất mạng, chuyển ghi chú sang thư mục khác; máy khác bảo mật thư mục cũ của nó: nằm "chưa gửi" mãi, không báo | Vào hộp xung đột như mọi lần hai nơi cùng sửa |
 | Y6 | Bật bảo mật ở cửa sổ 1 lúc đang gõ ở cửa sổ 2: mất từ cuối | Còn đủ |
-| Y7 | Đăng xuất lúc sự kiện lịch đang được gửi: sự kiện nằm lại trên màn hình đã đăng xuất | Chờ gửi xong (tối đa 15 giây, như ghi chú) rồi mới đăng xuất |
+| Y7 | Đăng xuất lúc sự kiện lịch đang được gửi: sự kiện nằm lại trên màn hình đã đăng xuất | Chờ gửi xong (tối đa 5 giây) rồi mới đăng xuất |
 
 ## Cách làm
 

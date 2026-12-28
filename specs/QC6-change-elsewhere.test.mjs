@@ -14,6 +14,7 @@ const known = (w) => w.load('src/utils/accountSession.ts').writeAccountStatus('A
 const open = async () => { const w = openWindow(); w.signIn('A'); await w.folders.hydrateFromCache(); await w.notes.hydrateFromCache(); await push(w); await w.folders.loadAll(); await w.notes.loadAll(); return w }
 const box = async (w, pw) => { const k = pw && (await keyOf(pw)); return Promise.all((await w.conflict.listConflictBackups()).map(async (e) => { const v = String(e.row.content ?? e.row.title); return k ? C.openSealedText(v, k).catch(() => 'KHÔNG MỞ ĐƯỢC') : v })) }
 const fresh = async (secure) => { const w = await reset(); await known(w); if (secure) await w.secure.enableSecureFolder('F', P1, P1); return w }
+const conflictsOf = async (w) => (await w.conflict.listConflictBackups()).length
 const err = (p) => p.then(() => null, (e) => e)
 /** Máy khác: kho riêng trên đĩa; làm `fn` rồi trả đĩa của máy này về như cũ. */
 const elsewhere = async (fn) => { const keep = [local, session].map((s) => [s, new Map(s.m)]); for (const [s] of keep) s.m.clear(); const w = openWindow(); w.signIn('A'); await known(w); await w.folders.loadAll(); await w.notes.loadAll(); await fn(w); await wait(5); for (const [s, m] of keep) { s.m.clear(); for (const [k, v] of m) s.m.set(k, v) } }
@@ -102,6 +103,19 @@ await section('Y2 — máy khác đổi mật khẩu, máy này còn chữ mang 
   w = await fresh(true); editing(w, {}); await w.conflict.stashConflictBackup('note_body', { id: 'bB', note_id: 'nB', label: '', content: await C.encryptField('<p>bản cất cũ</p>', await keyOf(P1)) }, 'theirs'); await elsewhere(change)
   await w.secure.changePassphrase('F', P2, 'Khoa-ba-2028-xyz', 'Khoa-ba-2028-xyz')
   check('Y2.14 máy khác đổi xong, ở đây đổi tiếp luôn: bản cất mang khóa đầu tiên cũng theo kịp', (await box(w, 'Khoa-ba-2028-xyz')).join() === '<p>bản cất cũ</p>', await box(w, 'Khoa-ba-2028-xyz'))
+
+  // Z2: ghi chú mới còn trống, đang tạo thì nơi khác đổi mật khẩu
+  w = await fresh(true); editing(w, {}); let go; const gate = new Promise((r) => { go = r }); srv.during = async (op) => { if (op === 'insert notes') { srv.during = null; await gate } }
+  const making = w.notes.createNote('F', 'Chỉ có tên', () => false, { note: 'x', body: 'y' }).catch(() => {}); await wait(5); await elsewhere(change); await w.folders.loadAll(); await wait(20); go(); await making
+  check('Z2 ghi chú mới còn trống, đang tạo thì nơi khác đổi mật khẩu: phần nội dung không mang khóa đã bỏ', !/HỎNG/.test(await there('y', P2)), await there('y', P2))
+  await w.notes.loadAll(); await w.secure.unlockFolder('F', P2); await push(w); const t = await C.openSealedText(srv.notes.find((n) => n.id === 'x').title, await keyOf(P2)).catch(() => 'HỎNG')
+  check('Z2 … tên tới máy chủ bằng khóa đã bỏ: mở khóa ở cửa sổ này thì đọc được và gửi lại bằng khóa mới', t === 'Chỉ có tên' && w.notes.notes.find((n) => n.id === 'x')?.title === 'Chỉ có tên' && (await conflictsOf(w)) === 0, [t, w.notes.notes.find((n) => n.id === 'x')?.title])
+  for (const [why, code] of [['không rõ máy chủ nhận chưa', ''], ['máy chủ từ chối', '42501']]) {
+    w = await fresh(true); editing(w, { bA: ['<p>gốc A đang gõ</p>', '<p>gốc A</p>'] }); await elsewhere(change); await w.folders.loadAll(); await wait(20); editing(w, {})
+    srv.fail = (op) => /rekey/.test(op) && { code, message: 'Service Unavailable' }; const e3 = await err(w.secure.changePassphrase('F', P2, 'Khoa-ba-2028-xyz', 'Khoa-ba-2028-xyz')); srv.fail = null
+    const waits = w.notes.typedWaiting.has('F'); await w.secure.unlockFolder('F', P2); await w.restore('yes'); await w.notes.loadAll()
+    check(`Z1 đang có chữ chờ mà đổi mật khẩu hỏng (${why}): vẫn chờ, mở khóa thì có lại`, e3 !== null && waits && body(w, 'bA') === '<p>gốc A đang gõ</p>', [String(e3), waits, body(w, 'bA'), await box(w, P2)])
+  }
 
   w = await fresh(true); editing(w, { bA: ['<p>gốc A đang gõ</p>', '<p>gốc A</p>'] }); await elsewhere(change); await w.folders.loadAll(); await wait(20); editing(w, {})
   await w.secure.changePassphrase('F', P2, P1, P1); await w.restore('yes')
