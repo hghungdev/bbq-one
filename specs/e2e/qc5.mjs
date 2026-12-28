@@ -75,4 +75,4 @@ async function brokenNote(lang) {
 const all = { twoWindows, closeAtChange, 'broken-vi': () => brokenNote('vi'), 'broken-en': () => brokenNote('en') }
 for (const [k, f] of Object.entries(all)) await f().catch((e) => ok(`${k} chạy được`, false, e.message.split('\n')[0]))
 console.log(`\n${results.filter(Boolean).length} / ${results.length} đạt`)
-process.exit(results.every(Boolean) ? 0 : 1)
+process.exit(results.length > 0 && results.every(Boolean) ? 0 : 1) // chạy 0 ca (bộ lọc sai) không phải là đạt

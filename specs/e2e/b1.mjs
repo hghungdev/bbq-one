@@ -474,4 +474,4 @@ const queue = Object.entries(jobs).filter(([n]) => !ONLY || ONLY.includes(n))
 const worker = async () => { while (queue.length) { const [name, job] = queue.shift(); try { await job() } catch (e) { ok(`${name}: kịch bản dừng giữa chừng — ${e.message.split('\n')[0]}`, false) } } }
 await Promise.all([worker(), worker(), worker()])
 console.log(`\n${results.filter(Boolean).length} / ${results.length} đạt`)
-process.exit(results.every(Boolean) ? 0 : 1)
+process.exit(results.length > 0 && results.every(Boolean) ? 0 : 1) // chạy 0 ca (bộ lọc sai) không phải là đạt

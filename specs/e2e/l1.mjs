@@ -360,4 +360,4 @@ const jobs = [() => look('vi', 'light'), () => look('vi', 'dark'), () => look('e
 const run = async () => { while (jobs.length) { const j = jobs.shift(); try { await j() } catch (e) { ok(`kịch bản dừng giữa chừng: ${e.message.split('\n')[0]}`, false) } } }
 await Promise.all([run(), run(), run()])
 console.log(`\n${results.filter(Boolean).length} / ${results.length} đạt`)
-process.exit(results.every(Boolean) ? 0 : 1)
+process.exit(results.length > 0 && results.every(Boolean) ? 0 : 1) // chạy 0 ca (bộ lọc sai) không phải là đạt

@@ -8,3 +8,6 @@ dist
 tsconfig.app.tsbuildinfo
 tsconfig.node.tsbuildinfo
 out/
+
+# Gói phát hành: để ngoài repo; lỡ nằm trong này cũng không được đưa lên
+*.zip

@@ -367,4 +367,4 @@ const jobs = [['mật khẩu vi', () => password('vi')], ['mật khẩu en', () 
 const run = async () => { while (jobs.length) await guard(...jobs.shift()) }
 await Promise.all([...Object.entries(clipboardJobs).map(([k, f]) => guard(`clipboard ${k}`, f)), run(), run()])
 console.log(`\n${results.filter(Boolean).length} / ${results.length} đạt`)
-process.exit(results.every(Boolean) ? 0 : 1)
+process.exit(results.length > 0 && results.every(Boolean) ? 0 : 1) // chạy 0 ca (bộ lọc sai) không phải là đạt

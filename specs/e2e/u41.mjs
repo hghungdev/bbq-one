@@ -40,4 +40,4 @@ async function run(lang, theme) {
 }
 await Promise.all([run('vi', 'light'), run('en', 'light'), run('vi', 'dark')].map((x) => x.catch((e) => ok(`dừng giữa chừng: ${e.message.split('\n')[0]}`, false))))
 console.log(`\n${results.filter(Boolean).length} / ${results.length} đạt`)
-process.exit(results.every(Boolean) ? 0 : 1)
+process.exit(results.length > 0 && results.every(Boolean) ? 0 : 1) // chạy 0 ca (bộ lọc sai) không phải là đạt

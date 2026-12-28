@@ -78,14 +78,15 @@ viện. Đề xuất dời nguyên nhóm sang **2.6.0**:
 | Ghim + nhãn + xuất Markdown | M | Ghim cần migration |
 | Side Panel | L | Bố cục 800 px phải co về ~360 px |
 | Tự điền tên trang từ tab đang mở | S | Cần `activeTab` + sửa câu cam kết "không đọc được trang bạn xem" |
-| **Ngăn "Đã lưu" trong tab Mật khẩu & mã hóa** — Sir chọn 2026-12-28, làm sau 2.5.1 | M–L | Chi tiết ngay dưới bảng |
+| **Ngăn "Đã lưu" trong tab Mật khẩu & mã hóa** — Sir chọn 2026-12-28, làm sau 2.5.1 | **L** | Lưu bí mật của người dùng → kiểm ở mức cao nhất dù dùng lại kho có sẵn. Chi tiết ngay dưới bảng |
 
 **Ngăn "Đã lưu"** (Sir: "mật khẩu random phải cho User note được vào đó để biết mk random dùng cho việc nào"; chưa viết spec, chưa có hình mẫu):
 
 - Random: lưu mật khẩu, **bắt buộc** nhập "Dùng cho việc gì", ghi chú thêm là tùy chọn, sửa lại được sau. From Master Password: chỉ lưu thiết lập, không lưu mật khẩu. Encrypt: chỉ lưu chuỗi đã mã hóa.
 - Bên dưới là một thư mục bảo mật tự tạo lần đầu bấm Lưu → dùng lại mã hóa, đồng bộ, sao lưu, đổi mật khẩu có sẵn; không migration, không quyền mới; máy còn bản cũ mở được như ghi chú.
 - Mật khẩu che sẵn, nút Sao chép có hẹn xóa clipboard 60 giây, tìm theo tên, tự khóa khi không dùng (thư mục bảo mật hiện chưa có tự khóa).
-- Phải sửa trước khi nộp 2.6.0: câu "never stored" ở `docs/privacy-policy.html`, mô tả Store en + vi, `randpw.note`, `sitepw.note`, `crypto.note` → "chỉ lưu khi bạn bấm Lưu".
+- Phải sửa trước khi nộp 2.6.0: câu "never stored" ở `docs/privacy-policy.html`, mô tả Store en + vi, `randpw.note`, `sitepw.note`, `crypto.note`, `README.md` và khai báo dữ liệu trên Dashboard → "chỉ lưu khi bạn bấm Lưu"; phân biệt mật khẩu do công cụ tạo với chữ người dùng tự ghi vào ghi chú.
+- Phải thử: một máy còn bản cũ, một máy bản mới, cùng tài khoản.
 
 **App điện thoại iOS / Android** — Sir chốt 2026-12-28: làm **sau 2.6.0**, thử Android trước.
 
