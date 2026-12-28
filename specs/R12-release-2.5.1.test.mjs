@@ -3,7 +3,7 @@
  *
  * Chạy:   node specs/R12-release-2.5.1.test.mjs
  * GREEN sau khi áp specs/R12-release-2.5.1.spec.md.
- * (Bản sau 2.5.1: đổi các ca "phiên bản hiện tại" sang ≥ 2.5.1 như R11 đã làm.)
+ * R13 (đổi có chủ đích, 2.5.2): chỗ ghi "phiên bản hiện tại" kiểm theo manifest (≥ 2.5.1).
  */
 
 import fs from 'node:fs'
@@ -25,12 +25,12 @@ const read = (...p) => {
 }
 
 console.log('R12 — phát hành 2.5.1')
-const V = '2.5.1'
 const manifest = JSON.parse(read('public', 'manifest.json'))
+const V = manifest.version
 const pkg = JSON.parse(read('package.json'))
 const lock = JSON.parse(read('package-lock.json'))
-check('R12.1 manifest / package.json / lock / README / DESIGN / permissions = 2.5.1; 8 quyền + host không đổi; thư viện không đổi',
-  manifest.version === V && pkg.version === V && lock.version === V && lock.packages[''].version === V && read('README.md').includes(`**Version:** ${V}`) && read('DESIGN.md').includes(`\nversion: ${V}\n`) &&
+check('R12.1 manifest / package.json / lock / README / DESIGN / permissions cùng phiên bản hiện tại (≥ 2.5.1); 8 quyền + host không đổi; thư viện không đổi',
+  V.localeCompare('2.5.1', 'en', { numeric: true }) >= 0 && pkg.version === V && lock.version === V && lock.packages[''].version === V && read('README.md').includes(`**Version:** ${V}`) && read('DESIGN.md').includes(`\nversion: ${V}\n`) &&
     read('docs', 'CHROME-STORE-PERMISSIONS.md').includes(`**v${V}**`) && manifest.permissions.length === 8 && JSON.stringify(manifest.host_permissions) === '["https://*.supabase.co/*"]' && lock.packages['node_modules/vue'].version === '3.5.44',
   `${manifest.version}/${pkg.version}/${lock.version} · vue ${lock.packages['node_modules/vue']?.version}`)
 

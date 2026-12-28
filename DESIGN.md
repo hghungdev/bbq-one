@@ -528,7 +528,7 @@ Before shipping a new screen or modal:
 ```yaml
 # Mirrors src/assets/styles/global.css — do not edit here without updating CSS
 product: BBQOne
-version: 2.5.1
+version: 2.5.2
 popup:
   width: 800px
   height: 600px

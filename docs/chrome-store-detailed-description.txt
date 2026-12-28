@@ -51,8 +51,14 @@ Encrypted before upload: notes in secure folders. Regular notes, folders, bookma
 Google Calendar link: created only if you ask for it. Anyone with the link can read your calendar, so keep it private — you can replace or turn it off in Settings.
 
 ═══════════════════════════════════════════════════
-WHAT'S NEW IN 2.5.1
+WHAT'S NEW IN 2.5.2
 ═══════════════════════════════════════════════════
+
+Fix: Signing out no longer leaves unsent notes or events readable on this device — they come back when you sign in again
+Fix: Text typed just before a secure folder's password was changed on another device can be brought back with the old password
+Fix: Repeating events are all kept, even if you close BBQOne or sign out right after creating them
+
+WHAT'S NEW IN 2.5.1
 
 New: Vietnamese lunar dates in the calendar — on by default, turn them off in Settings › Calendar
 New: Well-known days such as New Year's Day, Valentine's Day and Christmas appear on the calendar

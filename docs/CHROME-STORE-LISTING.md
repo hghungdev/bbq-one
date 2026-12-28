@@ -25,6 +25,8 @@ _(125 and 118 characters — both fit the 132 limit.)_
 
 **BBQOne** is a privacy-minded productivity extension with **local-first defaults**: notes, bookmark backups, a **calendar**, and **password & encryption tools** — from one clean, compact popup dashboard (side rail for Calendar / Notes / Bookmarks / Passwords & encryption; settings and account in the header).
 
+**Release 2.5.2 (highlights):** Safety update — signing out puts unsent notes and events away until you sign in again, text typed before a secure folder's password was changed elsewhere can be brought back with the old password, and repeating events are never left half created. No new permission.
+
 **Release 2.5.1 (highlights):** Calendar update — Vietnamese lunar dates in the month grid (on by default, switch in Settings › Calendar), well-known days such as New Year's Day and Christmas shown on the calendar, a simpler window for adding events, new notes created straight in the editor, and a wrong password cleared at sign-in. No new permission.
 
 **Release 2.5.0 (highlights):** Optional password encryption for backup files (off by default) — ECDH P-256 and AES-256-GCM, with the private key protected by an Argon2id-derived key; automatic backups never ask for the password, restoring needs only the file and the password, and a forgotten password cannot be recovered. Changing the account password no longer disturbs the current session when the password or the 6-digit code is mistyped, and it confirms when done; turning on two-step verification asks you to confirm that you saved the secret. Small fixes to the welcome card and the password length box, plus updated editor, router and build tools. No new permission.

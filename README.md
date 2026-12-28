@@ -2,7 +2,7 @@
 
 A **Chrome extension** (Manifest V3) for **notes**, **bookmarks**, a **calendar**, and **password & encryption tools**—with a distinctive retro / terminal-inspired UI. Use it **without an account** (local-first), or **sign in** when you want cloud sync and backup.
 
-**Version:** 2.5.1
+**Version:** 2.5.2
 
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-BBQOne-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/bbqone/ceapgalokgiaajogfjjkcaidnkpmplll)
 
@@ -12,6 +12,7 @@ A **Chrome extension** (Manifest V3) for **notes**, **bookmarks**, a **calendar*
 
 - [Overview](#overview)
 - [Features](#features)
+- [What changed in 2.5.2](#what-changed-in-252)
 - [What changed in 2.5.1](#what-changed-in-251)
 - [What changed in 2.5.0](#what-changed-in-250)
 - [What changed in 2.4.0](#what-changed-in-240)
@@ -66,6 +67,16 @@ BBQOne brings together everyday knowledge capture and daily planning inside the 
 | **Theme** | Light + dark UI (`data-theme`); dark uses a deeper charcoal stack and a mid blue accent tuned for dense popup chrome. |
 
 ---
+
+## What changed in 2.5.2
+
+A safety update for signed-in use and secure folders, found by an independent test round on 2.5.1. No new permission, no database migration (`specs/QC8-sign-out-and-former-key.spec.md`).
+
+- **Signing out leaves nothing readable:** notes, folders and events that were not sent yet are put away under your account, instead of staying on the calendar, in address-bar suggestions or in a backup file made while signed out. Sign in again on this device and they come back and are sent.
+- **Secure folder password changed on another device:** unlocking here while notes are still loading no longer fills *Sync conflicts* with false entries, which could push out a real saved copy. That box now keeps up to 500 copies for each account.
+- **Text typed before a password change is not lost** when the window is closed before unlocking: after you unlock with the new password, BBQOne asks for the old one to bring that text back. Only the old salt is remembered on the device, never a password or a key.
+- **Repeating events are created together:** closing BBQOne or signing out right after creating (or renaming) a series no longer leaves part of it behind.
+- **Clearer messages:** a slow server is no longer reported as a wrong password, and an unanswered password change is no longer reported as "nothing was changed".
 
 ## What changed in 2.5.1
 
