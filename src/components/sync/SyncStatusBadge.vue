@@ -4,9 +4,10 @@ import { localNotesService } from '@/services/localFirst/localNotes.service'
 import { localBookmarksService } from '@/services/localFirst/localBookmarks.service'
 import { localCalendarEventsService } from '@/services/localFirst/localCalendarEvents.service'
 import { isAuthenticated } from '@/services/localFirst/authMode'
+import { putAwayCount } from '@/services/localFirst/dataOwner.service'
 import { useLangStore } from '@/stores/uiLang'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
-import { BBQ_AUTH_LOGGED_IN_KEY } from '@/constants/storage'
+import { BBQ_AUTH_LOGGED_IN_KEY, BBQ_FOREIGN_STASH_KEY } from '@/constants/storage'
 
 const emit = defineEmits<{
   'sign-in': []
@@ -29,17 +30,19 @@ async function refresh(): Promise<void> {
     pendingCount.value = 0
     return
   }
-  const [notes, bookmarks, cal] = await Promise.all([
+  // A2: phần chưa gửi của người vừa đăng xuất đã cất đi, nhưng vẫn báo là còn.
+  const [notes, bookmarks, cal, away] = await Promise.all([
     localNotesService.pendingSyncCount(),
     localBookmarksService.pendingSyncCount(),
     localCalendarEventsService.pendingSyncCount(),
+    putAwayCount(),
   ])
-  pendingCount.value = notes + bookmarks + cal
+  pendingCount.value = notes + bookmarks + cal + away
   visible.value = pendingCount.value > 0
 }
 
 /** P5: chỉ kho máy (`bbqone_local_*`) và cờ đăng nhập mới đổi số mục chờ — không phải cache, bản nháp (session)… */
-const WATCHED_KEYS = new Set<string>([...Object.values(LOCAL_STORAGE_KEYS), BBQ_AUTH_LOGGED_IN_KEY])
+const WATCHED_KEYS = new Set<string>([...Object.values(LOCAL_STORAGE_KEYS), BBQ_AUTH_LOGGED_IN_KEY, BBQ_FOREIGN_STASH_KEY])
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 
 function onStorageChanged(

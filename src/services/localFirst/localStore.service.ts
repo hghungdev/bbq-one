@@ -1,4 +1,5 @@
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
+import { LOCAL_STORE_LOCK, withWebLock } from '@/utils/webLock'
 
 /**
  * T4: id mà cửa sổ này đang xóa hoặc đã xóa khỏi máy chủ. Lượt gửi kho chờ đang chạy dựa vào đây: chưa gửi thì thôi, vừa gửi xong thì xóa lại.
@@ -38,13 +39,16 @@ export const localStore = {
     await chrome.storage.local.set({ [key]: value })
   },
 
+  /** A2: đọc–sửa–ghi trong một khóa: hai lượt sửa cùng lúc không xóa mất phần của nhau, lượt gửi còn dở không ghi danh sách cũ lên kho vừa cất đi. */
+  change<T>(key: string, fn: (rows: T[]) => T[]): Promise<void> {
+    return withWebLock(LOCAL_STORE_LOCK, async () => this.setArray(key, fn(await this.getArray<T>(key))))
+  },
+
   /**
    * Append item to array under key. QC1: cùng `id` đã có (tạo lại sau khi bị ngắt giữa chừng) → thay, không đẻ bản trùng.
    */
   async pushItem<T extends { id: string }>(key: string, item: T): Promise<void> {
-    const arr = (await this.getArray<T>(key)).filter((x) => x.id !== item.id)
-    arr.push(item)
-    await this.setArray(key, arr)
+    await this.change<T>(key, (rows) => [...rows.filter((x) => x.id !== item.id), item])
   },
 
   /**

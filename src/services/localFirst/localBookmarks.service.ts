@@ -35,11 +35,7 @@ export const localBookmarksService = {
   },
 
   async deleteBackup(id: string): Promise<void> {
-    const arr = await localStore.getArray<LocalBookmark>(KEY)
-    await localStore.setArray(
-      KEY,
-      arr.filter((b) => b.id !== id),
-    )
+    await localStore.change<LocalBookmark>(KEY, (rows) => rows.filter((b) => b.id !== id))
   },
 
   async pendingSyncCount(): Promise<number> {

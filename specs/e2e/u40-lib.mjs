@@ -12,7 +12,7 @@ export const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}
 
 /** PostgREST giả: bảng trong RAM, insert chậm `delay` ms. */
 export function makeRest(uid) {
-  const db = { folders: [], notes: [], note_bodies: [] }
+  const db = { folders: [], notes: [], note_bodies: [], calendar_events: [] }
   const api = { db, strict: true, delay: 0, updateDelay: 0, getDelay: 0, fail: 0, failTable: null, log: [] }
   let seq = 0
   const stamp = () => new Date(Date.UTC(2026, 11, 27, 2, 0, 0) + ++seq * 1000).toISOString()
@@ -51,6 +51,14 @@ export function makeRest(uid) {
       api.log.push(`update ${t.includes('body') ? 'body' : 'note'} ${JSON.stringify(row.title ?? row.content).slice(0, 40)}`)
       return send(row)
     }
+    if (t.startsWith('rpc/bbq_update_calendar')) {
+      const row = db.calendar_events.find((r) => r.id === body.p_id)
+      if (!row) return send({ code: 'P0002', message: 'row missing' }, 400)
+      if (body.p_expected_updated_at && +new Date(body.p_expected_updated_at) !== +new Date(row.updated_at)) return send({ code: 'P0001', message: 'conflict' }, 400)
+      for (const k of ['title', 'description', 'event_date', 'is_done', 'position', 'color']) if (`p_${k}` in body) row[k] = body[`p_${k}`]
+      row.updated_at = row.synced_at = stamp()
+      return send(row)
+    }
     if (!(t in db)) return send(m === 'GET' ? [] : null)
     if (m === 'POST') {
       if (api.delay) await wait(api.delay)
@@ -73,15 +81,15 @@ export function makeRest(uid) {
 }
 
 export const FOLDER = (fid, name) => ({ id: fid, name, position: 0, created_at: iso, updated_at: iso, synced_at: iso, is_secure: false, secure_salt: null, pbkdf2_iterations: 600000, secure_verifier_enc: null })
-export async function open({ lang = 'vi', theme = 'light', local = {}, session = null, online = null } = {}) {
+export async function open({ lang = 'vi', theme = 'light', local = {}, session = null, online = null, share = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bbq-u40-'))
   const ctx = await chromium.launchPersistentContext(dir, { channel: 'chromium', headless: true, viewport: { width: 800, height: 600 }, args: [`--disable-extensions-except=${DIST}`, `--load-extension=${DIST}`] })
   const errors = []
   let rest = null, auth = null, become = null
-  if (online) {
-    auth = makeServer({ mfa: false })
-    rest = makeRest('11111111-1111-4111-8111-111111111111')
-    online(rest)
+  if (online || share) { // `share`: máy thứ hai của cùng người, dùng chung máy chủ với cửa sổ đã mở
+    auth = share?.auth ?? makeServer({ mfa: false })
+    rest = share?.rest ?? makeRest('11111111-1111-4111-8111-111111111111')
+    online?.(rest)
     const users = { a: { auth, rest } }
     /** Từ giờ máy chủ là của người `k` ('a' = người đầu). Người mới: tài khoản <k>@example.com, dữ liệu do `seed` đặt. Trả về máy chủ của người đó. */
     become = (k, seed) => {
@@ -104,11 +112,11 @@ export async function open({ lang = 'vi', theme = 'light', local = {}, session =
     return page
   }
   const page = await newPage()
-  if (online) await signIn(page)
+  if (online || share) await signIn(page)
   await page.locator('.shell__rail-item').nth(1).click()
   await wait(400)
   const store = async (k) => Object.values((await sw.evaluate((x) => chrome.storage.local.get(x), k))[k] ?? {})
-  return { ctx, page, sw, rest, become, errors, store, newPage, close: async () => { await ctx.close(); fs.rmSync(dir, { recursive: true, force: true }) } }
+  return { ctx, page, sw, rest, auth, become, errors, store, newPage, close: async () => { await ctx.close(); fs.rmSync(dir, { recursive: true, force: true }) } }
 }
 export const shot = async (page, n) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${n}.png`) }) }
 export const add = (p) => p.locator('.note-list__head .ds-icon-action--accent').click()

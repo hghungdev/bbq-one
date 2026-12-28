@@ -202,6 +202,10 @@ const localStoreMock = {
     setArray: async (k, v) => {
       localMem.set(k, structuredClone(v))
     },
+    // QC8: sửa kho đi qua `change` (có khóa).
+    change: async (k, fn) => {
+      localMem.set(k, structuredClone(fn(structuredClone(localMem.get(k) ?? []))))
+    },
     clearAllLocal: async () => localMem.clear(),
   },
 }

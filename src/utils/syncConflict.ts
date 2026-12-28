@@ -93,7 +93,8 @@ export function nextLocalUpdatedAt(row: { updated_at: string; synced_at?: string
 }
 
 export const BBQ_CONFLICT_BACKUPS_KEY = 'bbqone_conflict_backups'
-const CONFLICT_BACKUPS_MAX = 50
+/** A1b: mỗi tài khoản. Bản bị đẩy ra là mất hẳn → chỉ để chặn kho phình vô hạn. */
+const CONFLICT_BACKUPS_MAX = 500
 
 export type ConflictBackupKind = 'note' | 'note_body' | 'calendar'
 
@@ -206,16 +207,18 @@ export async function stashConflictBackup(kind: ConflictBackupKind, row: unknown
       const next = row as Record<string, unknown>
       // R1: bản cất trước của cùng hàng chỉ được bỏ khi bản mới chứa trọn chữ của nó — xung đột lần hai không được xóa chữ của lần đầu.
       const deduped = list.filter((e) => !(e.kind === kind && e.row.id === next.id && (e.lost ?? 'mine') === lost && coversRow(next, e.row)))
+      const who = owner ?? (await currentOwner())
       deduped.unshift({
         id: crypto.randomUUID(),
         kind,
         row: next,
         at: new Date().toISOString(),
         lost,
-        owner: owner ?? (await currentOwner()),
+        owner: who,
       })
+      let room = CONFLICT_BACKUPS_MAX
       await chrome.storage.local.set({
-        [BBQ_CONFLICT_BACKUPS_KEY]: deduped.slice(0, CONFLICT_BACKUPS_MAX),
+        [BBQ_CONFLICT_BACKUPS_KEY]: deduped.filter((e) => e.owner !== who || room-- > 0),
       })
     })
   } catch {

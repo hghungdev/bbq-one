@@ -5,7 +5,8 @@ import { scheduleAutoSync } from '@/services/autoSync.service'
 import { rememberRow } from '@/services/guardedUpdate'
 import { amendKeyChange, GIVE_UP_MS } from '@/services/localFirst/folderKeyChanges'
 import { withPushPaused } from '@/services/localFirst/pushGate'
-import { resealDrafts, type NoteDraft } from '@/services/noteDraft.service'
+import { forgetFormerSalts, formerSalts, rememberFormerSalt, type FormerSalt } from '@/services/formerSalts.service'
+import { clearNoteDraft, readNoteDrafts, resealDrafts, type NoteDraft } from '@/services/noteDraft.service'
 import { RekeyUndecidedError, secureRekeyService, type RekeyResult } from '@/services/secureRekey.service'
 import { isRowDirty } from '@/services/sync.service'
 import { useAccountCryptoStore } from '@/stores/accountCrypto'
@@ -28,6 +29,7 @@ import {
   encryptFieldV2,
   generateSalt16,
   isEncryptedEnvelope,
+  isFolderEnvelope,
   openSealedText,
   saltFromBase64,
   saltToBase64,
@@ -76,6 +78,23 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
    * Khóa vừa phải bỏ vì mật khẩu đổi ở nơi khác. Chỉ trong RAM, chỉ để mở nốt chữ của máy này còn mang nó (chưa gửi, nháp, bản cất) khi người dùng mở khóa bằng mật khẩu mới.
    */
   const formerKeys = new Map<string, CryptoKey[]>()
+  /**
+   * Mật khẩu vừa đổi ở nơi khác, mở khóa xong nhưng bản ghi chú mới chưa về: nháp phải chờ. Áp lên bản cũ thì máy chủ coi là xung đột, chữ vừa gõ rơi vào hộp xung đột thay vì
+   * nằm trong ghi chú.
+   */
+  const refreshing = new Set<string>()
+  const isRefreshing = (folderId: string): boolean => refreshing.has(folderId)
+  /** A3: salt của từng thư mục mà cửa sổ này thấy lần gần nhất. */
+  const seenSalts = new Map<string, FormerSalt>()
+  /** A3: thư mục vừa mở khóa mà máy này còn chữ mang khóa cũ (cửa sổ giữ khóa đó đã đóng) → App hỏi mật khẩu cũ. */
+  const formerWaiting = shallowRef<ReadonlySet<string>>(new Set())
+  function setFormerWaiting(folderId: string, waits: boolean): void {
+    if (formerWaiting.value.has(folderId) === waits) return
+    const next = new Set(formerWaiting.value)
+    if (waits) next.add(folderId)
+    else next.delete(folderId)
+    formerWaiting.value = next
+  }
   /** Tăng mỗi lần mở khóa xong và đã tải lại ghi chú — App áp nốt nháp đang chờ. */
   const unlocks = ref(0)
 
@@ -113,6 +132,7 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
 
   function deleteKey(folderId: string): void {
     keySalts.delete(folderId)
+    setFormerWaiting(folderId, false)
     if (!sessionKeys.value.has(folderId)) return
     const next = new Map(sessionKeys.value)
     next.delete(folderId)
@@ -156,6 +176,12 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
    */
   function reviewFolders(): void {
     const all = useFoldersStore().folders
+    for (const f of all) {
+      if (!f.is_secure || !f.secure_salt) continue
+      const seen = seenSalts.get(f.id)
+      if (seen && seen.salt !== f.secure_salt) void rememberFormerSalt(f.id, seen).catch((e: unknown) => console.warn('[BBQOne] Former salt not kept:', e))
+      seenSalts.set(f.id, { salt: f.secure_salt, iterations: f.pbkdf2_iterations })
+    }
     for (const [folderId, u] of undecided) if ((all.find((f) => f.id === folderId)?.secure_salt ?? null) !== u.from) undecided.delete(folderId)
     for (const folderId of [...sessionKeys.value.keys()]) {
       if (rekeying.has(folderId) || keyMatchesFolder(folderId)) continue
@@ -221,8 +247,9 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
     } catch (e) {
       if (!useAuthStore().isAuthenticated || !(e instanceof Error && /wrong/i.test(e.message))) throw e
       // Máy chủ treo thì đừng bắt chờ mới được nghe là sai.
-      await Promise.race([useFoldersStore().loadAll(), new Promise((resolve) => setTimeout(resolve, 3000))])
-      if (salt() === before) throw e
+      const asked = await Promise.race([useFoldersStore().loadAll().then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 3000))])
+      // A5: chưa hỏi được thì đừng nói là sai — lượt tải vẫn chạy tiếp, bấm lại là biết.
+      if (salt() === before) throw asked ? e : new Error(useLangStore().t('secureFolder.err.notAsked'))
       return attempt()
     }
   }
@@ -264,6 +291,7 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
     } catch {
       throw new Error('Wrong passphrase')
     }
+    if (formerKeys.has(folderId)) refreshing.add(folderId)
     setKey(folderId, key, saltB64)
     notes.releaseTyped(folderId)
   }
@@ -271,8 +299,9 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
   /**
    * S1: decrypt in-place mọi row envelope thuộc folder ĐANG unlock.
    * KHÔNG ghi cache — `persistCache()` gọi hàm này sau merge, gọi ngược lại sẽ thành đệ quy.
+   * `loaded`: lượt tải vừa xong — hàng máy chủ vừa trả (id → giờ sửa), và khóa của từng thư mục lúc BẮT ĐẦU tải.
    */
-  async function decryptLoadedSecureRows(): Promise<void> {
+  async function decryptLoadedSecureRows(loaded?: { stamps: ReadonlyMap<string, string>; keys: ReadonlyMap<string, CryptoKey> }): Promise<void> {
     if (sessionKeys.value.size === 0) return
     const notes = useNotesStore()
     const failed = new Set<string>()
@@ -287,7 +316,7 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
     }
     for (const folderId of sessionKeys.value.keys()) {
       const keys = keysFor(folderId)
-      /** Hàng mở được bằng khóa vừa bỏ → coi như vừa sửa, để nó được gửi lại bằng khóa mới. */
+      /** Hàng này mở được bằng khóa vừa bỏ. */
       let old = false
       const openField = async (memoId: string, env: string): Promise<string> => {
         for (const k of keys.slice(0, -1)) {
@@ -301,7 +330,12 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
         old ||= keys.length > 1
         return text
       }
-      const stamp = (r: Note | NoteBody): { updated_at?: string } => (old && !isRowDirty(r) ? { updated_at: nextLocalUpdatedAt(r) } : {})
+      /**
+       * Z2: máy chủ còn giữ bản mang khóa đã bỏ → coi như vừa sửa, để nó được gửi lại bằng khóa mới. A1: chỉ hàng vừa tải về, trong lượt tải bắt đầu SAU khi có khóa mới. Bản cũ
+       * nằm trong cache cũng mang khóa đã bỏ, nhưng máy chủ đã có bản mới rồi — gửi lại nó là đẻ xung đột giả cho cả thư mục.
+       */
+      const afterChange = !!loaded && loaded.keys.get(folderId) === sessionKeys.value.get(folderId)
+      const stamp = (r: Note | NoteBody): { updated_at?: string } => (old && afterChange && loaded.stamps.get(r.id) === r.updated_at && !isRowDirty(r) ? { updated_at: nextLocalUpdatedAt(r) } : {})
       // S9: khóa dẫn từ salt cũ không giải mã được bản của mật khẩu mới — bỏ qua (watcher sẽ quên khóa).
       if (!keyMatchesFolder(folderId)) continue
       for (let i = 0; i < notes.notes.length; i++) {
@@ -336,14 +370,79 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
   async function unlockFolder(folderId: string, password: string): Promise<void> {
     await withFreshFolder(folderId, () => verifyPassphrase(folderId, password))
     const notes = useNotesStore()
-    await notes.loadAll()
+    await notes.loadAll().finally(() => refreshing.delete(folderId))
     // W3: thư mục được bảo mật lúc ở đây còn chữ chưa gửi → giờ có khóa: niêm phong trên đĩa rồi gửi.
     const waits = notes.notes.some((n) => n.folder_id === folderId && (isRowDirty(n) || notes.bodiesForNote(n.id).some(isRowDirty)))
     await moveToNewKey(folderId)
     unlocks.value++
-    if (!waits) return
+    if (waits) {
+      await notes.persistCache()
+      scheduleAutoSync('folder-unlocked')
+    }
+    await reviewFormer(folderId)
+  }
+
+  /** A3: mọi bản mã của thư mục này trên máy (ghi chú, nháp, bản cất) mà khóa đang có không mở được. */
+  async function stuckTexts(folderId: string): Promise<{ texts: string[]; drafts: NoteDraft[] }> {
+    const keys = keysFor(folderId)
+    const stuck = async (v: unknown): Promise<string[]> => {
+      if (typeof v !== 'string' || v === '') return []
+      const env = wrappedEnvelope(v) ?? v
+      if (!isFolderEnvelope(env)) return []
+      for (const k of keys) if (await decryptField(env, k).then(() => true, () => false)) return []
+      return [env]
+    }
+    const all = async (rows: readonly object[]): Promise<string[]> => (await Promise.all(rows.flatMap((r) => ['title', 'label', 'content', 'base'].map((f) => stuck((r as Record<string, unknown>)[f]))))).flat()
+    const notes = useNotesStore()
+    const mine = new Set(notes.notes.filter((n) => n.folder_id === folderId).map((n) => n.id))
+    const rows = [...notes.notes.filter((n) => mine.has(n.id)), ...notes.bodies.filter((b) => mine.has(b.note_id))]
+    const kept = (await listConflictBackups(useAuthStore().user?.id ?? '')).filter((e) => e.kind !== 'calendar' && mine.has(String(e.kind === 'note' ? e.row.id : e.row.note_id))).map((e) => e.row)
+    const drafts: NoteDraft[] = []
+    for (const d of await readNoteDrafts()) if (d.folderId === folderId && (await all([d])).length > 0) drafts.push(d)
+    return { texts: [...(await all(rows)), ...(await all(kept)), ...(await all(drafts))], drafts }
+  }
+
+  /** Vừa mở khóa: còn chữ mang khóa cũ mà máy nhớ salt cũ → hỏi. Lỗi ở đây không được làm hỏng việc mở khóa. */
+  async function reviewFormer(folderId: string): Promise<void> {
+    try {
+      const waits = (await formerSalts(folderId)).length > 0 && (await stuckTexts(folderId)).texts.length > 0
+      setFormerWaiting(folderId, waits && getKey(folderId) !== null)
+    } catch (e) {
+      console.warn('[BBQOne] Former-key check failed:', e)
+    }
+  }
+
+  /** A3: mật khẩu cũ → dẫn lại khóa cũ, mở chữ còn mang nó, chuyển sang khóa mới rồi gửi. Không mở được gì → 'Wrong passphrase'. */
+  async function openWithFormer(folderId: string, password: string): Promise<void> {
+    if (!getKey(folderId)) throw new Error('Folder locked')
+    const { texts } = await stuckTexts(folderId)
+    if (texts.length === 0) return setFormerWaiting(folderId, false) // cửa sổ khác vừa chuyển xong
+    const found: CryptoKey[] = []
+    for (const { salt, iterations } of await formerSalts(folderId)) {
+      const key = await deriveKeyFromPassword(password, saltFromBase64(salt), iterations)
+      for (const v of texts) {
+        if (!(await decryptField(v, key).then(() => true, () => false))) continue
+        found.push(key)
+        break
+      }
+    }
+    if (found.length === 0) throw new Error('Wrong passphrase')
+    formerKeys.set(folderId, [...(formerKeys.get(folderId) ?? []), ...found])
+    const notes = useNotesStore()
+    await notes.loadAll()
+    await moveToNewKey(folderId)
+    unlocks.value++
     await notes.persistCache()
-    scheduleAutoSync('folder-unlocked')
+    scheduleAutoSync('former-key')
+    await reviewFormer(folderId)
+  }
+
+  /** Người dùng không nhớ mật khẩu cũ và chọn bỏ: quên salt cũ, xóa nháp không mở được. Ghi chú không mở được vẫn nằm trong danh sách. */
+  async function dismissFormer(folderId: string): Promise<void> {
+    const { drafts } = await stuckTexts(folderId)
+    await forgetFormerSalts(folderId)
+    for (const d of drafts) await clearNoteDraft(d, true)
+    setFormerWaiting(folderId, false)
   }
 
   async function lockFolder(folderId: string): Promise<void> {
@@ -421,6 +520,7 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
     useNotesStore().releaseTyped(folder.id) // đổi mật khẩu cũng là mở khóa
     await moveToNewKey(folder.id)
     unlocks.value++
+    await reviewFormer(folder.id)
   }
 
   /**
@@ -576,7 +676,8 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
         void notes.loadAll()
         throw new Error(t('secureFolder.err.rekeyStale'))
       }
-      throw new Error(t('secureFolder.err.rekeyFailed'))
+      // A8: không nghe trả lời thì chưa biết máy chủ đã đổi hay chưa — đừng nói là chưa.
+      throw new Error(t(e instanceof RekeyUndecidedError ? 'secureFolder.err.rekeyUnknown' : 'secureFolder.err.rekeyFailed'))
     }
 
     // Đã ghi xong — giờ mới đổi khóa + RAM. S9: setKey TRƯỚC khi thư mục mới vào store (chốt salt không báo nhầm).
@@ -742,6 +843,10 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
     saltChangedIds,
     unreadable,
     unlocks,
+    isRefreshing,
+    formerWaiting,
+    openWithFormer,
+    dismissFormer,
     getKey,
     keysFor,
     sealerBeforeLock,

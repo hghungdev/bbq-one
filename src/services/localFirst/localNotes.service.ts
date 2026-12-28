@@ -4,6 +4,17 @@ import type { LocalNote, LocalNoteBody, LocalFolder } from '@/types/localFirst'
 import type { Note, NoteBody, Folder } from '@/types'
 import { DEFAULT_PBKDF2_ITERATIONS } from '@/utils/secureCrypto'
 
+/** `before` chạy ngoài khóa kho (nó có thể chờ khóa khác). */
+async function updateRow<T extends { id: string; updated_at: string }>(key: string, id: string, updates: Partial<T>, missing: string, before?: (current: T) => Promise<void>): Promise<T> {
+  const current = (await localStore.getArray<T>(key)).find((r) => r.id === id)
+  if (!current) throw new Error(missing)
+  await before?.(current)
+  let saved: T | undefined
+  await localStore.change<T>(key, (rows) => rows.map((r) => (r.id === id ? (saved = { ...r, ...updates, updated_at: new Date().toISOString(), __synced: false }) : r)))
+  if (!saved) throw new Error(missing)
+  return saved
+}
+
 // ─── Notes ───────────────────────────────────────────────────────────────────
 
 export const localNotesService = {
@@ -32,32 +43,13 @@ export const localNotesService = {
     updates: Partial<Pick<Note, 'title' | 'folder_id' | 'tags' | 'synced_at'>>,
     before?: (current: LocalNote) => Promise<void>,
   ): Promise<LocalNote> {
-    const arr = await this.getAll()
-    const idx = arr.findIndex((n) => n.id === id)
-    if (idx < 0) throw new Error('Note not found in local store')
-    await before?.(arr[idx])
-    arr[idx] = {
-      ...arr[idx],
-      ...updates,
-      updated_at: new Date().toISOString(),
-      __synced: false,
-    }
-    await localStore.setArray(LOCAL_STORAGE_KEYS.notes, arr)
-    return arr[idx]
+    return updateRow<LocalNote>(LOCAL_STORAGE_KEYS.notes, id, updates, 'Note not found in local store', before)
   },
 
   async delete(id: string): Promise<void> {
-    const notes = await this.getAll()
-    await localStore.setArray(
-      LOCAL_STORAGE_KEYS.notes,
-      notes.filter((n) => n.id !== id),
-    )
+    await localStore.change<LocalNote>(LOCAL_STORAGE_KEYS.notes, (rows) => rows.filter((n) => n.id !== id))
     // Cascade: xóa note_bodies thuộc note này
-    const bodies = await localStore.getArray<LocalNoteBody>(LOCAL_STORAGE_KEYS.noteBodies)
-    await localStore.setArray(
-      LOCAL_STORAGE_KEYS.noteBodies,
-      bodies.filter((b) => b.note_id !== id),
-    )
+    await localStore.change<LocalNoteBody>(LOCAL_STORAGE_KEYS.noteBodies, (rows) => rows.filter((b) => b.note_id !== id))
   },
 
   async pendingSyncCount(): Promise<number> {
@@ -106,26 +98,11 @@ export const localNoteBodiesService = {
     updates: Partial<Pick<NoteBody, 'label' | 'content' | 'position' | 'synced_at'>>,
     before?: (current: LocalNoteBody) => Promise<void>,
   ): Promise<LocalNoteBody> {
-    const arr = await localStore.getArray<LocalNoteBody>(LOCAL_STORAGE_KEYS.noteBodies)
-    const idx = arr.findIndex((b) => b.id === id)
-    if (idx < 0) throw new Error('NoteBody not found in local store')
-    await before?.(arr[idx])
-    arr[idx] = {
-      ...arr[idx],
-      ...updates,
-      updated_at: new Date().toISOString(),
-      __synced: false,
-    }
-    await localStore.setArray(LOCAL_STORAGE_KEYS.noteBodies, arr)
-    return arr[idx]
+    return updateRow<LocalNoteBody>(LOCAL_STORAGE_KEYS.noteBodies, id, updates, 'NoteBody not found in local store', before)
   },
 
   async delete(id: string): Promise<void> {
-    const arr = await localStore.getArray<LocalNoteBody>(LOCAL_STORAGE_KEYS.noteBodies)
-    await localStore.setArray(
-      LOCAL_STORAGE_KEYS.noteBodies,
-      arr.filter((b) => b.id !== id),
-    )
+    await localStore.change<LocalNoteBody>(LOCAL_STORAGE_KEYS.noteBodies, (rows) => rows.filter((b) => b.id !== id))
   },
 }
 
@@ -170,24 +147,10 @@ export const localFoldersService = {
       >
     >,
   ): Promise<LocalFolder> {
-    const arr = await localStore.getArray<LocalFolder>(LOCAL_STORAGE_KEYS.folders)
-    const idx = arr.findIndex((f) => f.id === id)
-    if (idx < 0) throw new Error('Folder not found in local store')
-    arr[idx] = {
-      ...arr[idx],
-      ...updates,
-      updated_at: new Date().toISOString(),
-      __synced: false,
-    }
-    await localStore.setArray(LOCAL_STORAGE_KEYS.folders, arr)
-    return arr[idx]
+    return updateRow<LocalFolder>(LOCAL_STORAGE_KEYS.folders, id, updates, 'Folder not found in local store')
   },
 
   async delete(id: string): Promise<void> {
-    const arr = await localStore.getArray<LocalFolder>(LOCAL_STORAGE_KEYS.folders)
-    await localStore.setArray(
-      LOCAL_STORAGE_KEYS.folders,
-      arr.filter((f) => f.id !== id),
-    )
+    await localStore.change<LocalFolder>(LOCAL_STORAGE_KEYS.folders, (rows) => rows.filter((f) => f.id !== id))
   },
 }

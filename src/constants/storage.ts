@@ -48,11 +48,18 @@ export const BBQ_NOTE_DRAFT_SESSION_KEY = 'bbqone_note_editor_draft'
 
 /** User id sở hữu local data hiện tại (cache + bbqone_local_*). null/absent = anonymous/chưa từng login. */
 export const BBQ_DATA_OWNER_USER_ID_KEY = 'bbqone_data_owner_user_id'
-/** Quarantine data chưa-sync của owner cũ khi user KHÁC đăng nhập: Record<userId, ForeignStash>. */
+/** A2: kho đang mở (cache + bbqone_local_*) là của người đang đăng nhập này. Mở app không có phiên mà còn dấu = phiên mất lúc app đóng → cất kho đi. */
+export const BBQ_ACCOUNT_ROWS_KEY = 'bbqone_account_rows'
 export const BBQ_OWN_WRITES_KEY = 'bbqone_own_writes'
 /** Lần đổi khóa thư mục đã gửi mà chưa nghe trả lời (services/localFirst/folderKeyChanges.ts). */
 export const BBQ_FOLDER_KEY_CHANGES_KEY = 'bbqone_folder_key_changes'
+/** Phần chưa gửi của từng tài khoản, cất lúc người đó đăng xuất hoặc người khác đăng nhập: Record<userId, ForeignStash>. */
 export const BBQ_FOREIGN_STASH_KEY = 'bbqone_foreign_stash_v1'
+
+/** A3: salt + số vòng mà thư mục bảo mật từng dùng — đủ để dẫn lại khóa cũ từ mật khẩu cũ, tự nó không mở được gì (services/formerSalts.service.ts). */
+export const BBQ_FORMER_SALTS_KEY = 'bbqone_former_salts'
+/** A3: nháp chờ mở khóa thư mục, bản mã của khóa cũ — nằm trên đĩa để tắt Chrome cũng còn. */
+export const BBQ_HELD_DRAFTS_KEY = 'bbqone_held_drafts'
 
 /** B1: trạng thái sao lưu ra file — công tắc tự động, lần sao lưu gần nhất + dấu SHA-256, ngày đã kiểm, lần khôi phục. */
 export const BBQ_BACKUP_STATE_KEY = 'bbqone_backup_state'

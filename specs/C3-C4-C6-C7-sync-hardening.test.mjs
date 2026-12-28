@@ -177,6 +177,10 @@ const localStoreMock = {
     storeData.set(key, arr)
     if (key === LOCAL_KEYS.notes) setArrayAfterPush = true
   },
+  // QC8: sửa kho đi qua `change` (có khóa), vẫn ghi bằng setArray.
+  async change(key, fn) {
+    await this.setArray(key, fn(await this.getArray(key)))
+  },
   async clearAllLocal() {
     clearAllLocalCalled = true
     for (const k of storeData.keys()) storeData.set(k, [])

@@ -75,6 +75,13 @@ async function parentNotPushed(e: unknown, folderId: string | null): Promise<boo
 const sendLater = (e: unknown): boolean =>
   e === HOLD_LOCAL || e instanceof FolderSealedError || !isOnline() || isNetworkError(e) || isSessionGoneError(e)
 
+/** A6: thêm hàng vừa tạo. Lượt tải xong giữa chừng, hoặc cửa sổ khác, có thể đã mang nó về rồi: không thêm lần hai, bản nào mới hơn thì giữ. */
+function withRow<T extends Note | NoteBody>(rows: T[], row: T): T[] {
+  const here = rows.find((r) => r.id === row.id)
+  if (here && (isRowDirty(here) || new Date(here.updated_at) > new Date(row.updated_at))) return rows
+  return [row, ...rows.filter((r) => r.id !== row.id)]
+}
+
 /** S2C1.6: key lúc bắt đầu mutation còn là key hiện tại? lockNow chạy xong giữa chừng → không. */
 function keyStillHeld(key: CryptoKey): boolean {
   return useAccountCryptoStore().getContentKey() === key
@@ -409,6 +416,7 @@ export const useNotesStore = defineStore('notes', () => {
       await useAccountCryptoStore().decryptLoadedAccountRows()
       if (!isOnline() && !signedOut) return false
       const before = { notes: stampsOf(notes.value), bodies: stampsOf(bodies.value) }
+      const keysThen = useSecureFolderStore().sessionKeys
       const [freshNotes, freshBodies] = await withTimeout(
         Promise.all([notesService.getAll(), noteBodiesService.getAll()]),
         NETWORK_LOAD_MS,
@@ -436,6 +444,7 @@ export const useNotesStore = defineStore('notes', () => {
       }
       notes.value = mergedNotes
       bodies.value = mergedBodies
+      await useSecureFolderStore().decryptLoadedSecureRows({ stamps: stampsOf([...keptNotes, ...keptBodies]), keys: keysThen })
       await persistCache()
       return true
     } catch (e) {
@@ -488,14 +497,14 @@ export const useNotesStore = defineStore('notes', () => {
   }
 
   /** Mã hóa mọi trường của nháp rồi ghi xuống chrome.storage.session. */
-  function saveSealed(d: NoteDraft, sealer: () => ((text: string) => Promise<string>) | null): void {
+  function saveSealed(d: NoteDraft, sealer: () => ((text: string) => Promise<string>) | null, held = false): void {
     void saveNoteDraft(async () => {
       const seal = sealer()
       if (!seal) return null
       const out = { ...d }
       for (const field of ['title', 'base', 'content'] as const) if (d[field] !== undefined) out[field] = await seal(d[field])
       return out
-    })
+    }, held)
   }
 
   function setAsideTyped(folderId: string, more: NoteDraft[] = [], seal = useSecureFolderStore().sealerBeforeLock(folderId)): void {
@@ -508,7 +517,7 @@ export const useNotesStore = defineStore('notes', () => {
     if (aside.size === 0) return
     typedAside.set(folderId, aside)
     typedWaiting.value = new Set(typedAside.keys())
-    if (seal) for (const d of aside.values()) saveSealed(d, () => seal)
+    if (seal) for (const d of aside.values()) saveSealed(d, () => seal, true)
   }
 
   /** Vừa mở khóa → thành nháp mang khóa mới, restoreNoteDrafts áp lại như mọi nháp. */
@@ -712,6 +721,7 @@ export const useNotesStore = defineStore('notes', () => {
         tags: [],
       })
       halfMadeId = note.id
+      if (started !== signOuts) return note // A2: đã đăng xuất trong lúc chờ → phần nội dung không được rơi vào kho của lúc chưa đăng nhập
       // Mật khẩu thư mục vừa đổi ở nơi khác trong lúc chờ → khóa này đã bỏ; phần nội dung còn trống thì để trống, đừng niêm phong bằng nó.
       if (folder?.is_secure && secure.getKey(folderId!) !== key) bodyLabel = bodyContent = ''
       bodyRow = await noteBodiesService.create(note.id, {
@@ -764,8 +774,8 @@ export const useNotesStore = defineStore('notes', () => {
       storedNote = { ...note, title: initialTitle.trim() }
       storedBody = { ...bodyRow, label: '', content: '' }
     }
-    notes.value = [storedNote, ...notes.value]
-    bodies.value = [storedBody, ...bodies.value]
+    notes.value = withRow(notes.value, storedNote)
+    bodies.value = withRow(bodies.value, storedBody)
     const selected = (!acct || keyStillHeld(acct.key)) && (select?.(storedNote, storedBody) ?? true)
     if (selected) {
       activeNoteId.value = storedNote.id
@@ -1120,7 +1130,7 @@ export const useNotesStore = defineStore('notes', () => {
     } else if (acct && keyStillHeld(acct.key)) {
       stored = { ...row, label: '', content: '' }
     }
-    bodies.value = [...bodies.value, stored]
+    bodies.value = withRow(bodies.value, stored)
     // U40: máy chủ chậm, người dùng đã mở ghi chú khác → không đổi phần đang mở sang phần của ghi chú cũ.
     if (activeNoteId.value === noteId && (!acct || keyStillHeld(acct.key))) activeBodyId.value = stored.id
     await persistCache()

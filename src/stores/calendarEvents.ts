@@ -15,7 +15,7 @@ import type {
 } from '@/types/calendar'
 import { withTimeout } from '@/utils/withTimeout'
 import { isOnline } from '@/services/networkReachability.service'
-import { isNetworkError } from '@/utils/networkErrors'
+import { isNetworkError, isSessionGoneError } from '@/utils/networkErrors'
 import { isRowMissingOnServerError, isSyncConflictError, nextLocalUpdatedAt } from '@/utils/syncConflict'
 import { scheduleAutoSync } from '@/services/autoSync.service'
 import { isCalendarEventDirty, mergeFreshWithDirtyLocal, mergeSnapshotWithStored, stampsOf } from '@/services/sync.service'
@@ -26,6 +26,11 @@ import { readCachedArray, safeCacheWrite } from '@/utils/cacheWrite'
 import { sameRows } from '@/utils/rowsEqual'
 
 const NETWORK_LOAD_MS = 12_000
+
+/** A4: số lượt gửi cùng lúc của một chuỗi. */
+const SENDS_AT_ONCE = 4
+/** Không phải máy chủ từ chối, mà là chưa gửi được lúc này → giữ trên máy, đồng bộ gửi sau. */
+const sendLater = (e: unknown): boolean => !isOnline() || isNetworkError(e) || isSessionGoneError(e)
 
 /** F3: phạm vi khi sửa / xóa sự kiện thuộc chuỗi lặp. */
 export type SeriesScope = 'one' | 'following' | 'all'
@@ -204,94 +209,154 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
     run.then(done, done)
     return run
   }
-  /** Chờ gửi xong trước khi đăng xuất; tối đa `maxMs`. */
+  /** Chờ gửi xong trước khi đăng xuất; tối đa `maxMs`. Chưa xong cũng không mất: phần còn lại được cất, đăng nhập lại thì gửi. */
   async function flush(maxMs: number): Promise<void> {
     if (sending.size > 0) await Promise.race([Promise.allSettled([...sending]), new Promise((resolve) => setTimeout(resolve, maxMs))])
   }
 
-  const createEvent = (input: CalendarEventCreateInput): Promise<CalendarEvent> => track(createNow(input))
-  async function createNow(input: CalendarEventCreateInput): Promise<CalendarEvent> {
+  type Fields = CalendarEventCreateInput & { id: string; position: number }
+  const newFields = (input: CalendarEventCreateInput): Fields => {
     const dayKey = normalizeLocalDateKey(input.event_date)
     const siblings = eventsForDate(dayKey)
-    if (siblings.length >= CALENDAR_MAX_EVENTS_PER_DAY) {
-      throw new Error('MAX_EVENTS_PER_DAY')
+    if (siblings.length >= CALENDAR_MAX_EVENTS_PER_DAY) throw new Error('MAX_EVENTS_PER_DAY')
+    const position = siblings.length === 0 ? 0 : Math.max(...siblings.map((e) => e.position)) + 1
+    return { ...input, id: crypto.randomUUID(), event_date: dayKey, position } // cùng id ở mọi nơi: gửi lại vẫn là một sự kiện (N8)
+  }
+
+  /** Đưa vào danh sách + cache, một lần ghi. `started`: T1 — đã đăng xuất / đổi người trong lúc chờ thì thôi. */
+  async function show(rows: CalendarEvent[], started: number): Promise<CalendarEvent[]> {
+    const next = rows.map((e) => ({ ...e, event_date: normalizeLocalDateKey(e.event_date) }))
+    if (started !== signOuts) return next
+    const ids = new Set(next.map((e) => e.id))
+    events.value = [...events.value.filter((x) => !ids.has(x.id)), ...next]
+    await persistCache()
+    return next
+  }
+
+  /** W4: xếp vào kho chờ gửi trước, gửi sau — đóng popup hay đăng xuất trước khi máy chủ trả lời thì lượt đồng bộ kế tiếp gửi giúp. */
+  const queue = async (list: Fields[], started: number): Promise<CalendarEvent[]> =>
+    show((await localCalendarEventsService.createMany(list)).map((e) => ({ ...e, user_id: '' }) as CalendarEvent), started)
+
+  /** Máy chủ từ chối hẳn → gỡ khỏi kho chờ và màn hình. */
+  async function unqueue(ids: string[]): Promise<void> {
+    for (const id of ids) {
+      await localCalendarEventsService.delete(id)
+      removedIds.add(id)
     }
-    const nextPos =
-      siblings.length === 0 ? 0 : Math.max(...siblings.map((e) => e.position)) + 1
-    const started = signOuts
-    const fields = { ...input, id: crypto.randomUUID(), event_date: dayKey, position: nextPos } // cùng id ở mọi nơi: gửi lại vẫn là một sự kiện (N8)
-    const show = async (e: CalendarEvent): Promise<CalendarEvent> => {
-      const row = { ...e, event_date: normalizeLocalDateKey(e.event_date) }
-      if (started !== signOuts) return row // T1: đã đăng xuất / đổi người trong lúc chờ
-      events.value = [...events.value.filter((x) => x.id !== row.id), row]
-      await persistCache()
-      return row
-    }
-    if (!useAuthStore().isAuthenticated) return show(await calendarEventsService.create(fields))
-    // W4: xếp vào kho chờ gửi trước, gửi sau — đóng popup trước khi máy chủ trả lời thì lượt đồng bộ kế tiếp gửi giúp.
-    const waiting = await show({ ...(await localCalendarEventsService.create(fields)), user_id: '' } as CalendarEvent)
+    const gone = new Set(ids)
+    events.value = events.value.filter((x) => !gone.has(x.id))
+    await persistCache()
+  }
+
+  async function sendNew(fields: Fields, waiting: CalendarEvent, started: number): Promise<CalendarEvent> {
+    if (started !== signOuts) return waiting
     try {
-      const row = await show(await calendarEventsService.create(fields))
-      if (started === signOuts && row.synced_at) await localCalendarEventsService.delete(row.id) // chưa có giờ máy chủ = phiên vừa hết hạn, mới chỉ nằm trên máy
+      const [row] = await show([await calendarEventsService.create(fields, true)], started)
+      if (started === signOuts) await localCalendarEventsService.delete(row.id)
       return row
     } catch (e) {
       if (started !== signOuts) throw e
-      if (!isOnline() || isNetworkError(e)) {
+      if (sendLater(e)) {
         scheduleAutoSync('calendar-create-offline')
         return waiting
       }
-      await localCalendarEventsService.delete(fields.id)
-      removedIds.add(fields.id)
-      events.value = events.value.filter((x) => x.id !== fields.id)
-      await persistCache()
+      await unqueue([fields.id])
       throw e
     }
   }
 
+  const createEvent = (input: CalendarEventCreateInput): Promise<CalendarEvent> => track(createNow(input))
+  async function createNow(input: CalendarEventCreateInput): Promise<CalendarEvent> {
+    const fields = newFields(input)
+    const started = signOuts
+    const [waiting] = await queue([fields], started)
+    return useAuthStore().isAuthenticated ? sendNew(fields, waiting, started) : waiting
+  }
+
+  /** Gửi `SENDS_AT_ONCE` cái một lúc; `send` trả false = thôi, đừng gửi tiếp những cái còn lại. */
+  async function sendEach<T>(list: readonly T[], send: (item: T) => Promise<boolean>): Promise<void> {
+    const left = [...list]
+    let go = true
+    const lane = async (): Promise<void> => {
+      for (let item = left.shift(); go && item !== undefined; item = left.shift()) if (!(await send(item))) go = false
+    }
+    await Promise.all(Array.from({ length: SENDS_AT_ONCE }, lane))
+  }
+
   /**
-   * U3: tạo sự kiện lặp lại = tạo sẵn từng lần lặp qua createEvent (offline / local-first như cũ).
-   * Ngày đã đủ CALENDAR_MAX_EVENTS_PER_DAY → bỏ qua, báo lại trong `skipped`. Lỗi khác → dừng và
-   * ném như tạo đơn lẻ (các lần đã tạo giữ nguyên).
+   * U3: tạo sự kiện lặp lại = tạo sẵn từng lần lặp. A4: cả chuỗi vào kho máy trong MỘT lần ghi rồi mới gửi → đóng popup hay đăng xuất giữa chừng vẫn đủ.
+   * Ngày đã đủ CALENDAR_MAX_EVENTS_PER_DAY → bỏ qua, báo lại trong `skipped`. Máy chủ từ chối → dừng, gỡ những cái chưa gửi và ném như tạo đơn lẻ.
    */
   const createRecurringEvents = (input: CalendarEventCreateInput, rule: { freq: RecurrenceFreq; count: number }): Promise<{ created: CalendarEvent[]; skipped: string[] }> => track(createSeries(input, rule))
   async function createSeries(
     input: CalendarEventCreateInput,
     rule: { freq: RecurrenceFreq; count: number },
   ): Promise<{ created: CalendarEvent[]; skipped: string[] }> {
-    const created: CalendarEvent[] = []
-    const skipped: string[] = []
+    const full = (e: unknown): boolean => e instanceof Error && e.message === 'MAX_EVENTS_PER_DAY'
     // F3: mọi lần lặp tạo cùng lúc có chung series_id → sửa / xóa được cả chuỗi.
     const seriesId = crypto.randomUUID()
+    const skipped: string[] = []
+    const list: Fields[] = []
     for (const dateKey of recurrenceDates(input.event_date, rule.freq, rule.count)) {
-      if (eventsForDate(dateKey).length >= CALENDAR_MAX_EVENTS_PER_DAY) {
-        skipped.push(dateKey)
-        continue
-      }
       try {
-        created.push(await createEvent({ ...input, event_date: dateKey, series_id: seriesId }))
+        list.push(newFields({ ...input, event_date: dateKey, series_id: seriesId }))
       } catch (e) {
-        if (e instanceof Error && e.message === 'MAX_EVENTS_PER_DAY') {
-          skipped.push(dateKey)
-          continue
-        }
-        throw e
+        if (!full(e)) throw e
+        skipped.push(dateKey)
       }
     }
-    return { created, skipped }
+    const started = signOuts
+    const waiting = await queue(list, started)
+    if (!useAuthStore().isAuthenticated) return { created: waiting, skipped }
+    const done = new Map<string, CalendarEvent>(waiting.map((e) => [e.id, e]))
+    const asked = new Set<string>()
+    let failed: unknown = null
+    await sendEach(waiting, async (row) => {
+      asked.add(row.id)
+      try {
+        const saved = await sendNew(list.find((f) => f.id === row.id)!, row, started)
+        done.set(row.id, saved)
+        return saved.synced_at !== null // chưa gửi được (mất mạng) → phần còn lại để đồng bộ nền
+      } catch (e) {
+        done.delete(row.id)
+        if (full(e)) {
+          skipped.push(row.event_date)
+          return true
+        }
+        failed ??= e
+        return false
+      }
+    })
+    if (failed) {
+      if (started === signOuts) await unqueue(waiting.filter((e) => !asked.has(e.id)).map((e) => e.id))
+      throw failed
+    }
+    return { created: [...done.values()], skipped: skipped.sort() }
+  }
+
+  /** W4: ghi xuống máy trước, gửi sau — đóng popup trước khi máy chủ trả lời thì syncFromCache gửi giúp (hàng có cột synced_at → nhận ra là chưa gửi). */
+  async function applyHere(rows: CalendarEvent[], updates: CalendarEventUpdateInput): Promise<Map<string, CalendarEvent>> {
+    const mine = new Map(rows.map((row) => [row.id, { ...row, ...updates, event_date: normalizeLocalDateKey(updates.event_date ?? row.event_date), updated_at: nextLocalUpdatedAt(row) }]))
+    events.value = events.value.map((e) => mine.get(e.id) ?? e)
+    await persistCache()
+    return mine
   }
 
   const updateEvent = (id: string, updates: CalendarEventUpdateInput): Promise<void> => track(updateNow(id, updates))
   async function updateNow(id: string, updates: CalendarEventUpdateInput): Promise<void> {
     const row = events.value.find((e) => e.id === id)
     if (!row) return
+    const started = signOuts
+    const mine = (await applyHere([row], updates)).get(id)!
+    await sendUpdate(row, mine, updates, started)
+  }
+
+  async function sendUpdate(row: CalendarEvent, mine: CalendarEvent, updates: CalendarEventUpdateInput, started: number): Promise<void> {
+    const id = row.id
     // Danh sách có thể đổi trong lúc chờ máy chủ → thay đúng sự kiện theo id, không theo vị trí cũ.
     const put = (next: CalendarEvent): void => {
       events.value = events.value.map((e) => (e.id === id ? next : e))
     }
-    // W4: ghi xuống máy trước, gửi sau — đóng popup trước khi máy chủ trả lời thì syncFromCache gửi giúp (hàng có cột synced_at → nhận ra là chưa gửi).
-    const mine: CalendarEvent = { ...row, ...updates, event_date: normalizeLocalDateKey(updates.event_date ?? row.event_date), updated_at: nextLocalUpdatedAt(row) }
-    put(mine)
-    await persistCache()
     /** Trong lúc chờ, sự kiện này lại được sửa tiếp → để lần sửa sau lo. */
     const current = (): CalendarEvent | undefined => events.value.find((e) => e.id === id)
     try {
@@ -299,15 +364,17 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
         row,
         retryOnConflictWithServerState: true,
       })
+      if (started !== signOuts) return // A2: đã đăng xuất → lần sửa nằm trong phần đã cất
       const cur = current()
       const older = !!cur && !isCalendarEventDirty(cur) && new Date(updated.updated_at) > new Date(cur.updated_at)
       if (cur?.updated_at !== mine.updated_at && !older) return
       put({ ...updated, event_date: normalizeLocalDateKey(updated.event_date) })
       await persistCache()
     } catch (e) {
+      if (started !== signOuts) return
       // Sự kiện tạo lúc mất mạng / máy chủ lỗi còn chờ đẩy: máy chủ báo "không có hàng" → cũng sửa trên máy, đẩy sau.
       const notPushedYet = !row.synced_at && isRowMissingOnServerError(e)
-      if (isSyncConflictError(e) || (isOnline() && !isNetworkError(e) && !notPushedYet)) {
+      if (isSyncConflictError(e) || (!sendLater(e) && !notPushedYet)) {
         if (current()?.updated_at === mine.updated_at) {
           put(row)
           await persistCache()
@@ -347,11 +414,20 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
       .sort((a, b) => a.event_date.localeCompare(b.event_date) || a.position - b.position)
   }
 
-  /** F3: sửa theo phạm vi — từng sự kiện đi qua updateEvent (offline / xung đột như sửa đơn lẻ). */
-  async function updateSeries(id: string, scope: SeriesScope, updates: CalendarEventUpdateInput): Promise<void> {
-    for (const ev of seriesTargets(id, scope)) {
-      await updateEvent(ev.id, updates)
-    }
+  /** F3: sửa theo phạm vi (offline / xung đột như sửa đơn lẻ). A4: đổi cả nhóm trên máy trong một lần ghi rồi mới gửi. */
+  const updateSeries = (id: string, scope: SeriesScope, updates: CalendarEventUpdateInput): Promise<void> => track(updateMany(seriesTargets(id, scope), updates))
+  async function updateMany(rows: CalendarEvent[], updates: CalendarEventUpdateInput): Promise<void> {
+    if (rows.length === 0) return
+    const started = signOuts
+    const mine = await applyHere(rows, updates)
+    let failed: unknown = null
+    await sendEach(rows, async (row) => {
+      await sendUpdate(row, mine.get(row.id)!, updates, started).catch((e: unknown) => {
+        failed ??= e
+      })
+      return started === signOuts
+    })
+    if (failed) throw failed
   }
 
   /** F3: xóa theo phạm vi — một lượt hoàn tác cho cả nhóm. */

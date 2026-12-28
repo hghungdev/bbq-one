@@ -1,4 +1,6 @@
-import { BBQ_NOTE_DRAFT_SESSION_KEY } from '@/constants/storage'
+import { BBQ_HELD_DRAFTS_KEY, BBQ_NOTE_DRAFT_SESSION_KEY } from '@/constants/storage'
+import { isFolderEnvelope } from '@/utils/secureCrypto'
+import { HELD_DRAFTS_LOCK, withWebLock } from '@/utils/webLock'
 
 /**
  * QC1: nháp của mọi thứ chưa lưu xong trong khung soạn, mỗi thứ của mỗi cửa sổ một khóa riêng (không đè nháp của nhau):
@@ -72,12 +74,35 @@ function enqueue(step: () => Promise<void>): Promise<void> {
   return queue
 }
 
-/** `make` trả null = lúc này không được ghi (thư mục đang khóa). */
-export function saveNoteDraft(make: NoteDraft | (() => Promise<NoteDraft | null>)): Promise<void> {
+/**
+ * A3: nháp chờ mở khóa thư mục còn có thêm một bản trên đĩa (chrome.storage.session mất khi tắt Chrome). Chỉ nhận nháp mà mọi chữ đều là bản mã của khóa thư mục.
+ */
+async function heldDrafts(): Promise<Record<string, unknown>> {
+  // Đọc đĩa hỏng thì vẫn còn bản trong chrome.storage.session.
+  const raw: unknown = await (async () => (await chrome.storage.local.get(BBQ_HELD_DRAFTS_KEY))[BBQ_HELD_DRAFTS_KEY])().catch(() => null)
+  return typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
+}
+/** `draft` null = gỡ. Không có gì để đổi thì không ghi. */
+function setHeld(key: string, draft: NoteDraft | null): Promise<void> {
+  return withWebLock(HELD_DRAFTS_LOCK, async () => {
+    const { [key]: before, ...rest } = await heldDrafts()
+    if (draft || before) await chrome.storage.local.set({ [BBQ_HELD_DRAFTS_KEY]: draft ? { ...rest, [key]: draft } : rest })
+  })
+}
+/** A3: nháp của cửa sổ này đang chờ mở khóa thư mục. Khung soạn báo "lưu xong" (chữ đã được cất, chưa phải đã gửi) thì không được xóa nó. */
+const awaitingUnlock = new Set<string>()
+const allSealed = (d: NoteDraft): boolean => [d.title, d.base, d.content].every((v) => v === undefined || isFolderEnvelope(v))
+const readAllDrafts = async (): Promise<Record<string, unknown>> => ({ ...(await heldDrafts()), ...(await chrome.storage.session.get(null)) })
+
+/** `make` trả null = lúc này không được ghi (thư mục đang khóa). `held`: chữ chờ mở khóa. */
+export function saveNoteDraft(make: NoteDraft | (() => Promise<NoteDraft | null>), held = false): Promise<void> {
   lockOwner()
-  const put = (d: NoteDraft): Promise<void> => {
+  const put = async (d: NoteDraft): Promise<void> => {
     const mine = { ...d, owner: DRAFT_OWNER, account: d.account ?? account }
-    return chrome.storage.session.set({ [keyOf(mine)]: mine })
+    if (held) awaitingUnlock.add(keyOf(mine))
+    else awaitingUnlock.delete(keyOf(mine))
+    await chrome.storage.session.set({ [keyOf(mine)]: mine })
+    await setHeld(keyOf(mine), held && allSealed(mine) ? mine : null)
   }
   return enqueue(async () => {
     const draft = typeof make === 'function' ? await make() : make
@@ -85,8 +110,14 @@ export function saveNoteDraft(make: NoteDraft | (() => Promise<NoteDraft | null>
   })
 }
 
-export function clearNoteDraft(draft: DraftRef): Promise<void> {
-  return enqueue(() => chrome.storage.session.remove(keyOf(draft)))
+/** `applied`: chữ của nháp đã vào ghi chú, hoặc người dùng chọn bỏ → xóa cả nháp đang chờ mở khóa. */
+export function clearNoteDraft(draft: DraftRef, applied = false): Promise<void> {
+  return enqueue(async () => {
+    if (!applied && awaitingUnlock.has(keyOf(draft))) return
+    awaitingUnlock.delete(keyOf(draft))
+    await chrome.storage.session.remove(keyOf(draft))
+    await setHeld(keyOf(draft), null)
+  })
 }
 
 /**
@@ -95,10 +126,12 @@ export function clearNoteDraft(draft: DraftRef): Promise<void> {
 export function resealDrafts(folderId: string, redo: (draft: NoteDraft) => Promise<NoteDraft | null>): Promise<void> {
   return enqueue(async () => {
     const mine = (d: unknown): d is NoteDraft => isValidDraft(d) && d.folderId === folderId && (!d.account || d.account === account)
-    for (const [key, draft] of Object.entries(await chrome.storage.session.get(null))) {
+    const onDisk = await heldDrafts()
+    for (const [key, draft] of Object.entries(await readAllDrafts())) {
       if (!key.startsWith(PREFIX) || !mine(draft)) continue
       const next = await redo(draft).catch(() => null)
       if (!next) continue
+      if (key in onDisk) await setHeld(key, next)
       const now = (await chrome.storage.session.get(key))[key] as NoteDraft | undefined
       if (now?.at === draft.at) await chrome.storage.session.set({ [key]: next }) // cửa sổ kia vừa ghi bản mới hơn thì lượt sau lo
     }
@@ -107,6 +140,7 @@ export function resealDrafts(folderId: string, redo: (draft: NoteDraft) => Promi
 
 /** Dữ liệu vừa được thay toàn bộ (khôi phục từ file) → mọi nháp cũ không còn chỗ áp. */
 export async function clearAllNoteDrafts(): Promise<void> {
+  await chrome.storage.local.remove(BBQ_HELD_DRAFTS_KEY)
   const all = await chrome.storage.session.get(null)
   await chrome.storage.session.remove(Object.keys(all).filter((k) => k.startsWith(PREFIX)))
 }
@@ -124,7 +158,7 @@ export async function draftsOfOtherAccounts(): Promise<Record<string, unknown>> 
 export async function readNoteDrafts(stillHeld: (draft: NoteDraft) => boolean = () => false, openWindowsToo = false): Promise<NoteDraft[]> {
   try {
     await queue
-    const all = await chrome.storage.session.get(null)
+    const all = await readAllDrafts()
     // Nháp lúc chưa đăng nhập đi theo dữ liệu máy (được nhận vào tài khoản đăng nhập đầu tiên).
     const drafts = Object.entries(all)
       .filter(([key, value]) => key.startsWith(PREFIX) && isValidDraft(value))

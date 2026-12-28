@@ -192,6 +192,14 @@ export const vi: Record<I18nKey, string> = {
   'secureFolder.err.tooShort': 'Mật khẩu cần ít nhất 10 ký tự.',
   'secureFolder.err.common': 'Mật khẩu quá phổ biến hoặc dễ đoán — hãy chọn mật khẩu khác.',
   'secureFolder.err.rekeyFailed': 'Không lưu được (mất mạng?) — chưa có gì thay đổi, ghi chú vẫn an toàn. Thử lại khi mạng ổn định.',
+  'secureFolder.err.rekeyUnknown': 'Máy chủ chưa trả lời nên chưa rõ thay đổi đã được nhận hay chưa. Ghi chú vẫn an toàn. Vài phút nữa nếu thư mục tự khóa, hãy mở bằng mật khẩu mới.',
+  'secureFolder.err.notAsked': 'Chưa hỏi được máy chủ xem mật khẩu này đã đổi chưa. Chờ vài giây rồi bấm lại.',
+  'secureFolder.titleFormer': 'Lấy lại chữ viết trước đó',
+  'secureFolder.formerDesc': 'Máy này còn chữ viết trong “{folder}” trước khi mật khẩu được đổi. Nhập mật khẩu cũ để lấy lại.',
+  'secureFolder.formerPassphrase': 'Mật khẩu cũ',
+  'secureFolder.formerSkip': 'Bỏ phần này',
+  'secureFolder.formerSkipTitle': 'Bỏ chữ viết trước đó?',
+  'secureFolder.formerSkipMessage': 'Phần chữ mang mật khẩu cũ trên máy này sẽ không lấy lại được nữa. Các ghi chú khác không bị ảnh hưởng.',
   'secureFolder.err.rekeyStale': 'Thư mục vừa thay đổi ở máy khác — chưa có gì thay đổi ở đây. Mở khóa lại rồi thử.',
 
   // ── Encrypted account (S2C1) ──

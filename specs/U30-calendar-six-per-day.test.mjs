@@ -55,6 +55,7 @@ console.log('\nT2 — kho máy (CODE THẬT): thêm đủ 6, cái thứ 7 bị c
       localStore: {
         getArray: async () => arr.slice(),
         pushItem: async (_k, item) => void arr.push(item),
+        change: async (_k, fn) => void arr.splice(0, arr.length, ...fn(arr.slice())), // QC8
         setArray: async () => {},
       },
     },

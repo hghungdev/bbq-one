@@ -30,7 +30,7 @@ export async function restoreNoteDrafts(loaded: NotesLoaded): Promise<boolean> {
   for (const draft of drafts) {
     try {
       if (!(await applyDraft(draft, loaded))) continue
-      await clearNoteDraft(draft)
+      await clearNoteDraft(draft, true)
       done = true
     } catch (e) {
       console.warn('[BBQOne] Note draft kept for later:', e)
@@ -46,7 +46,7 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
   const account = useAccountCryptoStore()
   const note = notes.notes.find((n) => n.id === d.noteId)
   const folderId = note?.folder_id ?? d.folderId ?? null
-  if (folderId && useSecureFolderStore().isFolderLocked(folderId)) return false
+  if (folderId && (useSecureFolderStore().isFolderLocked(folderId) || useSecureFolderStore().isRefreshing(folderId))) return false
   if (!folders.isSecureFolder(folderId) && account.isEnabled() && !account.isUnlocked()) return false
   // S2C1.6: chưa biết account có mã hóa không → chỉ nhận chữ thường vào ghi chú vốn đang nằm trên máy dạng chữ thường; còn lại đợi biết đã.
   const unsure = useAuthStore().isAuthenticated && !account.fetched

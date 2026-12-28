@@ -3,15 +3,17 @@ import { nextTick, ref, watch } from 'vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import IconButton from '@/components/ui/IconButton.vue'
 import RetroButton from '@/components/ui/RetroButton.vue'
+import RetroConfirm from '@/components/ui/RetroConfirm.vue'
 import RetroInput from '@/components/ui/RetroInput.vue'
+import { useFoldersStore } from '@/stores/folders'
 import { useSecureFolderStore } from '@/stores/secureFolder'
 import { useLangStore } from '@/stores/uiLang'
 import type { I18nKey } from '@/i18n/en'
 
 const props = defineProps<{
   open: boolean
-  /** S9: 'upgrade' = nâng số vòng PBKDF2, giữ mật khẩu hiện tại. */
-  mode: 'enable' | 'unlock' | 'change' | 'upgrade'
+  /** S9: 'upgrade' = nâng số vòng PBKDF2, giữ mật khẩu hiện tại. A3: 'former' = nhập mật khẩu CŨ để lấy lại chữ viết trước khi đổi. */
+  mode: 'enable' | 'unlock' | 'change' | 'upgrade' | 'former'
   folderId: string
 }>()
 
@@ -30,6 +32,8 @@ const oldPassword = ref('')
 const panelRef = ref<HTMLElement | null>(null)
 const firstInputRef = ref<InstanceType<typeof RetroInput> | null>(null)
 const confirmInputRef = ref<InstanceType<typeof RetroInput> | null>(null)
+const skipAsked = ref(false)
+const folderName = (): string => useFoldersStore().folders.find((f) => f.id === props.folderId)?.name ?? ''
 
 watch(
   () => props.open,
@@ -44,6 +48,7 @@ watch(
       firstInputRef.value?.focus()
     }
   },
+  { immediate: true }, // hộp dựng ra là mở luôn (mode 'former')
 )
 
 const KNOWN_ERRORS: Record<string, I18nKey> = {
@@ -67,6 +72,8 @@ async function submit(): Promise<void> {
       )
     } else if (props.mode === 'unlock') {
       await secure.unlockFolder(props.folderId, password.value)
+    } else if (props.mode === 'former') {
+      await secure.openWithFormer(props.folderId, password.value)
     } else if (props.mode === 'upgrade') {
       await secure.upgradeIterations(props.folderId, password.value)
     } else {
@@ -100,6 +107,11 @@ async function submit(): Promise<void> {
   cleared.focus()
 }
 
+async function skipFormer(): Promise<void> {
+  await secure.dismissFormer(props.folderId)
+  emit('close')
+}
+
 function onPanelKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape') {
     e.preventDefault()
@@ -111,14 +123,16 @@ const titleText = (): string => {
   if (props.mode === 'enable') return t('secureFolder.titleEnable')
   if (props.mode === 'unlock') return t('secureFolder.titleUnlock')
   if (props.mode === 'upgrade') return t('secureFolder.titleUpgrade')
+  if (props.mode === 'former') return t('secureFolder.titleFormer')
   return t('secureFolder.titleChange')
 }
 </script>
 
 <template>
   <Teleport to="body">
+    <!-- Hộp xác nhận "bỏ phần này" nằm dưới lớp của hộp này → nhường chỗ cho nó. -->
     <div
-      v-if="open"
+      v-if="open && !skipAsked"
       class="secure-modal__backdrop bbqone-overlay"
       role="presentation"
       @mousedown.self.prevent
@@ -148,6 +162,7 @@ const titleText = (): string => {
           {{ t('secureFolder.saltChanged') }}
         </p>
         <p v-if="mode === 'upgrade'" class="secure-modal__note">{{ t('secureFolder.upgradeDesc') }}</p>
+        <p v-if="mode === 'former'" class="secure-modal__note">{{ t('secureFolder.formerDesc', { folder: folderName() }) }}</p>
         <p v-if="mode === 'enable' || mode === 'change'" class="secure-modal__hint">{{ t('secureFolder.strengthHint') }}</p>
 
         <template v-if="mode === 'change'">
@@ -167,7 +182,9 @@ const titleText = (): string => {
             ? t('secureFolder.passphrase')
             : mode === 'change'
               ? t('secureFolder.new')
-              : t('secureFolder.passphrase')
+              : mode === 'former'
+                ? t('secureFolder.formerPassphrase')
+                : t('secureFolder.passphrase')
         }}</label>
         <RetroInput
           v-if="mode !== 'change'"
@@ -202,6 +219,9 @@ const titleText = (): string => {
         </template>
 
         <div class="secure-modal__actions">
+          <RetroButton v-if="mode === 'former'" variant="sm" type="button" class="secure-modal__skip" :disabled="busy" @click="skipAsked = true">
+            {{ t('secureFolder.formerSkip') }}
+          </RetroButton>
           <RetroButton
             variant="sm"
             type="button"
@@ -215,6 +235,16 @@ const titleText = (): string => {
       </div>
     </div>
   </Teleport>
+  <RetroConfirm
+    v-if="mode === 'former'"
+    v-model:open="skipAsked"
+    variant="danger"
+    icon="trash"
+    :title="t('secureFolder.formerSkipTitle')"
+    :message="t('secureFolder.formerSkipMessage')"
+    :confirm-label="t('secureFolder.formerSkip')"
+    @confirm="skipFormer"
+  />
 </template>
 
 <style scoped>

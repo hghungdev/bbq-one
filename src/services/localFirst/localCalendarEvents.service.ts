@@ -22,8 +22,13 @@ export const localCalendarEventsService = {
     if (sameDay >= CALENDAR_MAX_EVENTS_PER_DAY) {
       throw new Error('MAX_EVENTS_PER_DAY')
     }
+    return (await this.createMany([input]))[0]
+  },
+
+  /** A4: cả chuỗi vào kho trong một lần ghi. */
+  async createMany(inputs: (CalendarEventCreateInput & { id?: string })[]): Promise<LocalCalendarEvent[]> {
     const now = new Date().toISOString()
-    const event: LocalCalendarEvent = {
+    const events = inputs.map((input): LocalCalendarEvent => ({
       id: input.id ?? crypto.randomUUID(),
       event_date: input.event_date,
       title: input.title,
@@ -39,31 +44,23 @@ export const localCalendarEventsService = {
       __synced: false,
       // F3: chỉ ghi khi có — đẩy lên server (upsert mọi trường) không gửi cột mới cho sự kiện đơn.
       ...(input.series_id ? { series_id: input.series_id } : {}),
-    }
-    await localStore.pushItem(LOCAL_STORAGE_KEYS.calendarEvents, event)
-    return event
+    }))
+    const ids = new Set(events.map((e) => e.id))
+    await localStore.change<LocalCalendarEvent>(LOCAL_STORAGE_KEYS.calendarEvents, (rows) => [...rows.filter((e) => !ids.has(e.id)), ...events])
+    return events
   },
 
   async update(id: string, updates: CalendarEventUpdateInput): Promise<LocalCalendarEvent> {
-    const arr = await this.getAll()
-    const idx = arr.findIndex((e) => e.id === id)
-    if (idx < 0) throw new Error('Calendar event not found in local store')
-    arr[idx] = {
-      ...arr[idx],
-      ...updates,
-      updated_at: new Date().toISOString(),
-      __synced: false,
-    }
-    await localStore.setArray(LOCAL_STORAGE_KEYS.calendarEvents, arr)
-    return arr[idx]
+    let saved: LocalCalendarEvent | undefined
+    await localStore.change<LocalCalendarEvent>(LOCAL_STORAGE_KEYS.calendarEvents, (rows) =>
+      rows.map((e) => (e.id === id ? (saved = { ...e, ...updates, updated_at: new Date().toISOString(), __synced: false }) : e)),
+    )
+    if (!saved) throw new Error('Calendar event not found in local store')
+    return saved
   },
 
   async delete(id: string): Promise<void> {
-    const arr = await this.getAll()
-    await localStore.setArray(
-      LOCAL_STORAGE_KEYS.calendarEvents,
-      arr.filter((e) => e.id !== id),
-    )
+    await localStore.change<LocalCalendarEvent>(LOCAL_STORAGE_KEYS.calendarEvents, (rows) => rows.filter((e) => e.id !== id))
   },
 
   async pendingSyncCount(): Promise<number> {

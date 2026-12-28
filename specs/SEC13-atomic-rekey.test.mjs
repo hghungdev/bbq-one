@@ -110,6 +110,7 @@ const storeMod = tryLoad('src/stores/secureFolder.ts', {
   '@/services/autoSync.service': { scheduleAutoSync: () => {} },
   '@/services/localFirst/pushGate': { withPushPaused: (fn) => fn() },
   ...AROUND_REKEY,
+  '@/services/formerSalts.service': { formerSalts: async () => [], rememberFormerSalt: async () => {}, forgetFormerSalts: async () => {} }, // QC8 (A3)
   '@/services/sync.service': { isRowDirty: () => false },
   '@/utils/secureCache': { sealMemoId: { noteTitle: String, bodyLabel: String, bodyContent: String }, openSealedField: (key, _id, env) => C.decryptField(env, key) },
   '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },

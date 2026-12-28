@@ -362,24 +362,10 @@ async function _clearSyncedEntries(
   bookmarkIds: Set<string>,
   calendarIds: Set<string>,
 ): Promise<void> {
-  const [folders, notes, bodies, bookmarks, calEvents] = await Promise.all([
-    localStore.getArray<LocalFolder>(LOCAL_STORAGE_KEYS.folders),
-    localStore.getArray<LocalNote>(LOCAL_STORAGE_KEYS.notes),
-    localStore.getArray<LocalNoteBody>(LOCAL_STORAGE_KEYS.noteBodies),
-    localStore.getArray<LocalBookmark>(LOCAL_STORAGE_KEYS.bookmarks),
-    localStore.getArray<LocalCalendarEvent>(LOCAL_STORAGE_KEYS.calendarEvents),
-  ])
-
-  await Promise.all([
-    localStore.setArray(LOCAL_STORAGE_KEYS.folders, folders.filter((f) => !folderIds.has(f.id))),
-    localStore.setArray(LOCAL_STORAGE_KEYS.notes, notes.filter((n) => !noteIds.has(n.id))),
-    localStore.setArray(LOCAL_STORAGE_KEYS.noteBodies, bodies.filter((b) => !bodyIds.has(b.id))),
-    localStore.setArray(LOCAL_STORAGE_KEYS.bookmarks, bookmarks.filter((b) => !bookmarkIds.has(b.id))),
-    localStore.setArray(
-      LOCAL_STORAGE_KEYS.calendarEvents,
-      calEvents.filter((ev) => !calendarIds.has(ev.id)),
-    ),
-  ])
+  const keys = LOCAL_STORAGE_KEYS
+  for (const [key, sent] of [[keys.folders, folderIds], [keys.notes, noteIds], [keys.noteBodies, bodyIds], [keys.bookmarks, bookmarkIds], [keys.calendarEvents, calendarIds]] as const) {
+    if (sent.size > 0) await localStore.change<{ id: string }>(key, (rows) => rows.filter((r) => !sent.has(r.id)))
+  }
 }
 
 /**

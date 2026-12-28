@@ -58,7 +58,7 @@ await section('Q1, N8 — ghi chú mới', async () => {
   await w.notes.createNote('F', 'Gamma', () => true, { note: 'nG', body: 'bG' })
   const f1 = w.load('src/services/folders.service.ts').foldersService, before = srv.folders.length
   await f1.create('Mới', 1, 'fM'); await f1.create('Mới', 1, 'fM')
-  check('N8b thư mục, sự kiện: gửi lại cũng chỉ một bản', srv.folders.length === before + 1 && /createRow<CalendarEvent>/.test(read('src/services/calendarEvents.service.ts')) && ['const fields = { ...input, id: crypto.randomUUID()', 'await localCalendarEventsService.create(fields)', 'await calendarEventsService.create(fields)'].every((x) => read('src/stores/calendarEvents.ts').includes(x)))
+  check('N8b thư mục, sự kiện: gửi lại cũng chỉ một bản', srv.folders.length === before + 1 && /createRow<CalendarEvent>/.test(read('src/services/calendarEvents.service.ts')) && ['return { ...input, id: crypto.randomUUID()', 'await localCalendarEventsService.createMany(list)', 'await calendarEventsService.create(fields, true)'].every((x) => read('src/stores/calendarEvents.ts').includes(x)))
   check('N8 mất phản hồi, Chrome gửi lại → máy chủ báo trùng id của mình: nhận lại hàng đó', srv.notes.filter((n) => n.title === 'Gamma').length === 1 && srv.note_bodies.some((b) => b.id === 'bG') && w.notes.notes.some((n) => n.id === 'nG'))
   srv.folders = []
   const refused = await w.notes.createNote('F', 'Thư mục đã xóa', () => true).then(() => '', (e) => e.code)

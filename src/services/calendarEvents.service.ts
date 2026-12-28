@@ -59,7 +59,8 @@ export const calendarEventsService = {
       .map((e) => ({ ...e, user_id: '' }) as CalendarEvent)
   },
 
-  async create(input: CalendarEventCreateInput & { id?: string }): Promise<CalendarEvent> {
+  /** A2: `signedIn` = người dùng tạo lúc đang đăng nhập. Phiên hết trong lúc chờ gửi thì báo lỗi, đừng rơi vào kho của lúc chưa đăng nhập. */
+  async create(input: CalendarEventCreateInput & { id?: string }, signedIn = false): Promise<CalendarEvent> {
     if (await isAuthenticated()) {
       const { data: { user }, error: authErr } = await supabase.auth.getUser()
       if (authErr) throw authErr
@@ -85,6 +86,7 @@ export const calendarEventsService = {
         user_id: user.id,
       })
     }
+    if (signedIn) throw new Error('Not authenticated')
     const local = await localCalendarEventsService.create(input)
     return { ...local, user_id: '' } as CalendarEvent
   },

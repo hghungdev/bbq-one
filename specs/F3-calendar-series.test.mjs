@@ -148,7 +148,8 @@ try {
     vue,
     '@/constants/calendar': loadTs('src/constants/calendar.ts'),
     '@/services/calendarEvents.service': { calendarEventsService: svc },
-    '@/services/localFirst/localCalendarEvents.service': { localCalendarEventsService: {} },
+    // QC8 (A4): cả chuỗi vào kho máy trong một lượt createMany.
+    '@/services/localFirst/localCalendarEvents.service': { localCalendarEventsService: { createMany: (list) => Promise.all(list.map((x) => svc.create(x))) } },
     '@/utils/calendarDate': calDate,
     '@/utils/calendarRecurrence': loadTs('src/utils/calendarRecurrence.ts', { '@/utils/calendarDate': calDate }),
     '@/utils/withTimeout': { withTimeout: (p) => p },
@@ -246,7 +247,7 @@ if (useCal) {
 console.log('\nT3 — localCalendarEvents.service: lưu series_id khi có (CODE THẬT)')
 {
   localMem.clear()
-  const localStore = loadTs('src/services/localFirst/localStore.service.ts', { '@/types/localFirst': loadTs('src/types/localFirst.ts') })
+  const localStore = loadTs('src/services/localFirst/localStore.service.ts', { '@/types/localFirst': loadTs('src/types/localFirst.ts'), '@/utils/webLock': webLock })
   const LC = loadTs('src/services/localFirst/localCalendarEvents.service.ts', {
     '@/constants/calendar': loadTs('src/constants/calendar.ts'),
     './localStore.service': localStore,

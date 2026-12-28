@@ -147,7 +147,8 @@ try {
     vue: vueMock,
     '@/constants/calendar': calendarConst,
     '@/services/calendarEvents.service': serviceMock,
-    '@/services/localFirst/localCalendarEvents.service': { localCalendarEventsService: {} },
+    // QC8 (A4): cả chuỗi vào kho máy trong một lượt createMany.
+    '@/services/localFirst/localCalendarEvents.service': { localCalendarEventsService: { createMany: (list) => Promise.all(list.map((x) => serviceMock.calendarEventsService.create(x))) } },
     '@/utils/calendarDate': calendarDate,
     '@/utils/calendarRecurrence': R ?? {},
     '@/utils/withTimeout': { withTimeout: (p) => p },

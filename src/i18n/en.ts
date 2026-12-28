@@ -190,6 +190,14 @@ export const en = {
   'secureFolder.err.tooShort': 'Use at least 10 characters.',
   'secureFolder.err.common': 'This password is too common or easy to guess — choose another one.',
   'secureFolder.err.rekeyFailed': 'Could not save (offline?) — nothing was changed, your notes are safe. Try again on a stable connection.',
+  'secureFolder.err.rekeyUnknown': 'The server has not answered, so we cannot tell yet whether the change went through. Your notes are safe. If the folder locks itself in a few minutes, open it with the new password.',
+  'secureFolder.err.notAsked': 'Could not ask the server yet whether this password was changed. Wait a few seconds and try again.',
+  'secureFolder.titleFormer': 'Get back earlier text',
+  'secureFolder.formerDesc': 'This device still has text written in “{folder}” before its password was changed. Enter the old password to get it back.',
+  'secureFolder.formerPassphrase': 'Old password',
+  'secureFolder.formerSkip': 'Discard it',
+  'secureFolder.formerSkipTitle': 'Discard the earlier text?',
+  'secureFolder.formerSkipMessage': 'The text locked with the old password on this device can never be recovered. Your other notes are not affected.',
   'secureFolder.err.rekeyStale': 'This folder just changed on another device — nothing was changed here. Unlock it again and retry.',
 
   // ── Encrypted account (S2C1) ──

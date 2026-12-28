@@ -69,10 +69,11 @@
     clearAccountSession,
   } from '@/utils/accountSession'
   import { restoreNoteDrafts, type NotesLoaded } from '@/composables/restoreNoteDrafts'
-  import { settleDataOwner } from '@/composables/settleDataOwner'
+  import { leaveAccount, settleDataOwner } from '@/composables/settleDataOwner'
   import { authService } from '@/services/auth.service'
   import { readNoteDrafts, setDraftAccount } from '@/services/noteDraft.service'
   import RetroConfirm from '@/components/ui/RetroConfirm.vue'
+  import SecureFolderModal from '@/components/folders/SecureFolderModal.vue'
 
   useCommitPendingDeletesOnClose()
 
@@ -400,6 +401,9 @@
     await flushOrphanedPendingDeleteCommits('respect-expiry')
     await noteDraftAccount()
     await ownerSettled()
+    // A2: phiên mất lúc app đang đóng → kho còn là của người đó, cất đi rồi mới hiện. Cờ còn bật = mạng chập chờn nên chưa đọc được phiên, chưa phải đã đăng xuất.
+    const stillFlagged = (await chrome.storage.local.get(BBQ_AUTH_LOGGED_IN_KEY))[BBQ_AUTH_LOGGED_IN_KEY] === true
+    if (!isAuthenticated.value && !stillFlagged) await leaveAccount().catch((e: unknown) => console.error('[BBQOne] Put-away failed:', e))
     // Hiện UI ngay từ cache; refresh network chạy nền (tránh treo popup khi Supabase chậm).
     await Promise.all([
       folders.hydrateFromCache(),
@@ -484,7 +488,7 @@
         // N4: danh sách bản sao lưu bookmark trên mây là của tài khoản vừa thoát.
         await bookmarks.forgetCachedBackups()
         // U43: như onLogout — cửa sổ này cũng không được giữ ghi chú của tài khoản vừa thoát.
-        await Promise.all([folders.loadAll(true), notes.loadAll(true), calendarEvents.loadAll(true)])
+        await showSignedOut()
       })()
     }
   })
@@ -606,6 +610,16 @@
     else await signOutNow()
   }
 
+  /**
+   * Sau khi hết phiên: ở lại dashboard, chỉ còn kho của lúc chưa đăng nhập. A2: phần chưa gửi của người vừa thoát được cất đi trước, không hiện cho ai khác.
+   * U43: không cần mạng — trước đây mất mạng là bỏ qua bước này, ghi chú vẫn đọc được.
+   */
+  async function showSignedOut(): Promise<void> {
+    await leaveAccount().catch((e: unknown) => console.error('[BBQOne] Put-away failed:', e))
+    if (isAuthenticated.value) return
+    await Promise.all([folders.loadAll(true), notes.loadAll(true), calendarEvents.loadAll(true)])
+  }
+
   async function signOutNow(): Promise<void> {
     // S2C1.6: chốt các xóa đang chờ Undo khi còn đăng nhập — Undo sau logout sẽ khôi phục ghi chú
     // của account vào local mode.
@@ -618,10 +632,7 @@
     account.lock()
     account.clearStatus()
     await auth.logout()
-    // Sau khi logout: ở lại dashboard ở local mode, reload data từ local storage
-    // U43: đã đăng xuất thì chỉ đọc kho trên máy, không cần mạng — trước đây mất mạng là bỏ qua bước này, ghi chú vẫn đọc được.
-    const signedOut = true
-    await Promise.all([folders.loadAll(signedOut), notes.loadAll(signedOut), calendarEvents.loadAll(signedOut)])
+    await showSignedOut()
   }
 
   function onGoLogin(): void {
@@ -645,6 +656,12 @@
       void maybeRestoreNoteDraft().then(() => maybeShowConflictBackups())
     },
   )
+
+  /** A3: vừa mở khóa bằng mật khẩu mới mà máy này còn chữ mang mật khẩu cũ → hỏi mật khẩu cũ. Đóng hộp = để lần mở khóa sau. */
+  const formerFolderId = ref<string | null>(null)
+  watch(() => secure.formerWaiting, (ids) => {
+    formerFolderId.value = [...ids][0] ?? null
+  })
 
   function onAccountUnlockClose(): void {
     account.unlockModalOpen = false
@@ -988,6 +1005,13 @@
       @done="onAccountUnlocked"
     />
 
+    <SecureFolderModal
+      v-if="formerFolderId && !showConflictBackups"
+      open
+      mode="former"
+      :folder-id="formerFolderId"
+      @close="formerFolderId = null"
+    />
     <CalendarOverdueReminderDialog
       :visible="showOverdueReminder"
       :groups="overdueGroups"

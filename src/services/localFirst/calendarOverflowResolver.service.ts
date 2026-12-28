@@ -104,6 +104,7 @@ export async function applyCalendarOverflowSelections(
 ): Promise<void> {
   const userId = await getCurrentUserId()
   let localArr = await localStore.getArray<LocalCalendarEvent>(LOCAL_STORAGE_KEYS.calendarEvents)
+  const readIds = new Set(localArr.map((e) => e.id))
 
   for (const { dateKey, keepIds } of selections) {
     if (keepIds.length > CALENDAR_MAX_EVENTS_PER_DAY) {
@@ -167,5 +168,6 @@ export async function applyCalendarOverflowSelections(
     localArr.push(...keptLocal)
   }
 
-  await localStore.setArray(LOCAL_STORAGE_KEYS.calendarEvents, localArr)
+  // Sự kiện tạo trong lúc đang hỏi máy chủ thì giữ.
+  await localStore.change<LocalCalendarEvent>(LOCAL_STORAGE_KEYS.calendarEvents, (rows) => [...localArr, ...rows.filter((e) => !readIds.has(e.id))])
 }
