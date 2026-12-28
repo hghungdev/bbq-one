@@ -1,5 +1,6 @@
 import { ensureLocalDataOwnership, putAwayAccountRows, type OwnershipCheckResult } from '@/services/localFirst/dataOwner.service'
 import { setStoreOpenedFor, STORE_OWNER_KEYS, storeOwner } from '@/services/localFirst/foreignStash'
+import { useAuthStore } from '@/stores/auth'
 import { useCalendarEventsStore } from '@/stores/calendarEvents'
 import { useFoldersStore } from '@/stores/folders'
 import { useNotesStore } from '@/stores/notes'
@@ -46,6 +47,7 @@ async function settle(userId: string): Promise<OwnershipCheckResult> {
  */
 export const leaveAccount = (): Promise<void> =>
   enqueue(async () => {
+    if (useAuthStore().isAuthenticated) return // vừa đăng nhập lại trong lúc chờ tới lượt: kho đang mở là của phiên mới, settle() lo
     const left = settledFor
     settledFor = null
     await withStores(async () => {
