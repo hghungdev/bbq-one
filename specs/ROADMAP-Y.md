@@ -78,6 +78,14 @@ viện. Đề xuất dời nguyên nhóm sang **2.6.0**:
 | Ghim + nhãn + xuất Markdown | M | Ghim cần migration |
 | Side Panel | L | Bố cục 800 px phải co về ~360 px |
 | Tự điền tên trang từ tab đang mở | S | Cần `activeTab` + sửa câu cam kết "không đọc được trang bạn xem" |
+| **Ngăn "Đã lưu" trong tab Mật khẩu & mã hóa** — Sir chọn 2026-12-28, làm sau 2.5.1 | M–L | Chi tiết ngay dưới bảng |
+
+**Ngăn "Đã lưu"** (Sir: "mật khẩu random phải cho User note được vào đó để biết mk random dùng cho việc nào"; chưa viết spec, chưa có hình mẫu):
+
+- Random: lưu mật khẩu, **bắt buộc** nhập "Dùng cho việc gì", ghi chú thêm là tùy chọn, sửa lại được sau. From Master Password: chỉ lưu thiết lập, không lưu mật khẩu. Encrypt: chỉ lưu chuỗi đã mã hóa.
+- Bên dưới là một thư mục bảo mật tự tạo lần đầu bấm Lưu → dùng lại mã hóa, đồng bộ, sao lưu, đổi mật khẩu có sẵn; không migration, không quyền mới; máy còn bản cũ mở được như ghi chú.
+- Mật khẩu che sẵn, nút Sao chép có hẹn xóa clipboard 60 giây, tìm theo tên, tự khóa khi không dùng (thư mục bảo mật hiện chưa có tự khóa).
+- Phải sửa trước khi nộp: câu "never stored" ở `docs/privacy-policy.html`, mô tả Store en + vi, `randpw.note`, `sitepw.note`, `crypto.note` → "chỉ lưu khi bạn bấm Lưu".
 
 Nếu Sir vẫn muốn **một** chức năng nhỏ trong 2.5.0: rẻ và ít rủi ro nhất là "A2 nhớ thiết lập từng trang, chỉ lưu trên máy" (S–M).
 
