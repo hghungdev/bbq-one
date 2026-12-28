@@ -89,11 +89,13 @@ viện. Đề xuất dời nguyên nhóm sang **2.6.0**:
 
 **App điện thoại iOS / Android** — Sir chốt 2026-12-28: làm **sau 2.6.0**, thử Android trước.
 
-- Cách làm: đóng gói code hiện tại bằng Capacitor, chung một bộ code với bản Chrome. Không viết app riêng (mã hóa + đồng bộ phải làm lại); bản web cài ra màn hình chính thì dữ liệu trên iPhone có thể không bền.
+- Cách làm: đóng gói code hiện tại bằng Capacitor (<https://capacitorjs.com/>), chung một bộ code với bản Chrome. Không viết app riêng (mã hóa + đồng bộ phải làm lại); bản web cài ra màn hình chính thì dữ liệu trên iPhone có thể không bền.
 - Bước 1: bản thử Android chỉ Lịch + Ghi chú, cài thẳng lên máy Sir. Dùng ổn mới làm tiếp iOS (cần máy Mac hoặc dịch vụ build, 99 USD / năm).
 - Việc lớn: giao diện một cột (hiện `--popup-width: 800px`); gom `chrome.storage` vào một lớp (67 / 200 file có `chrome.*`); đăng ký + xóa tài khoản trong app (hiện chỉ có đăng nhập); chạy các đề xuất
   database trước, vì hai máy cùng sửa sẽ thành chuyện thường.
-- Không có trên điện thoại: đọc bookmark của trình duyệt, tìm bằng `bbq`, menu chuột phải. Đo trước: Argon2id 64 MiB trên máy yếu.
+- **Chặn trên điện thoại** (Sir, 2026-12-28): tab Bookmark, tìm bằng `bbq` trên thanh địa chỉ, menu chuột phải. Ẩn hẳn, không để nút mờ: cả dòng mẹo "gõ bbq + dấu cách", mục Cài đặt › Tìm từ thanh địa
+  chỉ và Phím tắt. Việc đang nằm trong menu chuột phải của thư mục / ghi chú (bảo mật, mở khóa, đổi tên, xóa) phải có nút bấm thay. Bản Chrome giữ nguyên.
+- Đo trước: Argon2id 64 MiB trên máy yếu.
 - Google Play: tài khoản cá nhân mới cần 12 người thử liên tục 14 ngày.
 
 Nếu Sir vẫn muốn **một** chức năng nhỏ trong 2.5.0: rẻ và ít rủi ro nhất là "A2 nhớ thiết lập từng trang, chỉ lưu trên máy" (S–M).
