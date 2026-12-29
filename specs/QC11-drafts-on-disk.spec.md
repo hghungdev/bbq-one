@@ -30,5 +30,6 @@
 
 - Chrome bị tắt đột ngột (mất điện, treo máy) trong khoảng 0,3 giây sau phím cuối: mất tối đa phần chữ của khoảng đó.
 - Thư mục **bảo mật** bị xóa ở máy khác khi ở đây còn chữ chưa gửi trong đó: thư mục hiện lại (chỉ với những chữ đó), muốn bỏ thì xóa lần nữa. Bản sửa của ghi chú cũ trong thư mục đó nằm trong hộp "Xung đột đồng bộ", mở khóa thư mục mới đọc được.
+- **H10, chờ Sir nhận:** A đã đăng xuất ở 2.5.1 khi còn chữ chưa gửi trong thư mục bảo mật, rồi thư mục đó bị xóa hoặc đổi mật khẩu ở máy khác, sau đó mới nâng cấp. Bản 2.5.1 không giữ lại salt trên đĩa nên không gì mở được chữ đó nữa, kể cả đúng mật khẩu. Bản này giữ nguyên bản mã và nói rõ là không mở được.
 - Hết phiên lúc form sự kiện đang gõ dở mà chưa bấm Lưu: form đóng, như khi đóng popup.
 - Nháp chữ thường nằm trên đĩa máy này, rồi **máy khác** mới bật bảo mật cho thư mục đó: tới khi mở khóa ở đây, chữ của nháp vẫn ở dạng đọc được trong hồ sơ Chrome.

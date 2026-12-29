@@ -786,7 +786,7 @@
     const list = await openConflictBackupsForView(await listConflictBackups(isAuthenticated.value ? auth.user?.id : ''))
     if (mine !== screens.value) return // H5: người đó vừa ra trong lúc đang đọc
     // Bản của thư mục còn khóa: chưa xem được, chưa khôi phục được → đợi mở khóa thư mục.
-    conflictBackups.value = list.filter((e) => !hasEnvelopeField(e.row) || !folders.isSecureFolder(conflictFolderId(e)))
+    conflictBackups.value = list.filter((e) => !hasEnvelopeField(e.row) || conflictFolderGone(e) || !folders.isSecureFolder(conflictFolderId(e)))
     if (conflictBackups.value.length === 0) showConflictBackups.value = false
     else if (show) showConflictBackups.value = true
   }
@@ -795,7 +795,9 @@
     const noteId = entry.kind === 'note' ? entry.row.id : entry.row.note_id
     return notes.notes.find((n) => n.id === noteId)
   }
-  const conflictFolderId = (entry: ConflictBackupEntry): string | null => conflictNote(entry)?.folder_id ?? null
+  const conflictFolderId = (entry: ConflictBackupEntry): string | null => conflictNote(entry)?.folder_id ?? (typeof entry.row.folder_id === 'string' ? entry.row.folder_id : null)
+  /** H10: bản mã của thư mục không còn ở đâu nữa → không có gì để mở khóa. */
+  const conflictFolderGone = (entry: ConflictBackupEntry): boolean => !!conflictFolderId(entry) && !folders.folders.some((f) => f.id === conflictFolderId(entry))
 
   /**
    * S2C1.2: backup lưu bản đã mã hóa. Thư mục / account mở khóa → giải mã để hiển thị/khôi phục
@@ -1076,6 +1078,7 @@
       :entries="conflictBackups"
       :restorable-ids="restorableBackupIds"
       :note-title="(e: ConflictBackupEntry) => conflictNote(e)?.title ?? ''"
+      :folder-gone="conflictFolderGone"
       @restore="onConflictBackupRestore"
       @dismiss="onConflictBackupDismiss"
       @close="showConflictBackups = false"

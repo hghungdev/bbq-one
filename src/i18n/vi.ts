@@ -206,7 +206,7 @@ export const vi: Record<I18nKey, string> = {
   // ── QC10: dữ liệu có từ trước khi cập nhật mà không rõ của ai ──
   'oldRows.kept': 'Máy này còn giữ dữ liệu cũ chưa rõ của ai, hiện chưa lấy lại được. Xem Cài đặt › Dữ liệu cũ trên máy.',
   'oldRows.settingsTitle': 'Dữ liệu cũ trên máy',
-  'oldRows.detail': 'Phần này viết trước khi cập nhật, lúc BBQOne chưa ghi lại ai viết. Nó được giữ riêng trên máy: không bị xóa, không vào tài khoản nào, không có trong file sao lưu. Bản này chưa có cách lấy lại.',
+  'oldRows.detail': 'Phần này viết trước khi cập nhật, lúc BBQOne chưa ghi lại ai viết, gồm cả phần sửa chưa gửi trên ghi chú có sẵn (bản đã đồng bộ giữ nguyên). Nó được giữ riêng trên máy: không bị xóa, không vào tài khoản nào, không có trong file sao lưu. Bản này chưa có cách lấy lại.',
   'oldRows.keepApp': 'Đừng gỡ BBQOne: gỡ tiện ích là mất luôn phần này.',
   'oldRows.auto': 'Dữ liệu cũ đang được giữ riêng không có trong các file này. File tự sao lưu có từ trước khi cập nhật vẫn được giữ, không bị ghi đè.',
   'oldRows.notInBackup': 'File này không có dữ liệu cũ đang được giữ riêng.',
@@ -461,6 +461,7 @@ export const vi: Record<I18nKey, string> = {
   'sync.backups.kindNoteBody': 'Nội dung ghi chú',
   'sync.backups.kindCalendar': 'Sự kiện lịch',
   'sync.backups.encrypted': 'Đã mã hóa — mở khóa để xem',
+  'sync.backups.sealedGone': 'Đã mã hóa bằng khóa của một thư mục bảo mật đã bị xóa. Máy này không mở được.',
   'sync.backups.restore': 'Khôi phục bản này',
   'sync.backups.discard': 'Bỏ bản này',
   'sync.conflict.title': 'Dữ liệu trên máy này chưa đồng bộ',

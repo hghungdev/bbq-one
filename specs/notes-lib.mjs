@@ -154,4 +154,5 @@ export async function reset({ signedIn = 'A', secure = null } = {}) {
 }
 export const body = (w, id) => w.notes.bodies.find((b) => b.id === id)?.content
 export const kept = async (w) => (await w.conflict.listConflictBackups()).map((e) => `${e.lost}:${e.row.content ?? e.row.title}`)
-export const section = async (title, fn) => { console.log(`\n${title}`); try { await fn() } catch (e) { check(`${title.split('—')[0].trim()} chạy được`, false, e.stack?.split('\n').slice(0, 3).join(' ')) } }
+/** `CHI=H4,O7`: chỉ chạy vài mục khi thử nhanh. Cổng kiểm không đặt biến này. */
+export const section = async (title, fn) => { if (process.env.CHI && !process.env.CHI.split(',').some((x) => title.startsWith(`${x} `))) return; console.log(`\n${title}`); try { await fn() } catch (e) { check(`${title.split('—')[0].trim()} chạy được`, false, e.stack?.split('\n').slice(0, 3).join(' ')) } }

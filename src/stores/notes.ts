@@ -660,9 +660,14 @@ export const useNotesStore = defineStore('notes', () => {
         if (activeNoteId.value === note.id) await flushEditor(3_000) // đang gõ đúng ghi chú này
         const title = notes.value.find((n) => n.id === note.id)?.title ?? note.title
         const texts = bodiesForNote(note.id).map((b) => b.content)
-        if ([title, ...texts].some(isEncryptedEnvelope)) continue // không mở được ở đây → để yên trong kho
+        const sealed = [title, ...texts].some(isFolderEnvelope)
+        if (!sealed && [title, ...texts].some(isEncryptedEnvelope)) continue // tài khoản mã hóa đang khóa → để yên trong kho
         if (!(await notesService.isGone('folders', note.folder_id!)) || !(await notesService.isGone('notes', note.id, true)) || started !== signOuts) continue
-        await keepWholeNote(note.id, bodiesForNote(note.id)[0]?.id ?? note.id, title, texts.join(''))
+        // H10: bản mã của thư mục bảo mật đã bị xóa, mà máy này không biết thư mục đó (kho của bản ≤ 2.5.1 không giữ lại) → không mở được, nhưng phải nói ra chứ không giấu trong kho.
+        if (sealed) {
+          const parts = [['note', { ...note, title }], ...bodiesForNote(note.id).map((b) => ['note_body', { ...b, folder_id: note.folder_id }])] as ['note' | 'note_body', object][]
+          for (const [kind, row] of parts) if (!(await stashConflictBackup(kind, row))) throw new Error('Not kept')
+        } else await keepWholeNote(note.id, bodiesForNote(note.id)[0]?.id ?? note.id, title, texts.join(''))
         if (activeNoteId.value === note.id) selectNote(null)
         // Chỉ gỡ khỏi máy này. Không gọi lệnh xóa của máy chủ: nhỡ kết luận sai thì bản trên đó vẫn còn.
         await localNotesService.delete(note.id)

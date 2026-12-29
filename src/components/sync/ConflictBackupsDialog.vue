@@ -18,6 +18,8 @@ const props = defineProps<{
   restorableIds: Set<string>
   /** Tên hiện tại của ghi chú chứa bản này ('' = không còn). */
   noteTitle: (entry: ConflictBackupEntry) => string
+  /** Thư mục bảo mật của bản này đã bị xóa: không còn gì để mở khóa. */
+  folderGone: (entry: ConflictBackupEntry) => boolean
 }>()
 
 const emit = defineEmits<{
@@ -47,7 +49,7 @@ function snippet(entry: ConflictBackupEntry): string {
   const { title, label, content } = entry.row
   const raw = String((entry.kind === 'note_body' ? content || label : title) ?? '')
   // S2C1.2: backup lưu bản mã hóa — chưa mở được thì không in chuỗi envelope ra UI.
-  if (isEncryptedEnvelope(raw)) return t('sync.backups.encrypted')
+  if (isEncryptedEnvelope(raw)) return t(props.folderGone(entry) ? 'sync.backups.sealedGone' : 'sync.backups.encrypted')
   const text = entry.kind === 'note_body' ? plainTextFromHtml(raw) : raw
   return text.length > 160 ? `${text.slice(0, 160)}…` : text
 }

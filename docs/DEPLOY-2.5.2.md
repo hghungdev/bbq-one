@@ -17,7 +17,7 @@
 | Tạo ghi chú khi mạng chậm, trong lúc đó thư mục bị xóa ở máy khác: mất ghi chú | Cả ghi chú nằm trong hộp "Xung đột đồng bộ", có nút sao chép |
 | Hai cửa sổ, đăng xuất ở một bên: hộp hoặc form đang mở ở bên kia còn chữ của người vừa ra | Đóng hết khi đổi người |
 | Trên máy dùng chung, viết lúc chưa đăng nhập rồi đăng nhập tài khoản mình: chữ lại vào tài khoản của người trước | Đi theo người đăng nhập kế tiếp |
-| Bản cũ để lại đồ chưa gửi, không ghi của ai: ai mở app cũng đọc được | Cái gì chắc của tài khoản thì chờ tài khoản đó. Còn lại giữ riêng trên máy, không xóa, không đưa cho ai; bản này chưa có cách lấy lại |
+| Bản cũ để lại đồ chưa gửi, không ghi của ai: ai mở app cũng đọc được | Cái gì chắc do tài khoản viết thì chờ tài khoản đó. Còn lại giữ riêng trên máy, không xóa, không đưa cho ai; bản này chưa có cách lấy lại |
 | Bấm Đăng xuất lúc máy chủ treo rồi đóng app: vẫn còn đăng nhập | Phiên trên máy hết ngay, không chờ máy chủ |
 | Tạo hoặc sửa chuỗi sự kiện rồi đăng xuất / đóng ngay: thiếu | Đủ cả chuỗi |
 

@@ -24,8 +24,9 @@ export const as251 = async (s, rows) => {
   for (const r of [n.n, n.b]) Object.assign(r, { created_at: T2, updated_at: T2 }); const f = { ...FOLDER(FK, 'CŨ-mục'), created_at: T2, updated_at: T2, synced_at: undefined, __synced: false }
   const put = rows ? { folders: [f], notes: [n.n], note_bodies: [n.b], calendar_events: [ev] } : { folders: [], notes: [], note_bodies: [], calendar_events: [] }
   await s.sw.evaluate(async ([put, gone]) => { await chrome.storage.session.clear(); await chrome.storage.local.remove(gone); await chrome.storage.local.set({ bbq_auth_logged_in: false, ...Object.fromEntries(Object.entries(put).flatMap(([k, v]) => [[`bbqone_local_${k}`, v], [`${k}_cache`, v.map((r) => ({ ...r, user_id: '' }))]])) }) }, [put, [...OWNED, 'bbqone_account_rows']])
+  if (rows) await s.sw.evaluate(async (b) => { const { note_bodies_cache: all = [] } = await chrome.storage.local.get('note_bodies_cache'); await chrome.storage.local.set({ note_bodies_cache: [...all, b] }) }, { ...s.rest.db.note_bodies.find((b) => b.id === id(501)), content: '<p>alpha CŨ-sửa</p>', updated_at: T2 }) // H4: sửa lúc mất mạng trên ghi chú có sẵn, 2.5.0 không ghi ai sửa
 }
-export const banner = (p) => p.locator('.old-rows'), KEPT = { vi: /còn giữ dữ liệu cũ chưa rõ của ai, hiện chưa lấy lại được/, en: /still keeps older data whose writer is unknown/ }, OLD_WORDS = ['CŨ-lịch', 'CŨ-mục', 'CŨ-tên', 'CŨ-thân']
+export const banner = (p) => p.locator('.old-rows'), KEPT = { vi: /còn giữ dữ liệu cũ chưa rõ của ai, hiện chưa lấy lại được/, en: /still keeps older data whose writer is unknown/ }, OLD_WORDS = ['CŨ-sửa', 'CŨ-lịch', 'CŨ-mục', 'CŨ-tên', 'CŨ-thân']
 export const settings = async (p) => { await p.locator('.shell__header-right button').nth(2).click(); await wait(500); return p.locator('.settings-panel') }
 export async function signOutEn(p) { await signOut(p); for (let i = 0; i < 80 && !(await isOut(p)); i++) await wait(100) }
 /** Phiên bị thu hồi hoặc hết hạn, và service worker đã nhận ra (như recoverSupabaseAuthFromStaleSession). */

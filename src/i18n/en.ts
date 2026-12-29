@@ -204,7 +204,7 @@ export const en = {
   // ── QC10: data from before the update whose writer is unknown ──
   'oldRows.kept': 'This device still keeps older data whose writer is unknown. It cannot be taken back yet. See Settings › Older data on this device.',
   'oldRows.settingsTitle': 'Older data on this device',
-  'oldRows.detail': 'It was written before the update, when BBQOne did not record who wrote it. It is kept separately on this device: not deleted, not added to any account, not in backup files. This version has no way to take it back yet.',
+  'oldRows.detail': 'It was written before the update, when BBQOne did not record who wrote it, and includes unsent edits to existing notes (the synced copy is unchanged). It is kept separately on this device: not deleted, not added to any account, not in backup files. This version has no way to take it back yet.',
   'oldRows.keepApp': 'Do not remove BBQOne: removing the extension deletes this data too.',
   'oldRows.auto': 'These files do not contain the older data kept separately. Automatic backups made before the update are kept and not overwritten.',
   'oldRows.notInBackup': 'This file does not contain the older data kept separately.',
@@ -459,6 +459,7 @@ export const en = {
   'sync.backups.kindNoteBody': 'Note text',
   'sync.backups.kindCalendar': 'Calendar event',
   'sync.backups.encrypted': 'Encrypted — unlock to view',
+  'sync.backups.sealedGone': 'Encrypted with the key of a secure folder that was deleted. This device cannot open it.',
   'sync.backups.restore': 'Restore this version',
   'sync.backups.discard': 'Discard',
   'sync.conflict.title': 'Unsynced data on this device',

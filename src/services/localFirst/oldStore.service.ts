@@ -1,8 +1,10 @@
 import { CALENDAR_EVENTS_CACHE_KEY } from '@/constants/calendar'
 import { BBQ_ACCOUNT_ROWS_KEY, BBQ_AUTH_LOGGED_IN_KEY, BBQ_DATA_OWNER_USER_ID_KEY, BBQ_FOREIGN_STASH_KEY, BBQ_OLD_ROWS_KEY, BOOKMARKS_CACHE_KEY, FOLDERS_CACHE_KEY, NOTE_BODIES_CACHE_KEY, NOTES_CACHE_KEY } from '@/constants/storage'
 import { rememberFormerSalts } from '@/services/formerSalts.service'
+import { knewBefore } from '@/services/guardedUpdate'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import type { LocalBookmark, LocalCalendarEvent, LocalFolder, LocalNote, LocalNoteBody } from '@/types/localFirst'
+import { isEncryptedEnvelope } from '@/utils/secureCrypto'
 import { BBQ_CONFLICT_BACKUPS_KEY, type ConflictBackupEntry } from '@/utils/syncConflict'
 import { CALENDAR_CACHE_LOCK, CONFLICT_BACKUPS_LOCK, LOCAL_STORE_LOCK, NOTES_CACHE_LOCK, withWebLock } from '@/utils/webLock'
 import { CACHED_KEYS, hasRows, joinStash, notSynced, unsentRow } from './dataOwner.service'
@@ -22,7 +24,7 @@ interface OldRows extends ForeignStash {
   /** Người đã bấm × ở dòng báo ('' = lúc chưa đăng nhập). */
   hiddenFor?: string[]
 }
-type Row = CachedRow & { created_at?: string; user_id?: string; folder_id?: string | null; note_id?: string }
+type Row = CachedRow & { created_at?: string; user_id?: string; folder_id?: string | null; note_id?: string; title?: string; content?: string }
 
 const KEYS = LOCAL_STORAGE_KEYS
 const WAITING = [KEYS.notes, KEYS.noteBodies, KEYS.folders, KEYS.bookmarks, KEYS.calendarEvents]
@@ -35,7 +37,7 @@ const alone = (fn: () => Promise<void>): Promise<void> =>
  * mới rơi vào. Gọi bao nhiêu lần, từ cửa sổ nào hay service worker cũng được.
  * - Chưa tài khoản nào dùng máy này → của lúc chưa đăng nhập, giữ nguyên.
  * - Cờ đăng nhập còn bật (lần cuối app chạy, họ đang đăng nhập) → của người đó. Phải xét trước khi cờ tắt (auth.init thấy hết phiên là tắt).
- * - Đã đăng xuất → cái gì chắc của tài khoản thì vào ngăn của họ, còn lại cất riêng, kho mới bắt đầu trống.
+ * - Đã đăng xuất → cái gì chắc là do họ VIẾT thì vào ngăn của họ, còn lại cất riêng (bản trên mây không bị đụng tới), kho mới bắt đầu trống.
  */
 export async function settleOldStore(): Promise<void> {
   if ((await chrome.storage.local.get(BBQ_ACCOUNT_ROWS_KEY))[BBQ_ACCOUNT_ROWS_KEY] === undefined) await alone(divide)
@@ -60,21 +62,34 @@ async function divide(): Promise<void> {
   if (all[BBQ_AUTH_LOGGED_IN_KEY] === true) return chrome.storage.local.set({ ...setAside(emptyStash()), [BBQ_ACCOUNT_ROWS_KEY]: last })
 
   const cached = Object.fromEntries(CACHED_KEYS.map((key) => [key, rows(key).filter(unsentRow)]))
-  // Chắc của tài khoản: hàng từng lên máy chủ, ghi chú trong thư mục và phần nội dung của ghi chú không có trên máy này (chỉ nằm trên máy chủ).
-  const sure = new Set<string>()
-  const mark = (key: string, waiting: string, hangs: (r: Row) => boolean): Row[] => {
-    const both = [...cached[key], ...rows(waiting)]
-    for (const r of both) if (r.user_id || r.synced_at || hangs(r)) sure.add(r.id)
-    return both
+  /**
+   * H4: ghi chú là của tài khoản chưa có nghĩa là phần SỬA chưa gửi cũng do họ viết. Ở 2.5.0, mất mạng thì ghi chú trên mây của người vừa đăng xuất vẫn hiện và sửa được, để lại trên đĩa
+   * đúng hình dạng như khi chủ tự sửa. Đưa về là ghi đè bản trên mây bằng chữ của người khác. Nên chỉ tin khi có dấu vết là viết lúc ĐANG đăng nhập:
+   * - sổ lượt gửi (có từ 2.5.1, ghi trước mỗi lượt gửi, cả khi mất mạng) có đúng nội dung này;
+   * - là bản mã: phải mở khóa được thư mục / tài khoản mới viết được;
+   * - gõ tiếp vào hàng mới tạo mà kho chờ gửi còn y như lúc tạo: bản cũ sửa lúc đang đăng nhập thì chỉ ghi cache, sửa lúc chưa đăng nhập mới đổi cả kho chờ.
+   */
+  const proof = new Set<string>()
+  const asCreated = new Map([...rows(KEYS.notes), ...rows(KEYS.noteBodies)].filter((r) => r.updated_at === r.created_at).map((r) => [r.id, r]))
+  for (const [key, table] of [[NOTES_CACHE_KEY, 'notes'], [NOTE_BODIES_CACHE_KEY, 'note_bodies'], [CALENDAR_EVENTS_CACHE_KEY, 'calendar_events']] as const) {
+    for (const r of cached[key]) {
+      const first = asCreated.get(r.id)
+      if (isEncryptedEnvelope(String((table === 'note_bodies' ? r.content : r.title) ?? '')) || (first && new Date(r.updated_at) > new Date(first.updated_at)) || (await knewBefore(table, r.id, r))) proof.add(r.id)
+    }
   }
-  // … trừ khi có người đã sửa lúc CHƯA đăng nhập: bản ≤ 2.5.1 sửa lúc đang đăng nhập thì chỉ ghi cache, sửa lúc chưa đăng nhập mới đổi giờ trong kho chờ gửi. Chữ trong đó có thể của
-  // hai người, cả ghi chú không còn chắc của ai.
+  const fromServer = (r: Row): boolean => !!r.user_id || !!r.synced_at
   const editedSignedOut = (key: string): Row[] => rows(key).filter((r) => r.updated_at !== r.created_at)
+  /** Ghi chú mới mà có người đã sửa lúc CHƯA đăng nhập: chữ trong đó có thể của hai người, cả ghi chú không còn chắc của ai. */
   const mixed = new Set([...editedSignedOut(KEYS.notes).map((n) => n.id), ...editedSignedOut(KEYS.noteBodies).map((b) => b.note_id)])
   const foldersHere = new Set([...rows(FOLDERS_CACHE_KEY).filter((f) => !f.user_id), ...rows(KEYS.folders)].map((f) => f.id))
-  const notesHere = new Set(mark(NOTES_CACHE_KEY, KEYS.notes, (n) => !!n.folder_id && !foldersHere.has(n.folder_id) && !mixed.has(n.id)).filter((n) => !sure.has(n.id)).map((n) => n.id))
-  mark(NOTE_BODIES_CACHE_KEY, KEYS.noteBodies, (b) => !notesHere.has(b.note_id!) && !mixed.has(b.note_id))
-  mark(CALENDAR_EVENTS_CACHE_KEY, KEYS.calendarEvents, () => false)
+  const [notes, bodies] = [[...cached[NOTES_CACHE_KEY], ...rows(KEYS.notes)], [...cached[NOTE_BODIES_CACHE_KEY], ...rows(KEYS.noteBodies)]]
+  /** Chắc của tài khoản. Hàng mới thì còn phải nằm trong thư mục / ghi chú chỉ có trên máy chủ. */
+  const sure = new Set<string>()
+  const typedIn = new Set(bodies.filter((b) => proof.has(b.id)).map((b) => b.note_id))
+  const newNotes = new Set(notes.filter((n) => !fromServer(n)).map((n) => n.id))
+  for (const n of notes) if (fromServer(n) ? proof.has(n.id) : !!n.folder_id && !foldersHere.has(n.folder_id) && !mixed.has(n.id) && (proof.has(n.id) || typedIn.has(n.id))) sure.add(n.id)
+  for (const b of bodies) if (fromServer(b) ? proof.has(b.id) : newNotes.has(b.note_id!) ? sure.has(b.note_id!) : proof.has(b.id)) sure.add(b.id)
+  for (const e of cached[CALENDAR_EVENTS_CACHE_KEY]) if (fromServer(e) && proof.has(e.id)) sure.add(e.id)
 
   const part = (known: boolean): ForeignStash => {
     const pick = <T extends { id: string }>(list: T[]): T[] => list.filter((r) => sure.has(r.id) === known)
