@@ -155,7 +155,7 @@ const cacheMod = cw ?? { safeCacheWrite: async () => true }
 const net = { online: false }
 let foldersStore = null
 try {
-  foldersStore = loadTs('src/stores/folders.ts', {
+  foldersStore = loadTs('src/stores/folders.ts', { '@/services/notes.service': { notesService: {} },
     pinia,
     vue,
     '@/constants/storage': storageConsts,

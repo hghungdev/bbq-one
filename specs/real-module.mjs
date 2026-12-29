@@ -34,6 +34,8 @@ const REAL = {
   './folderKeyChanges': 'services/localFirst/folderKeyChanges',
   './localFirst/folderKeyChanges': 'services/localFirst/folderKeyChanges',
   '@/services/localFirst/folderKeyChanges': 'services/localFirst/folderKeyChanges',
+  './secureFoldersInUse': 'services/localFirst/secureFoldersInUse',
+  '@/services/localFirst/secureFoldersInUse': 'services/localFirst/secureFoldersInUse',
   '@/utils/secureCrypto': 'utils/secureCrypto',
   '@/utils/supabaseFetchAll': 'utils/supabaseFetchAll',
   '@/utils/storage': 'utils/storage',
@@ -52,7 +54,7 @@ export const AROUND_REKEY = {
 export const NOTES_AROUND_REKEY = { flushEditor: async () => {}, setAsideTyped() {}, releaseTyped() {}, keepServerEdits: async () => {} }
 
 /** QC9: hai việc mà các store và auth gọi sang dataOwner.service. File test không xét chuyện đổi người thì để chúng không làm gì (kịch bản thật: QC8, QC9). */
-const IDLE = { '@/services/localFirst/dataOwner.service': { putAwayLate: async () => {} }, '@/services/localFirst/oldStore.service': { settleOldStore: async () => {} },
+const IDLE = { '@/services/localFirst/dataOwner.service': { putAwayLate: async () => {} }, '@/services/localFirst/oldStore.service': { settleOldStore: async () => {}, oldRowsNotice: async () => null },
   /** QC11 (H7): tài khoản không bật hai bước (kịch bản thật: QC11). */
   '@/services/mfa.service': { mfaService: { hidesRows: async () => false } } }
 

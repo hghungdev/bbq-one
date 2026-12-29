@@ -7,6 +7,7 @@ import { BBQ_CONFLICT_BACKUPS_KEY, type ConflictBackupEntry } from '@/utils/sync
 import { CALENDAR_CACHE_LOCK, CONFLICT_BACKUPS_LOCK, LOCAL_STORE_LOCK, NOTES_CACHE_LOCK, withWebLock } from '@/utils/webLock'
 import { CACHED_KEYS, hasRows, joinStash, notSynced, unsentRow } from './dataOwner.service'
 import { emptyStash, readStashMap, type CachedRow, type ForeignStash } from './foreignStash'
+import { secureFoldersInUse } from './secureFoldersInUse'
 
 /**
  * QC10: phần có từ trước khi app biết ghi kho là của ai (≤ 2.5.1) mà không có gì cho biết ai viết. Cất riêng: không xóa, không hiện, không gửi, không đưa cho ai.
@@ -88,6 +89,8 @@ async function divide(): Promise<void> {
     }
   }
   const theirs = part(true), unclear = part(false)
+  const back = secureFoldersInUse(rows<LocalFolder & { user_id?: string }>(FOLDERS_CACHE_KEY).filter((f) => f.user_id), { [KEYS.notes]: theirs.notes, [KEYS.noteBodies]: theirs.noteBodies, ...theirs.cached, [NOTES_CACHE_KEY]: [...theirs.cached![NOTES_CACHE_KEY], ...rows(NOTES_CACHE_KEY).filter((n) => !unsentRow(n))] }, last)
+  theirs.folders = [...theirs.folders, ...back.filter((f) => !theirs.folders.some((x) => x.id === f.id))]
   const stashMap = await readStashMap()
   if (hasRows(theirs)) stashMap[last] = joinStash(theirs, stashMap[last])
   await rememberFormerSalts([...rows<LocalFolder>(FOLDERS_CACHE_KEY), ...rows<LocalFolder>(KEYS.folders)])

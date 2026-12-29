@@ -206,6 +206,7 @@ export const en = {
   'oldRows.settingsTitle': 'Older data on this device',
   'oldRows.detail': 'It was written before the update, when BBQOne did not record who wrote it. It is kept separately on this device: not deleted, not added to any account, not in backup files. This version has no way to take it back yet.',
   'oldRows.keepApp': 'Do not remove BBQOne: removing the extension deletes this data too.',
+  'oldRows.auto': 'These files do not contain the older data kept separately. Automatic backups made before the update are kept and not overwritten.',
   'oldRows.notInBackup': 'This file does not contain the older data kept separately.',
 
   // ── Encrypted account (S2C1) ──

@@ -1,6 +1,9 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { FOLDERS_CACHE_KEY } from '@/constants/storage'
+import { secureFoldersInUse, UNSENT_KEYS } from '@/services/localFirst/secureFoldersInUse'
+import { notesService } from '@/services/notes.service'
+import { localStore } from '@/services/localFirst/localStore.service'
 import { STORE_OWNER_KEYS, storeOwner } from '@/services/localFirst/foreignStash'
 import { settleKeyChanges } from '@/services/localFirst/folderKeyChanges'
 import { trackRowsOwner } from '@/services/localFirst/rowsOwner'
@@ -68,6 +71,7 @@ export const useFoldersStore = defineStore('folders', () => {
     folders.value = []
     activeFolderId.value = null
     rowsOwner.forget()
+    seenSecure.clear()
     loadError.value = null
   }
 
@@ -82,6 +86,22 @@ export const useFoldersStore = defineStore('folders', () => {
     if (rowsOwner.foreign(storeOwner(stored), user?.id)) return []
     const rows: unknown = stored[LOCAL_STORAGE_KEYS.folders]
     return (Array.isArray(rows) ? (rows as LocalFolder[]) : []).filter((f) => !f.__synced).map(({ __synced: _s, ...f }) => ({ ...f, user_id: '' }) as Folder)
+  }
+
+  /** S3: thư mục bảo mật vừa rời danh sách máy chủ mà ở đây còn chữ chưa gửi trong đó → xếp lại vào kho chờ gửi, thư mục có lại (services/localFirst/secureFoldersInUse). */
+  async function secureStillNeeded(fresh: readonly Folder[], started: number): Promise<Folder[]> {
+    const { user, isAuthenticated } = useAuthStore()
+    const gone = [...seenSecure.values(), ...folders.value.filter((f) => f.is_secure)].filter((f, i, all) => f.user_id && !fresh.some((x) => x.id === f.id) && all.findIndex((x) => x.id === f.id) === i)
+    if (!isAuthenticated || !user || gone.length === 0) return []
+    const back = secureFoldersInUse(gone, await chrome.storage.local.get(UNSENT_KEYS), user.id)
+    const out: Folder[] = []
+    for (const f of back) {
+      if (started !== signOuts || !(await notesService.isGone('folders', f.id))) continue
+      await localStore.pushItem(LOCAL_STORAGE_KEYS.folders, f)
+      out.push({ ...f, user_id: '' } as Folder)
+    }
+    if (out.length > 0) scheduleAutoSync('secure-folder-back')
+    return out
   }
 
   async function loadAll(signedOut = false): Promise<void> {
@@ -104,7 +124,7 @@ export const useFoldersStore = defineStore('folders', () => {
       // W1: khóa mới của thư mục vào máy cùng lúc với bản mã mới của các ghi chú chưa gửi.
       const { user } = useAuthStore()
       if (user && started === signOuts) await settleKeyChanges(user.id, fresh.filter((f) => f.is_secure))
-      const waiting = await waitingToBeSent()
+      const waiting = [...(await waitingToBeSent()), ...(await secureStillNeeded(fresh, started))]
       if (started !== signOuts) return
       // U40: thư mục vừa tạo trong lúc lượt tải còn chạy chưa có trong bản chụp → giữ, không thì ghi chú đang gõ mất chỗ.
       const onServer = new Set(fresh.map((f) => f.id))

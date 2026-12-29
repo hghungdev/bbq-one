@@ -296,6 +296,7 @@ async function onConfirmReplace(): Promise<void> {
       <div class="backup__row-text">
         <span id="bbqone-backup-auto-label" class="backup__row-title">{{ t('backup.auto') }}</span>
         <span class="backup__hint">{{ t('backup.autoDesc') }}</span>
+        <span v-if="oldRows.notice" class="backup__hint">{{ t('oldRows.auto') }}</span>
       </div>
       <button
         type="button"

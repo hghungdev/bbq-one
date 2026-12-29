@@ -130,9 +130,10 @@ export function localDayKey(d: Date): string {
  * Tên file (thư mục con tính từ Tải xuống). Tự động: một file mỗi thứ trong tuần, tuần sau ghi đè → luôn còn 7 ngày
  * gần nhất, không đầy thư mục.
  */
-export function backupFileName(kind: 'manual' | 'auto' | 'before-restore', now: Date): string {
+/** `keepOlder` (H3): máy còn phần cũ giữ riêng → file tự sao lưu có từ trước khi cập nhật là bản đọc được duy nhất của phần đó, không ghi đè lên nó. */
+export function backupFileName(kind: 'manual' | 'auto' | 'before-restore', now: Date, keepOlder = false): string {
   const stamp = `${localDayKey(now)}-${pad(now.getHours())}${pad(now.getMinutes())}`
-  if (kind === 'auto') return `BBQOne/bbqone-auto-${WEEKDAYS[now.getDay()]}.json`
+  if (kind === 'auto') return `BBQOne/bbqone-auto-${keepOlder ? 'after-update-' : ''}${WEEKDAYS[now.getDay()]}.json`
   if (kind === 'before-restore') return `bbqone-before-restore-${stamp}.json`
   return `bbqone-backup-${stamp}.json`
 }

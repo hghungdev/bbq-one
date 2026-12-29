@@ -815,11 +815,21 @@
       for (const field of ['title', 'label', 'content'] as const) {
         const value = row[field]
         // Đang khóa, khóa khác hoặc hỏng → giữ envelope, entry thành không-Restore-được.
-        if (typeof value === 'string') row[field] = await notes.openText(folderId, value).catch(() => value)
+        if (typeof value === 'string') row[field] = await notes.openText(folderId, value).catch(() => openWithAnyFolder(value))
       }
       out.push({ ...entry, row })
     }
     return out
+  }
+
+  /** S3: ghi chú không còn thì không biết bản này thuộc thư mục bảo mật nào → thử khóa của các thư mục đang mở. */
+  async function openWithAnyFolder(value: string): Promise<string> {
+    for (const f of folders.folders) {
+      if (!f.is_secure || secure.isFolderLocked(f.id)) continue
+      const text = await notes.openText(f.id, value).catch(() => null)
+      if (text !== null) return text
+    }
+    return value
   }
 
   function hasEnvelopeField(row: Record<string, unknown>): boolean {

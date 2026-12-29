@@ -26,6 +26,7 @@ import {
   NOTES_CACHE_KEY,
 } from '@/constants/storage'
 import { clearAllNoteDrafts } from '@/services/noteDraft.service'
+import { oldRowsNotice } from '@/services/localFirst/oldStore.service'
 import { CALENDAR_EVENTS_CACHE_KEY } from '@/constants/calendar'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 
@@ -224,7 +225,7 @@ export async function maybeAutoBackup(opts: { signedIn: boolean; now: Date }): P
   }
   try {
     const { text } = await fileText(data, opts.now)
-    await downloadJson(text, backupFileName('auto', opts.now), true)
+    await downloadJson(text, backupFileName('auto', opts.now, (await oldRowsNotice('')) !== null), true)
   } catch (e) {
     // Lần mở sau thử lại (không ghi "đã kiểm").
     console.error('[BBQOne] auto backup failed', e)

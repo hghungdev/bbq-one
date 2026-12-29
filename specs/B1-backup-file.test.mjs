@@ -256,7 +256,7 @@ globalThis.URL.createObjectURL = () => 'blob:mock'
 globalThis.URL.revokeObjectURL = () => {}
 let S = null
 try {
-  S = load('src/services/backupFile.service.ts', { '@/services/noteDraft.service': { clearAllNoteDrafts: async () => { session.delete(STORAGE.BBQ_NOTE_DRAFT_SESSION_KEY) } },
+  S = load('src/services/backupFile.service.ts', { '@/services/localFirst/oldStore.service': { oldRowsNotice: async () => null }, '@/services/noteDraft.service': { clearAllNoteDrafts: async () => { session.delete(STORAGE.BBQ_NOTE_DRAFT_SESSION_KEY) } },
     '@/utils/backupFile': B ?? {},
     '@/constants/storage': STORAGE,
     '@/constants/calendar': CAL,

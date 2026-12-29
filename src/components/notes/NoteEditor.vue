@@ -39,6 +39,8 @@ let heldId: string | null = null
 let heldDirty = false
 /** Nội dung trong kho ứng với chữ đang hiện (để biết khi nơi khác đổi nó). */
 let heldContent: string | undefined
+/** T1: ghi chú vừa đổi dưới tay người dùng, khung soạn chưa nhận chữ (leaveCaret). */
+let caretAway = false
 /** Q3: bản mà chữ trong khung soạn (theo phần) / tên đang sửa (theo ghi chú) xuất phát từ đó — store so để biết có đang đè bản nơi khác không. */
 const bodyBases = new Map<string, string>()
 const titleBases = new Map<string, string>()
@@ -305,7 +307,7 @@ function loadIntoEditor(bodyId: string | null): void {
   // Q2: mở ghi chú không được đổi nội dung. Style lạ trong HTML cũ thì schema của khung soạn tự bỏ khi vẽ.
   // W1: nội dung còn là bản mã → để trống và không cho gõ; giải được thì watch ở dưới nạp lại.
   const sealed = isEncryptedEnvelope(heldContent ?? '')
-  ed.setEditable(!sealed && !contentLocked.value, false)
+  ed.setEditable(!sealed && !contentLocked.value && !caretAway, false)
   showContent(ed, sealed ? '' : heldContent || '<p></p>')
   notesStore.setDirty(false)
   keepDirtyFlag()
@@ -442,6 +444,7 @@ function requireTitle(): void {
 function focusContent(): void {
   const ed = editor.value
   if (!ed) return
+  caretAway = false
   ed.setEditable(true, false)
   ed.view.dom.focus()
   ed.commands.setTextSelection(1)
@@ -541,6 +544,25 @@ function showTitle(): void {
   for (const other of [...titleBases.keys()]) if (other !== id && titleSaves.unsaved(other) === undefined) titleBases.delete(other)
 }
 
+/**
+ * T1 (QC11): con trỏ còn trong khung soạn mà ghi chú đổi thì không phải do người dùng chọn (bấm ở đâu thì con trỏ đã rời tới đó): thư mục vừa bị xóa ở máy khác, danh sách tự mở ghi chú
+ * khác. Nhả con trỏ ra, không thì chữ đang gõ liền tay rơi vào ghi chú kia — chữ của thư mục bảo mật cũng vậy, rồi được gửi đi ở dạng đọc được.
+ * Chỉ nhả thôi chưa đủ: vùng chọn còn nằm trong khung thì phím kế tiếp làm Chrome tự đưa con trỏ trở lại. Nên khung không nhận chữ tới khi người dùng bấm chuột hoặc phím Tab.
+ */
+function leaveCaret(next: string | null): void {
+  if (next === heldId || next === adoptedBodyId || focusAfterLoad || !(editor.value?.isFocused || titleFocused)) return
+  caretAway = true
+  editor.value?.setEditable(false, false)
+  editor.value?.view.dom.blur()
+  titleRef.value?.blur()
+  window.getSelection()?.removeAllRanges()
+}
+function onUserMoves(e: Event): void {
+  if (!caretAway || (e instanceof KeyboardEvent && e.key !== 'Tab')) return
+  caretAway = false
+  editor.value?.setEditable(!contentLocked.value && !isEncryptedEnvelope(heldContent ?? ''), false)
+}
+
 /** Một chỗ duy nhất phản ứng khi lựa chọn đổi: rời dòng tên → đổi tên hiển thị → đổi nội dung → mở dòng tên mới. */
 watch([() => notesStore.newNote, () => notesStore.activeNoteId, () => notesStore.activeBodyId], () => {
   letGo()
@@ -552,12 +574,7 @@ watch([() => notesStore.newNote, () => notesStore.activeNoteId, () => notesStore
     if (d.adopted) justCreated = d
     else leaveDraft(d)
   }
-  // T1 (QC11): con trỏ còn trong khung soạn mà ghi chú đổi thì không phải do người dùng chọn (bấm ở đâu thì con trỏ đã rời tới đó): thư mục vừa bị xóa ở máy khác, danh sách tự mở ghi
-  // chú khác. Nhả con trỏ ra, không thì chữ đang gõ liền tay rơi vào ghi chú kia.
-  if (!newNote && !justCreated && heldId !== null && activeBodyId !== heldId && activeBodyId !== adoptedBodyId && !focusAfterLoad) {
-    if (editor.value?.isFocused) editor.value.view.dom.blur()
-    if (titleFocused) titleRef.value?.blur()
-  }
+  if (!newNote && !justCreated) leaveCaret(activeBodyId)
   if (activeNoteId !== titleNoteId) {
     void commitTitle()
     titleNoteId = activeNoteId
@@ -650,7 +667,7 @@ watch(
   },
 )
 
-watch(contentLocked, (locked) => editor.value?.setEditable(!locked, false))
+watch(contentLocked, (locked) => editor.value?.setEditable(!locked && !caretAway, false))
 
 function scheduleTitleSave(): void {
   titleTimer = stopTimer(titleTimer)
@@ -726,6 +743,8 @@ function onVisibilityChangeFlush(): void {
 
 onMounted(() => {
   window.addEventListener('pagehide', onPopupHideFlush)
+  window.addEventListener('pointerdown', onUserMoves, true)
+  window.addEventListener('keydown', onUserMoves, true)
   document.addEventListener('visibilitychange', onVisibilityChangeFlush)
 })
 
@@ -782,6 +801,8 @@ defineExpose({ flushSave })
 
 onBeforeUnmount(() => {
   window.removeEventListener('pagehide', onPopupHideFlush)
+  window.removeEventListener('pointerdown', onUserMoves, true)
+  window.removeEventListener('keydown', onUserMoves, true)
   document.removeEventListener('visibilitychange', onVisibilityChangeFlush)
   writeDrafts()
   cancelScheduledSave()

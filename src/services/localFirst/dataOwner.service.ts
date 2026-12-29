@@ -15,6 +15,7 @@ import { rememberFormerSalts } from '@/services/formerSalts.service'
 import { readCachedRows, withCachedEdits } from './cachedEdits'
 import { emptyStash, readStashMap, STORE_OWNER_KEYS, storeOwner, type CachedRow, type ForeignStash } from './foreignStash'
 import { localStore } from './localStore.service'
+import { secureFoldersInUse, UNSENT_KEYS } from './secureFoldersInUse'
 import { OWN_WRITES_KEYS } from '@/services/ownWrites.service'
 import { CONFLICT_BACKUPS_LOCK, LOCAL_STORE_LOCK, withWebLock } from '@/utils/webLock'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
@@ -145,7 +146,7 @@ export async function putAwayAccountRows(left: string | null): Promise<void> {
   await withWebLock(LOCAL_STORE_LOCK, async () => {
     const keys = LOCAL_STORAGE_KEYS
     const waiting = [keys.notes, keys.noteBodies, keys.folders, keys.bookmarks, keys.calendarEvents]
-    const all = await chrome.storage.local.get([...STORE_OWNER_KEYS, ...waiting, ...CACHED_KEYS, FOLDERS_CACHE_KEY])
+    const all = await chrome.storage.local.get([...STORE_OWNER_KEYS, ...waiting, ...CACHED_KEYS, FOLDERS_CACHE_KEY, ...UNSENT_KEYS])
     const owner = storeOwner(all)
     if (typeof owner !== 'string' || owner === '' || (left !== null && owner !== left)) return
     const rows = <T>(key: string): T[] => (Array.isArray(all[key]) ? (all[key] as T[]) : [])
@@ -153,7 +154,7 @@ export async function putAwayAccountRows(left: string | null): Promise<void> {
       stashedAt: new Date().toISOString(),
       notes: notSynced(rows<LocalNote>(keys.notes)),
       noteBodies: notSynced(rows<LocalNoteBody>(keys.noteBodies)),
-      folders: notSynced(rows<LocalFolder>(keys.folders)),
+      folders: join(notSynced(rows<LocalFolder>(keys.folders)), secureFoldersInUse(rows<LocalFolder>(FOLDERS_CACHE_KEY), all, owner)),
       bookmarks: notSynced(rows<LocalBookmark>(keys.bookmarks)),
       calendarEvents: notSynced(rows<LocalCalendarEvent>(keys.calendarEvents)),
       cached: Object.fromEntries(CACHED_KEYS.map((key) => [key, rows<CachedRow>(key).filter(unsentRow)])),
@@ -249,7 +250,7 @@ async function stashAndPurge(owner: string): Promise<void> {
     notes: join(unsent.notes, kept?.notes),
     noteBodies: join(unsent.noteBodies, kept?.noteBodies),
     calendarEvents: join(unsent.calendarEvents, kept?.calendarEvents),
-    folders: join(notSynced(folders), kept?.folders),
+    folders: join(join(notSynced(folders), secureFoldersInUse(await localStore.getArray<LocalFolder>(FOLDERS_CACHE_KEY), await chrome.storage.local.get(UNSENT_KEYS), owner)), kept?.folders),
     bookmarks: join(notSynced(bookmarks), kept?.bookmarks),
     ...(kept?.cached ? { cached: kept.cached } : {}),
   }

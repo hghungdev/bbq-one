@@ -208,6 +208,7 @@ export const vi: Record<I18nKey, string> = {
   'oldRows.settingsTitle': 'Dữ liệu cũ trên máy',
   'oldRows.detail': 'Phần này viết trước khi cập nhật, lúc BBQOne chưa ghi lại ai viết. Nó được giữ riêng trên máy: không bị xóa, không vào tài khoản nào, không có trong file sao lưu. Bản này chưa có cách lấy lại.',
   'oldRows.keepApp': 'Đừng gỡ BBQOne: gỡ tiện ích là mất luôn phần này.',
+  'oldRows.auto': 'Dữ liệu cũ đang được giữ riêng không có trong các file này. File tự sao lưu có từ trước khi cập nhật vẫn được giữ, không bị ghi đè.',
   'oldRows.notInBackup': 'File này không có dữ liệu cũ đang được giữ riêng.',
 
   // ── Encrypted account (S2C1) ──
