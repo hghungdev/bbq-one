@@ -28,9 +28,14 @@ export async function restoreNoteDrafts(loaded: NotesLoaded): Promise<boolean> {
   let done = false
   await useSecureFolderStore().decryptLoadedSecureRows()
   await useAccountCryptoStore().decryptLoadedAccountRows()
+  // H13: phiên hết hoặc đổi người giữa chừng → hàng đã rời RAM, store trả về êm mà chữ chưa vào đâu. Nháp ở lại; chữ đã vào rồi thì lần áp sau thấy giống và tự xóa.
+  const auth = useAuthStore()
+  const [mark, signedIn, who] = [notes.sessionMark(), auth.isAuthenticated, auth.user?.id]
+  const left = (): boolean => notes.sessionMark() !== mark || (signedIn && !auth.isAuthenticated) || (!!who && auth.user?.id !== who)
   for (const draft of drafts) {
     try {
       if (!(await applyDraft(draft, loaded))) continue
+      if (left()) break
       await clearNoteDraft(draft, true)
       done = true
     } catch (e) {

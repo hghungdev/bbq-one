@@ -26,6 +26,7 @@
 - **Không đưa thêm chữ đọc được xuống đĩa so với trước:** thư mục bảo mật và tài khoản mã hóa ghi bản mã; thư mục thường của tài khoản không mã hóa thì ghi chú đó vốn đã nằm trên đĩa. Chưa biết tài khoản có mã hóa không (`notes.plainMayStay()` = false) thì nháp chữ thường chỉ ở bộ nhớ phiên như cũ.
 - Người dùng chọn đăng xuất (đã được hỏi nếu còn chữ chưa lưu): `dropDraftsAtSignOut()` gỡ nháp của họ khỏi đĩa. Nháp của tài khoản khác ở lại.
 - **H12, một chỗ chung:** `localStore.change / pushItem(…, { account, ifCached })` → `changeLate`. `account` là người mà việc này bắt đầu cho (lượt gửi: `userId`; cửa sổ: `storeOpenedFor()` lúc bấm). `ifCached`: hỏi "hàng còn không" và ghi trong một lần giữ khóa. Tạo mới mà phiên mất giữa chừng: `assertSignedOut(startedFor)` báo hết phiên, không coi là khách đang tạo. Bản cất vào hộp xung đột: tên chủ chốt lúc gọi. **Thêm một lượt ghi kho sau khi chờ máy chủ thì phải truyền `account`.**
+- **H13 (Writer, khi rà H12):** phiên hết đúng lúc app đang áp nháp → hàng đã rời RAM nên store trả về êm, app tưởng đã nhận chữ và xóa nháp: mất chữ. Nay người đó đã ra thì nháp ở lại; chữ đã vào ghi chú rồi thì lần áp sau thấy giống và tự xóa. Test: `specs/QC11-late-writes.test.mjs` mục H13.
 - Khung soạn ghi chú không dựng lại khi đổi người: nó còn phải làm nốt việc cho người vừa ra và đã tự dọn chữ của mình (QC10 E2, S1).
 
 ## Giới hạn còn lại

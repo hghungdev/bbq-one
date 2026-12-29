@@ -102,5 +102,21 @@ await section('H12d — các nơi khác ghi kho sau khi chờ máy chủ', async
   check('H12d.5 đổi khóa thư mục lúc phiên vừa hết: báo hết phiên, không ghi kho như lúc chưa đăng nhập', /not authenticated/i.test(said) && open(/H12-/).length === 0, [said, open(/H12-/)])
 })
 
+await section('H13 — phiên hết đúng lúc đang áp nháp', async () => {
+  // Quét từng nhịp: A ra song song với lượt áp nháp. Chữ phải còn ở đâu đó mang tên A, không nhịp nào được mất, không nhịp nào vào kho đang mở.
+  // Như App.vue (noteDraftAccount, showSignedOut): nháp còn mang tên A tới khi cất kho xong mới thôi.
+  const leaveAsApp = async (w) => { srv.user = null; w.auth.session = w.auth.user = null; local.m.set('bbq_auth_logged_in', false); await owners(w).leaveAccount(); w.drafts.setDraftAccount('') }
+  const lost = [], leaked = []; let during = 0
+  for (let cut = 0; cut <= 5; cut++) for (const ticks of [0, 12, 50]) {
+    const w = await aIn(), b = w.notes.bodies.find((x) => x.id === 'bA'); await w.drafts.saveNoteDraft({ kind: 'body', noteId: 'nA', bodyId: 'bA', folderId: 'F', content: '<p>gốc A H13-nháp</p>', baselineUpdatedAt: b.updated_at, at: new Date().toISOString() })
+    const get = local.get; let n = 0, left = null; local.get = async (k) => { if (!left && n++ === cut) { left = leaveAsApp(w); for (let i = 0; i < ticks; i++) await null } return get(k) }
+    await w.restore('yes'); local.get = get; if (left) during++; else left = leaveAsApp(w); await left; await loadAll(w, true); await wait(5)
+    if (![...local.m].some(([, v]) => /H13-nháp/.test(text(v)))) lost.push(`${cut}/${ticks}`); if (open(/H13-/).filter((k) => k !== 'bbqone_held_drafts').length > 0) leaked.push(`${cut}/${ticks}`)
+    if (/H13-/.test(ram(w))) leaked.push(`màn hình ${cut}`)
+    await signIn(w, 'A'); w.drafts.setDraftAccount('A'); await w.restore('yes'); if (!/H13-nháp/.test(ram(w) + text(await w.conflict.listConflictBackups('A')))) lost.push(`A về, ${cut}/${ticks}`)
+  }
+  check('H13.1 có nhịp rơi đúng lúc đang áp', during >= 3, during); check('H13.2 không nhịp nào mất chữ, A về là thấy lại', lost.length === 0, lost); check('H13.3 không nhịp nào để chữ cho người đến sau', leaked.length === 0, leaked)
+})
+
 console.log(result.bad === 0 ? '\n✅ H12 đạt' : `\n❌ H12 hỏng ${result.bad} ca`)
 process.exit(result.bad === 0 ? 0 : 1)
