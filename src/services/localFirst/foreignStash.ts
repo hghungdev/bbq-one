@@ -46,16 +46,25 @@ const PART: Record<string, 'notes' | 'noteBodies' | 'folders' | 'bookmarks' | 'c
 
 /**
  * D3: cửa sổ khác vừa đăng xuất hoặc đổi người mà cửa sổ này chưa kịp biết → lượt ghi muộn của nó sửa ngăn của người cũ, không đụng kho đang mở (đã là của người khác).
- * Trả false = kho vẫn đúng của cửa sổ này, cứ ghi như thường. Gọi khi đang giữ LOCAL_STORE_LOCK.
+ * H12: `account` = người mà việc này BẮT ĐẦU cho, chụp trước khi chờ mạng hay chờ khóa. Service worker không có `openedFor`, còn cửa sổ thì có thể đã buông nó trong lúc chờ.
+ * Trả false = kho vẫn đúng của người đó, cứ ghi như thường. Gọi khi đang giữ LOCAL_STORE_LOCK.
  */
-export async function changeLate<T>(key: string, fn: (rows: T[]) => T[]): Promise<boolean> {
+export async function changeLate<T>(key: string, fn: (rows: T[]) => T[], late: LateWrite = {}): Promise<boolean> {
   const part = PART[key]
-  if (openedFor === null || !part) return false
+  const account = late.account ?? openedFor
+  if (account === null || !part) return false
   const now: unknown = (await chrome.storage.local.get(BBQ_ACCOUNT_ROWS_KEY))[BBQ_ACCOUNT_ROWS_KEY]
-  if (typeof now !== 'string' || now === openedFor) return false
+  if (typeof now !== 'string' || now === account) return false
   const all = await readStashMap()
-  const before = all[openedFor] ?? emptyStash()
+  const before = all[account] ?? emptyStash()
+  if (late.ifCached !== undefined && !Object.values(before.cached ?? {}).some((rows) => rows.some((r) => r.id === late.ifCached))) return true
   const rows = fn(before[part] as unknown as T[])
-  if (rows.length > 0 || all[openedFor]) await chrome.storage.local.set({ [BBQ_FOREIGN_STASH_KEY]: { ...all, [openedFor]: { ...before, [part]: rows } } })
+  if (rows.length > 0 || all[account]) await chrome.storage.local.set({ [BBQ_FOREIGN_STASH_KEY]: { ...all, [account]: { ...before, [part]: rows } } })
   return true
+}
+export interface LateWrite {
+  /** null / bỏ trống: theo cửa sổ này (`openedFor`). */
+  account?: string | null
+  /** Chỉ ghi khi hàng có id này còn trong cache (của kho, hoặc của ngăn): vừa bị xóa thì không làm nó sống lại. */
+  ifCached?: string
 }

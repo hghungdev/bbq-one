@@ -48,7 +48,7 @@ async function runBookmarkAutoBackup(): Promise<void> {
     if (fp === last) return
 
     const label = buildBookmarkBackupLabel('auto')
-    await bookmarksService.saveBackup(tree, label)
+    await bookmarksService.saveBackup(tree, label, true)
   } catch (e) {
     console.warn('[BBQNote] bookmark auto-backup failed', e)
   }

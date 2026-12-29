@@ -95,7 +95,7 @@ try {
     '@/utils/bookmarkFingerprint': { hashBookmarkTree: async () => 'h', setPersistedBookmarkTreeHash: async () => {} },
     // C15: import thuần mới của bookmarks.service (chỉ dùng khi hiển thị) — không liên quan PIN.
     '@/utils/bookmarkTree': { unwrapBookmarkRoot: (nodes) => nodes },
-    '@/services/localFirst/authMode': { isAuthenticated: async () => true },
+    '@/services/localFirst/authMode': { isAuthenticated: async () => true }, '@/services/localFirst/foreignStash': { storeOpenedFor: () => null }, // H12
     '@/services/localFirst/localBookmarks.service': { localBookmarksService: {} },
     // B1 (vá mock): import mới (tìm bỏ dấu, khóa ghi) — không đổi assertion.
     '@/utils/foldText': loadTs('src/utils/foldText.ts'),

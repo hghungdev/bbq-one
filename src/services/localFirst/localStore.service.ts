@@ -1,4 +1,5 @@
-import { changeLate } from '@/services/localFirst/foreignStash'
+import { readCachedRows } from './cachedEdits'
+import { changeLate, type LateWrite } from '@/services/localFirst/foreignStash'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import { LOCAL_STORE_LOCK, withWebLock } from '@/utils/webLock'
 
@@ -40,18 +41,20 @@ export const localStore = {
     await chrome.storage.local.set({ [key]: value })
   },
 
-  /** A2: đọc–sửa–ghi trong một khóa: hai lượt sửa cùng lúc không xóa mất phần của nhau, lượt gửi còn dở không ghi danh sách cũ lên kho vừa cất đi. */
-  change<T>(key: string, fn: (rows: T[]) => T[]): Promise<void> {
+  /** A2: đọc–sửa–ghi trong một khóa: hai lượt sửa cùng lúc không xóa mất phần của nhau, lượt gửi còn dở không ghi danh sách cũ lên kho vừa cất đi. H12: `late` → xem changeLate. */
+  change<T>(key: string, fn: (rows: T[]) => T[], late?: LateWrite): Promise<void> {
     return withWebLock(LOCAL_STORE_LOCK, async () => {
-      if (!(await changeLate(key, fn))) await this.setArray(key, fn(await this.getArray<T>(key)))
+      if (await changeLate(key, fn, late)) return
+      if (late?.ifCached !== undefined && !(await readCachedRows()).has(late.ifCached)) return
+      await this.setArray(key, fn(await this.getArray<T>(key)))
     })
   },
 
   /**
    * Append item to array under key. QC1: cùng `id` đã có (tạo lại sau khi bị ngắt giữa chừng) → thay, không đẻ bản trùng.
    */
-  async pushItem<T extends { id: string }>(key: string, item: T): Promise<void> {
-    await this.change<T>(key, (rows) => [...rows.filter((x) => x.id !== item.id), item])
+  async pushItem<T extends { id: string }>(key: string, item: T, late?: LateWrite): Promise<void> {
+    await this.change<T>(key, (rows) => [...rows.filter((x) => x.id !== item.id), item], late)
   },
 
   /**

@@ -3,6 +3,7 @@ import { hashBookmarkTree, setPersistedBookmarkTreeHash } from '@/utils/bookmark
 import { unwrapBookmarkRoot } from '@/utils/bookmarkTree'
 import type { BookmarkBackup, BookmarkGlobalHit, BookmarkNode } from '@/types/bookmark'
 import { isAuthenticated } from '@/services/localFirst/authMode'
+import { storeOpenedFor } from '@/services/localFirst/foreignStash'
 import { localBookmarksService } from '@/services/localFirst/localBookmarks.service'
 import { foldText } from '@/utils/foldText'
 import { BOOKMARK_WRITE_LOCK, tryWebLock } from '@/utils/webLock'
@@ -59,9 +60,10 @@ export const bookmarksService = {
       }))
   },
 
-  /** Lưu snapshot lên Supabase (logged in) hoặc local storage (anonymous) */
-  async saveBackup(tree: BookmarkNode[], label?: string): Promise<BookmarkBackup> {
+  /** Lưu snapshot lên Supabase (logged in) hoặc local storage (anonymous). H12: `signedIn` = làm cho người đang đăng nhập; họ ra trong lúc chờ thì báo lỗi, đừng để bản này cho người đến sau. */
+  async saveBackup(tree: BookmarkNode[], label?: string, signedIn = storeOpenedFor() !== null): Promise<BookmarkBackup> {
     if (!(await isAuthenticated())) {
+      if (signedIn) throw new Error('Not authenticated')
       const local = await localBookmarksService.saveBackup(tree, label)
       return { ...local, user_id: '' } as BookmarkBackup
     }

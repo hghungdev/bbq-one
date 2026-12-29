@@ -1,3 +1,4 @@
+import { storeOpenedFor } from './foreignStash'
 import { localStore } from './localStore.service'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import type { LocalNote, LocalNoteBody, LocalFolder } from '@/types/localFirst'
@@ -22,7 +23,8 @@ export const localNotesService = {
     return localStore.getArray<LocalNote>(LOCAL_STORAGE_KEYS.notes)
   },
 
-  async create(input: Pick<Note, 'title' | 'folder_id' | 'tags'> & { id?: string }): Promise<LocalNote> {
+  /** H12: `account` = người đang mở kho lúc gọi → tới lúc ghi mà họ đã ra thì vào ngăn của họ. */
+  async create(input: Pick<Note, 'title' | 'folder_id' | 'tags'> & { id?: string }, account: string | null = storeOpenedFor()): Promise<LocalNote> {
     const now = new Date().toISOString()
     const note: LocalNote = {
       id: input.id ?? crypto.randomUUID(),
@@ -34,7 +36,7 @@ export const localNotesService = {
       synced_at: null,
       __synced: false,
     }
-    await localStore.pushItem(LOCAL_STORAGE_KEYS.notes, note)
+    await localStore.pushItem(LOCAL_STORAGE_KEYS.notes, note, { account })
     return note
   },
 
@@ -76,6 +78,7 @@ export const localNoteBodiesService = {
   async create(
     noteId: string,
     row: Pick<NoteBody, 'label' | 'content' | 'position'> & { id?: string },
+    account: string | null = storeOpenedFor(),
   ): Promise<LocalNoteBody> {
     const now = new Date().toISOString()
     const body: LocalNoteBody = {
@@ -89,7 +92,7 @@ export const localNoteBodiesService = {
       updated_at: now,
       __synced: false,
     }
-    await localStore.pushItem(LOCAL_STORAGE_KEYS.noteBodies, body)
+    await localStore.pushItem(LOCAL_STORAGE_KEYS.noteBodies, body, { account })
     return body
   },
 
@@ -114,7 +117,7 @@ export const localFoldersService = {
     return [...arr].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
   },
 
-  async create(name: string, position: number, id: string = crypto.randomUUID()): Promise<LocalFolder> {
+  async create(name: string, position: number, id: string = crypto.randomUUID(), account: string | null = storeOpenedFor()): Promise<LocalFolder> {
     const now = new Date().toISOString()
     const folder: LocalFolder = {
       id,
@@ -129,7 +132,7 @@ export const localFoldersService = {
       updated_at: now,
       __synced: false,
     }
-    await localStore.pushItem(LOCAL_STORAGE_KEYS.folders, folder)
+    await localStore.pushItem(LOCAL_STORAGE_KEYS.folders, folder, { account })
     return folder
   },
 

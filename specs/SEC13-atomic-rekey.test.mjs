@@ -236,7 +236,7 @@ globalThis.chrome = {
 const SVC = tryLoad('src/services/secureRekey.service.ts', {
   './supabase': { supabase: { rpc: async (name, args) => { rpcCalls.push({ name, args }); return { data: { folder: { id: args.p_folder_id, secure_salt: args.p_salt }, notes: [], bodies: [] }, error: null } } } },
   '@/services/supabase': { supabase: { rpc: async (name, args) => { rpcCalls.push({ name, args }); return { data: { folder: { id: args.p_folder_id, secure_salt: args.p_salt }, notes: [], bodies: [] }, error: null } } } },
-  '@/services/localFirst/authMode': { isAuthenticated: async () => authed, getCurrentUserId: async () => 'A' },
+  '@/services/localFirst/authMode': { isAuthenticated: async () => authed, getCurrentUserId: async () => 'A', assertSignedOut() {} }, '@/services/localFirst/foreignStash': { storeOpenedFor: () => null }, // H12
   '@/services/localFirst/folderKeyChanges': tryLoad('src/services/localFirst/folderKeyChanges.ts', {
     '@/constants/storage': loadTs('src/constants/storage.ts'), '@/types/localFirst': loadTs('src/types/localFirst.ts'), '@/services/supabase': { supabase: {} }, '@/utils/secureCrypto': C,
     '@/services/mfa.service': {}, '@/utils/supabaseFetchAll': {}, '@/utils/syncConflict': { nextLocalUpdatedAt: () => T, backupsWith: async () => ({}) }, '@/utils/webLock': { withWebLock: (_n, fn) => fn() },

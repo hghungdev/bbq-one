@@ -1,6 +1,7 @@
 import { supabase } from './supabase'
 import type { NoteBody } from '@/types'
 import { assertSignedOut, getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMode'
+import { storeOpenedFor } from '@/services/localFirst/foreignStash'
 import { localNoteBodiesService } from '@/services/localFirst/localNotes.service'
 import { whileDeleting } from '@/services/localFirst/localStore.service'
 import {
@@ -52,6 +53,7 @@ export const noteBodiesService = {
     /** `id` do máy này đặt → thử lại sau khi mất phản hồi không đẻ thêm hàng (N8). */
     row: Pick<NoteBody, 'label' | 'content' | 'position'> & { id?: string },
   ): Promise<NoteBody> {
+    const startedFor = storeOpenedFor()
     if (await isAuthenticated()) {
       const userId = await getCurrentUserId()
       const { id, label, content, position } = row
@@ -59,6 +61,7 @@ export const noteBodiesService = {
     }
 
     // Local mode
+    assertSignedOut(startedFor)
     const local = await localNoteBodiesService.create(noteId, row)
     return { ...local, user_id: '' } as NoteBody
   },

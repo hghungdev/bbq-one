@@ -205,8 +205,8 @@ export function coversRow(next: object, old: object): boolean {
   return TEXT_FIELDS.every((f) => textCovers(text(next, f), text(old, f)))
 }
 
-/** Bản bị thay thế (thua bản máy chủ khi đồng bộ nền, hoặc bản nơi khác bị ghi đè) — giữ lại để không mất dữ liệu im lặng. false = không cất được (đĩa đầy). */
-export async function stashConflictBackup(kind: ConflictBackupKind, row: unknown, lost: 'mine' | 'theirs' = 'mine', owner?: string): Promise<boolean> {
+/** Bản bị thay thế (thua bản máy chủ khi đồng bộ nền, hoặc bản nơi khác bị ghi đè) — giữ lại để không mất dữ liệu im lặng. false = không cất được (đĩa đầy). H12: `owner` chốt ngay lúc gọi, không phải lúc được khóa. */
+export async function stashConflictBackup(kind: ConflictBackupKind, row: unknown, lost: 'mine' | 'theirs' = 'mine', owner: string | null = storeOpenedFor()): Promise<boolean> {
   try {
     await withWebLock(CONFLICT_BACKUPS_LOCK, async () => {
       const list = await readAllConflictBackups()

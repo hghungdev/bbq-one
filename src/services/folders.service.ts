@@ -1,7 +1,8 @@
 import { supabase } from './supabase'
 import type { Folder } from '@/types'
 import { DEFAULT_PBKDF2_ITERATIONS } from '@/utils/secureCrypto'
-import { isAuthenticated } from '@/services/localFirst/authMode'
+import { assertSignedOut, isAuthenticated } from '@/services/localFirst/authMode'
+import { storeOpenedFor } from '@/services/localFirst/foreignStash'
 import { localFoldersService } from '@/services/localFirst/localNotes.service'
 import { fetchAllRows } from '@/utils/supabaseFetchAll'
 import { insertRow } from './guardedUpdate'
@@ -36,6 +37,7 @@ export const foldersService = {
   },
 
   async create(name: string, position: number, id?: string): Promise<Folder> {
+    const startedFor = storeOpenedFor()
     if (await isAuthenticated()) {
       const { data: { user }, error: authErr } = await supabase.auth.getUser()
       if (authErr) throw authErr
@@ -44,6 +46,7 @@ export const foldersService = {
     }
 
     // Local mode
+    assertSignedOut(startedFor)
     const local = await localFoldersService.create(name, position, id)
     return { ...local, user_id: '' } as Folder
   },

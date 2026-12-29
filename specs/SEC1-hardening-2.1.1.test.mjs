@@ -104,7 +104,7 @@ const svc = SAFE.__error
       './supabase': { supabase: {} },
       '@/utils/bookmarkFingerprint': { hashBookmarkTree: async () => 'h', setPersistedBookmarkTreeHash: async () => {} },
       '@/utils/bookmarkTree': { unwrapBookmarkRoot: (nodes) => nodes },
-      '@/services/localFirst/authMode': { isAuthenticated: async () => false },
+      '@/services/localFirst/authMode': { isAuthenticated: async () => false }, '@/services/localFirst/foreignStash': { storeOpenedFor: () => null }, // H12
       '@/services/localFirst/localBookmarks.service': { localBookmarksService: {} },
       // B1 (vá mock): import mới (tìm bỏ dấu, khóa ghi).
       '@/utils/foldText': tryLoad('src/utils/foldText.ts'),

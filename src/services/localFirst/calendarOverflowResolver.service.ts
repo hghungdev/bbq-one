@@ -169,5 +169,5 @@ export async function applyCalendarOverflowSelections(
   }
 
   // Sự kiện tạo trong lúc đang hỏi máy chủ thì giữ.
-  await localStore.change<LocalCalendarEvent>(LOCAL_STORAGE_KEYS.calendarEvents, (rows) => [...localArr, ...rows.filter((e) => !readIds.has(e.id))])
+  await localStore.change<LocalCalendarEvent>(LOCAL_STORAGE_KEYS.calendarEvents, (rows) => [...localArr, ...rows.filter((e) => !readIds.has(e.id))], { account: userId })
 }

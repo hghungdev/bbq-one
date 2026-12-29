@@ -5,6 +5,7 @@ import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import { localStore } from '@/services/localFirst/localStore.service'
 import type { Note } from '@/types'
 import { assertSignedOut, getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMode'
+import { storeOpenedFor } from '@/services/localFirst/foreignStash'
 import { localNotesService } from '@/services/localFirst/localNotes.service'
 import { whileDeleting } from '@/services/localFirst/localStore.service'
 import {
@@ -38,6 +39,7 @@ export const notesService = {
 
   /** `id` do máy này đặt → thử lại sau khi mất phản hồi không đẻ thêm ghi chú (N8). */
   async create(note: Pick<Note, 'title' | 'folder_id' | 'tags'> & { id?: string }): Promise<Note> {
+    const startedFor = storeOpenedFor()
     if (await isAuthenticated()) {
       const userId = await getCurrentUserId()
       const { id, title, folder_id, tags } = note
@@ -45,6 +47,7 @@ export const notesService = {
     }
 
     // Local mode
+    assertSignedOut(startedFor)
     const local = await localNotesService.create(note)
     return { ...local, user_id: '' } as Note
   },

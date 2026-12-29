@@ -1,4 +1,5 @@
 import { CALENDAR_MAX_EVENTS_PER_DAY } from '@/constants/calendar'
+import { storeOpenedFor } from './foreignStash'
 import { localStore } from './localStore.service'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import type { LocalCalendarEvent } from '@/types/localFirst'
@@ -25,8 +26,8 @@ export const localCalendarEventsService = {
     return (await this.createMany([input]))[0]
   },
 
-  /** A4: cả chuỗi vào kho trong một lần ghi. */
-  async createMany(inputs: (CalendarEventCreateInput & { id?: string })[]): Promise<LocalCalendarEvent[]> {
+  /** A4: cả chuỗi vào kho trong một lần ghi. H12: `account` như localNotesService.create. */
+  async createMany(inputs: (CalendarEventCreateInput & { id?: string })[], account: string | null = storeOpenedFor()): Promise<LocalCalendarEvent[]> {
     const now = new Date().toISOString()
     const events = inputs.map((input): LocalCalendarEvent => ({
       id: input.id ?? crypto.randomUUID(),
@@ -46,7 +47,7 @@ export const localCalendarEventsService = {
       ...(input.series_id ? { series_id: input.series_id } : {}),
     }))
     const ids = new Set(events.map((e) => e.id))
-    await localStore.change<LocalCalendarEvent>(LOCAL_STORAGE_KEYS.calendarEvents, (rows) => [...rows.filter((e) => !ids.has(e.id)), ...events])
+    await localStore.change<LocalCalendarEvent>(LOCAL_STORAGE_KEYS.calendarEvents, (rows) => [...rows.filter((e) => !ids.has(e.id)), ...events], { account })
     return events
   },
 

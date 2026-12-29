@@ -97,7 +97,7 @@ export const useFoldersStore = defineStore('folders', () => {
     const out: Folder[] = []
     for (const f of back) {
       if (started !== signOuts || !(await notesService.isGone('folders', f.id))) continue
-      await localStore.pushItem(LOCAL_STORAGE_KEYS.folders, f)
+      await localStore.pushItem(LOCAL_STORAGE_KEYS.folders, f, { account: user.id })
       out.push({ ...f, user_id: '' } as Folder)
     }
     if (out.length > 0) scheduleAutoSync('secure-folder-back')

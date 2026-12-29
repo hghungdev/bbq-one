@@ -51,6 +51,7 @@ console.log('\nT2 — kho máy (CODE THẬT): thêm đủ 6, cái thứ 7 bị c
   const arr = []
   const L = load('src/services/localFirst/localCalendarEvents.service.ts', {
     '@/constants/calendar': C,
+    './foreignStash': { storeOpenedFor: () => null }, // H12
     './localStore.service': {
       localStore: {
         getArray: async () => arr.slice(),

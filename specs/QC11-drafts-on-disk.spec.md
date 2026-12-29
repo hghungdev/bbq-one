@@ -17,6 +17,7 @@
 | **Q7** (Writer, 11A rà mã) Chữ chỉ còn ở nháp mà ghi chú hoặc phần nội dung đó đã bị xóa ở máy khác → nháp bị bỏ | Thấy danh sách không có thì coi như xong | Hỏi máy chủ; đúng là không còn thì chữ vào hộp. Chính người dùng xóa ghi chú ở đây thì nháp đi theo |
 | **H7, tiếp** Tạo sự kiện, ghi chú, thư mục đúng lúc máy chủ bắt đầu đòi mã → báo "chưa lưu được" | Bị từ chối (42501) coi như lỗi hẳn | Giữ trên máy như khi mất mạng, hỏi mã, nhập xong thì gửi |
 | **B1** (11B; chỉ có ở `e036410`) Đăng nhập ngay tại tab Dấu trang, xóa một bản sao lưu, Hoàn tác → dòng không hiện lại | Bộ lọc tên chủ của H2 coi hàng của lúc chưa đăng nhập là của người khác | Hàng của lúc chưa đăng nhập theo người vừa đăng nhập |
+| **H12** (11A; **lộ chữ**. Lượt ghi muộn có từ các bản trước; sang tài khoản B thì chỉ từ 2.5.2, vì phần của lúc chưa đăng nhập nay theo người vào sau) A đăng xuất đúng lúc máy chủ đang trả lời một lượt gửi, một lượt tạo → chữ của A nằm trong kho khi không ai đăng nhập, B vào thì gửi lên dưới tên B | Lượt ghi hỏi "kho còn của A không" trước khi được khóa, hoặc không hỏi: service worker không biết mình đang ghi cho ai, cửa sổ thì đã quên trong lúc chờ | Người của lượt ghi được chụp **trước khi chờ**, và hỏi lại **trong khóa**: kho đã sang tay thì vào ngăn của người đó. Test: `specs/QC11-late-writes.test.mjs` |
 | Writer tự tìm: vừa đăng xuất, kho chưa cất xong mà mở tab Dấu trang → bản sao lưu chưa gửi của A có thể hiện như của khách | | Kho chưa cất xong thì chưa hiện; cất xong nạp lại |
 
 ## Cách làm
@@ -24,6 +25,7 @@
 - `services/noteDraft.service.ts`: `saveNoteDraft` ghi cả hai nơi (`bbqone_held_drafts` trên đĩa), `clearNoteDraft` gỡ cả hai. Nháp chờ mở khóa thư mục (A3) mang dấu `waiting`: đăng xuất không xóa. Đổi khóa thư mục thì bản trên đĩa cũng được mã hóa lại, không đè bản mới hơn.
 - **Không đưa thêm chữ đọc được xuống đĩa so với trước:** thư mục bảo mật và tài khoản mã hóa ghi bản mã; thư mục thường của tài khoản không mã hóa thì ghi chú đó vốn đã nằm trên đĩa. Chưa biết tài khoản có mã hóa không (`notes.plainMayStay()` = false) thì nháp chữ thường chỉ ở bộ nhớ phiên như cũ.
 - Người dùng chọn đăng xuất (đã được hỏi nếu còn chữ chưa lưu): `dropDraftsAtSignOut()` gỡ nháp của họ khỏi đĩa. Nháp của tài khoản khác ở lại.
+- **H12, một chỗ chung:** `localStore.change / pushItem(…, { account, ifCached })` → `changeLate`. `account` là người mà việc này bắt đầu cho (lượt gửi: `userId`; cửa sổ: `storeOpenedFor()` lúc bấm). `ifCached`: hỏi "hàng còn không" và ghi trong một lần giữ khóa. Tạo mới mà phiên mất giữa chừng: `assertSignedOut(startedFor)` báo hết phiên, không coi là khách đang tạo. Bản cất vào hộp xung đột: tên chủ chốt lúc gọi. **Thêm một lượt ghi kho sau khi chờ máy chủ thì phải truyền `account`.**
 - Khung soạn ghi chú không dựng lại khi đổi người: nó còn phải làm nốt việc cho người vừa ra và đã tự dọn chữ của mình (QC10 E2, S1).
 
 ## Giới hạn còn lại

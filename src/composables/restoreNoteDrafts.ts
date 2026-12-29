@@ -64,7 +64,7 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
       if (!folders.folders.some((f) => f.id === folderId)) {
         // Q3: thư mục bị xóa ở máy khác trước khi ghi chú này lên được → không còn chỗ tạo, nhưng chữ thì không được bỏ. S3: của thư mục bảo mật thì để yên ở nháp, dạng bản mã.
         if (loaded !== 'yes' || !folderId || folders.isSecureFolder(folderId) || !(await notesService.isGone('folders', folderId))) return false
-        await notes.keepWholeNote(d.noteId, d.bodyId!, title, content)
+        await notes.keepWholeNote(d.noteId, d.bodyId!, title, content, d.account || undefined)
         return true
       }
       // Lượt trước có thể vừa kịp tạo trên máy chủ với tên gõ dở → nhận lại đúng hàng đó rồi sửa tên.
@@ -74,18 +74,18 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
       // Đã lên được máy chủ một phần. Có nơi khác viết tiếp vào đó rồi thì không đụng, chỉ cất bản của mình.
       const written = notes.bodiesForNote(d.noteId).find((b) => !textCovers(content, b.content))
       if (written) {
-        await keepMine('note_body', written, folderId, content)
+        await keepMine(d, 'note_body', written, folderId, content)
         return true
       }
       if (loaded === 'no' && !notes.bodies.some((b) => b.id === d.bodyId)) return false
       if (note.title !== title) {
         // Tên gõ dở mà chính lượt trước đã gửi thì viết tiếp; nơi khác đặt lại rồi thì giữ tên đó.
         if (textCovers(title, note.title) || (await sentBefore('notes', note, d))) await notes.takeText('note', d.noteId, title)
-        else await keepMine('note', note, folderId, title)
+        else await keepMine(d, 'note', note, folderId, title)
       }
       const body = notes.bodies.find((b) => b.id === d.bodyId)
       if (body && content !== '' && !textCovers('', body.content) && !(await continuesFrom(body, content, d)) && !shouldApplyDraft(d, body)) {
-        if (!textCovers(body.content, content)) await keepMine('note_body', body, folderId, content)
+        if (!textCovers(body.content, content)) await keepMine(d, 'note_body', body, folderId, content)
         return true
       }
     }
@@ -97,8 +97,8 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
   // Ghi chú không còn: tải xong mà không thấy, và máy chủ nói đúng là không có. Q7: chữ của nháp vào "Xung đột đồng bộ", không im lặng bỏ.
   if (!note) {
     if (loaded !== 'yes' || !(await notesService.isGone('notes', d.noteId))) return false
-    if (d.kind === 'title') await keepMine('note', { id: d.noteId } as Note, folderId, (await open(d.title)).trim())
-    else await keepMine('note_body', { id: d.bodyId, note_id: d.noteId, label: '' } as NoteBody, folderId, await open(d.content))
+    if (d.kind === 'title') await keepMine(d, 'note', { id: d.noteId } as Note, folderId, (await open(d.title)).trim())
+    else await keepMine(d, 'note_body', { id: d.bodyId, note_id: d.noteId, label: '' } as NoteBody, folderId, await open(d.content))
     return true
   }
 
@@ -107,14 +107,14 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
     if (title === '' || title === note.title) return true
     // Tên đã được nơi khác đổi → tôn trọng bản đó, cất tên gõ dở. Tên mà chính cửa sổ kia vừa gửi thì không phải nơi khác.
     if ((await open(d.base)) === note.title || (await sentBefore('notes', note, d))) await notes.takeText('note', note.id, title)
-    else await keepMine('note', note, folderId, title)
+    else await keepMine(d, 'note', note, folderId, title)
     return true
   }
 
   const body = notes.bodies.find((b) => b.id === d.bodyId)
   if (!body) {
     if (loaded !== 'yes' || !(await notesService.isGone('note_bodies', d.bodyId!))) return false
-    await keepMine('note_body', { id: d.bodyId, note_id: d.noteId, label: '' } as NoteBody, folderId, await open(d.content))
+    await keepMine(d, 'note_body', { id: d.bodyId, note_id: d.noteId, label: '' } as NoteBody, folderId, await open(d.content))
     return true
   }
   if (isEncryptedEnvelope(body.content)) return false
@@ -123,7 +123,7 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
   const sameBase = d.base !== undefined && (await open(d.base)) === body.content
   const continues = sameBase || (await continuesFrom(body, content, d))
   if (!continues && !shouldApplyDraft(d, body)) {
-    if (!textCovers(body.content, content)) await keepMine('note_body', body, folderId, content)
+    if (!textCovers(body.content, content)) await keepMine(d, 'note_body', body, folderId, content)
     return true
   }
   // R3: nháp gõ sau nhưng chưa từng thấy bản này (máy khác vừa viết) → cất bản đó rồi mới thay.
@@ -146,10 +146,10 @@ async function sentBefore(table: 'notes' | 'note_bodies', row: Note | NoteBody, 
 }
 
 /** Bản trong kho mới hơn nháp → giữ bản đó, cất chữ của nháp vào "Xung đột đồng bộ". Không cất được thì ném: nháp phải ở lại. */
-async function keepMine(kind: 'note' | 'note_body', row: Note | NoteBody, folderId: string | null, text: string): Promise<void> {
+async function keepMine(d: NoteDraft, kind: 'note' | 'note_body', row: Note | NoteBody, folderId: string | null, text: string): Promise<void> {
   const seal = useNotesStore().sealerFor(folderId)
   if (text === '') return
   if (!seal) throw new Error('Folder locked')
   const sealed = kind === 'note' ? { ...row, title: await seal(text) } : { ...row, label: await seal((row as NoteBody).label), content: await seal(text) }
-  if (!(await stashConflictBackup(kind, sealed))) throw new Error('Not kept')
+  if (!(await stashConflictBackup(kind, sealed, 'mine', d.account || undefined))) throw new Error('Not kept')
 }

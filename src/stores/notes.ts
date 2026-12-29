@@ -613,10 +613,11 @@ export const useNotesStore = defineStore('notes', () => {
     const edited = (r: Note | NoteBody): boolean => !!r.synced_at && isRowDirty(r)
     const mine = { notes: notes.value.filter((n) => inFolder.has(n.id) && edited(n)), bodies: bodies.value.filter((b) => inFolder.has(b.note_id) && edited(b)) }
     if (mine.notes.length + mine.bodies.length === 0) return
+    const owner = storeOpenedFor()
     const [freshNotes, freshBodies] = await withTimeout(Promise.all([notesService.getAll(), noteBodiesService.getAll()]), NETWORK_LOAD_MS, 'Load notes timed out')
     const keep = async (table: 'notes' | 'note_bodies', own: Note | NoteBody, theirs: Note | NoteBody | undefined, next: string): Promise<void> => {
       if (!theirs || theirs.updated_at === own.synced_at || (await knewBefore(table, own.id, theirs))) return
-      await keepOverwritten(table === 'notes' ? 'note' : 'note_body', { ...theirs }, folderId, next, [])
+      await keepOverwritten(table === 'notes' ? 'note' : 'note_body', { ...theirs }, folderId, next, [], owner)
     }
     for (const n of mine.notes) await keep('notes', n, freshNotes.find((x) => x.id === n.id), n.title)
     for (const b of mine.bodies) await keep('note_bodies', b, freshBodies.find((x) => x.id === b.id), b.content)
@@ -641,10 +642,10 @@ export const useNotesStore = defineStore('notes', () => {
   }
 
   /** Q3 (QC11): ghi chú không còn chỗ để tạo → cả tên lẫn nội dung thành một bản trong "Xung đột đồng bộ". Không cất được thì ném. */
-  async function keepWholeNote(noteId: string, bodyId: string, title: string, content: string): Promise<void> {
+  async function keepWholeNote(noteId: string, bodyId: string, title: string, content: string, owner: string | null = storeOpenedFor()): Promise<void> {
     const seal = sealerFor(null)
     if (!seal) throw new Error('Account locked')
-    if (!(await stashConflictBackup('note_body', { id: bodyId, note_id: noteId, label: '', content: await seal(`<p>${escapeHtml(title)}</p>${content}`) }))) throw new Error('Not kept')
+    if (!(await stashConflictBackup('note_body', { id: bodyId, note_id: noteId, label: '', content: await seal(`<p>${escapeHtml(title)}</p>${content}`) }, 'mine', owner))) throw new Error('Not kept')
   }
 
   /**
@@ -666,7 +667,8 @@ export const useNotesStore = defineStore('notes', () => {
         // H10: bản mã của thư mục bảo mật đã bị xóa, mà máy này không biết thư mục đó (kho của bản ≤ 2.5.1 không giữ lại) → không mở được, nhưng phải nói ra chứ không giấu trong kho.
         if (sealed) {
           const parts = [['note', { ...note, title }], ...bodiesForNote(note.id).map((b) => ['note_body', { ...b, folder_id: note.folder_id }])] as ['note' | 'note_body', object][]
-          for (const [kind, row] of parts) if (!(await stashConflictBackup(kind, row))) throw new Error('Not kept')
+          const owner = storeOpenedFor()
+          for (const [kind, row] of parts) if (!(await stashConflictBackup(kind, row, 'mine', owner))) throw new Error('Not kept')
         } else await keepWholeNote(note.id, bodiesForNote(note.id)[0]?.id ?? note.id, title, texts.join(''))
         if (activeNoteId.value === note.id) selectNote(null)
         // Chỉ gỡ khỏi máy này. Không gọi lệnh xóa của máy chủ: nhỡ kết luận sai thì bản trên đó vẫn còn.
@@ -691,6 +693,8 @@ export const useNotesStore = defineStore('notes', () => {
     folderId: string | null,
     next: string,
     seen: (string | undefined)[],
+    /** H12: hàng này của ai — chụp trước khi chờ máy chủ. */
+    owner: string | null = storeOpenedFor(),
   ): Promise<void> {
     const field = kind === 'note' ? 'title' : 'content'
     const raw = String(row[field] ?? '')
@@ -705,7 +709,7 @@ export const useNotesStore = defineStore('notes', () => {
       if (!seal) return
       sealed[k] = await seal(v)
     }
-    await stashConflictBackup(kind, sealed, 'theirs')
+    await stashConflictBackup(kind, sealed, 'theirs', owner)
   }
 
   /**
@@ -788,6 +792,7 @@ export const useNotesStore = defineStore('notes', () => {
     }
     const holdLocal = folder?.is_secure ? secure.isUndecided(folderId) : holdWritesLocal()
     const started = signOuts
+    const account = storeOpenedFor() // H12: hai lượt ghi ở dưới cách nhau và cách chỗ kiểm một nhịp chờ
     let note: Note
     let bodyRow: NoteBody
     let createdOffline = false
@@ -824,13 +829,13 @@ export const useNotesStore = defineStore('notes', () => {
         title,
         folder_id: folderId,
         tags: [],
-      })
+      }, account)
       const localBody = await localNoteBodiesService.create(localNote.id, {
         id: ids.body,
         label: bodyLabel,
         content: bodyContent,
         position: 0,
-      })
+      }, account)
       note = { ...localNote, user_id: '' } as Note
       bodyRow = { ...localBody, user_id: '' } as NoteBody
       createdOffline = true
@@ -881,6 +886,7 @@ export const useNotesStore = defineStore('notes', () => {
     if (!prev) return
     const nextTitle = updates.title
     const startedAt = new Date().toISOString()
+    const owner = storeOpenedFor()
     if (nextTitle !== undefined && base !== undefined && prev.title !== base) {
       await keepOverwritten('note', { ...prev }, prev.folder_id, nextTitle, [base])
     }
@@ -920,7 +926,7 @@ export const useNotesStore = defineStore('notes', () => {
         retryOnConflictWithServerState: true,
         beforeOverwrite: async (fresh) => {
           await refuseUnknownKey(folderId, fresh.title)
-          if (nextTitle !== undefined) await keepOverwritten('note', fresh, prev.folder_id, nextTitle, [base, prev.title])
+          if (nextTitle !== undefined) await keepOverwritten('note', fresh, prev.folder_id, nextTitle, [base, prev.title], owner)
         },
       })
       const merged: Note = { ...prev, ...data }
@@ -1014,6 +1020,7 @@ export const useNotesStore = defineStore('notes', () => {
     const folderId = note?.folder_id ?? null
     const nextContent = updates.content
     const startedAt = new Date().toISOString()
+    const owner = storeOpenedFor()
     if (nextContent !== undefined && base !== undefined && prev.content !== base) {
       await keepOverwritten('note_body', { ...prev }, folderId, nextContent, [base])
     }
@@ -1059,7 +1066,7 @@ export const useNotesStore = defineStore('notes', () => {
         retryOnConflictWithServerState: true,
         beforeOverwrite: async (fresh) => {
           await refuseUnknownKey(folderId, fresh.content)
-          if (nextContent !== undefined) await keepOverwritten('note_body', fresh, folderId, nextContent, [base, prev.content])
+          if (nextContent !== undefined) await keepOverwritten('note_body', fresh, folderId, nextContent, [base, prev.content], owner)
         },
       })
       const merged: NoteBody = { ...prev, ...data }

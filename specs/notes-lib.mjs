@@ -27,7 +27,16 @@ const area = () => {
 export const local = area(), session = area()
 globalThis.chrome = { storage: { local, session, onChanged: { addListener() {}, removeListener() {} } }, runtime: { sendMessage: async () => {} }, alarms: { create() {}, clear() {} } }
 export const locks = new Set()
-Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true, locks: { request: (name, a, b) => { const fn = b ?? a; locks.add(name); const run = Promise.resolve(fn({ name })), free = () => locks.delete(name); run.then(free, free); return run }, query: async () => ({ held: [...locks].map((name) => ({ name })) }) } } })
+/** Khóa có loại trừ nhau, xếp hàng, như Chrome (khóa kế tiếp được cấp ở một nhịp sau, khi nơi vừa nhả đã chạy tiếp)? Mặc định không: nhiều ca chen việc vào giữa lúc đang giữ khóa. */
+export const lockMode = { real: false }
+const lastOf = new Map(), nextTick = () => new Promise((r) => setTimeout(r, 0))
+const queued = (name, fn, ifAvailable) => {
+  if (ifAvailable && locks.has(name)) return Promise.resolve(fn(null))
+  const run = (lastOf.get(name) ?? Promise.resolve()).then(() => { locks.add(name); return fn({ name }) }), free = () => { locks.delete(name); return nextTick() }
+  lastOf.set(name, run.then(free, free))
+  return run
+}
+Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true, locks: { request: (name, a, b) => { const fn = b ?? a; if (lockMode.real) return queued(name, fn, b && a?.ifAvailable); locks.add(name); const run = Promise.resolve(fn({ name })), free = () => locks.delete(name); run.then(free, free); return run }, query: async () => ({ held: [...locks].map((name) => ({ name })) }) } } })
 
 // ── máy chủ giả: bảng + hai RPC có so giờ như 014_optimistic_update_guard.sql ─────────────────────────────────────
 /** `clock` → giờ máy chủ (mặc định chậm hơn máy này) · `fail(op)` → lỗi, máy chủ không nhận · `lose(op)` → máy chủ NHẬN nhưng mất trả lời · `during(op)` → chạy xen vào giữa lượt. */ // `late` → xem bbq_rekey_secure_folder
@@ -109,7 +118,10 @@ const supabase = {
 /** Mỗi lần gọi = một cửa sổ mới (module nạp lại từ đầu, chung chrome.storage). */
 export function openWindow() {
   const cache = new Map()
+  // Mỗi cửa sổ một pinia: `useXStore()` gọi trong code của cửa sổ nào thì ra store của cửa sổ đó, dù cửa sổ khác mở sau.
+  const pinia = req('pinia').createPinia(), defineStore = (...a) => { const use = req('pinia').defineStore(...a); return Object.assign((p) => use(p ?? pinia), use) }
   const mocks = {
+    pinia: { ...req('pinia'), defineStore },
     '@/services/supabase': { supabase }, './supabase': { supabase }, 'src/services/supabase.ts': { supabase },
     '@/services/mfa.service': { mfaService: { isPending: async () => !!srv.mfa, pendingIn: () => !!srv.mfa, levelIn: () => (srv.totp ? 'aal1' : 'aal2'), currentLevel: async () => (srv.totp ? 'aal1' : 'aal2'), onHidden: null, hidesRows: async () => { if (srv.totp === 'lỗi mạng') throw new Error('Failed to fetch'); return !!srv.totp }, listVerifiedTotp: async () => { if (srv.totp === 'lỗi mạng') throw new Error('Failed to fetch'); return srv.totp ? [{ id: 't' }] : [] } } },
     '@/services/supabaseAuthRecovery.service': { recoverSupabaseAuthFromStaleSession: async () => {} },
@@ -133,7 +145,7 @@ export function openWindow() {
     }, mod, mod.exports)
     return mod.exports
   }
-  req('pinia').setActivePinia(req('pinia').createPinia())
+  req('pinia').setActivePinia(pinia)
   const st = (n, f) => load(`src/stores/${n}.ts`)[f]()
   const w = { load, notes: st('notes', 'useNotesStore'), folders: st('folders', 'useFoldersStore'), secure: st('secureFolder', 'useSecureFolderStore'), account: st('accountCrypto', 'useAccountCryptoStore'), marks: st('bookmarks', 'useBookmarksStore'), auth: st('auth', 'useAuthStore'), drafts: load('src/services/noteDraft.service.ts'), restore: load('src/composables/restoreNoteDrafts.ts').restoreNoteDrafts, conflict: load('src/utils/syncConflict.ts'), sync: load('src/services/sync.service.ts').syncService, calendar: st('calendarEvents', 'useCalendarEventsStore'), crypto: load('src/utils/secureCrypto.ts') }
   w.signIn = (id) => { srv.user = id; w.auth.session = id ? { user: { id } } : null; w.auth.user = id ? { id } : null; w.account.fetched = !!id; w.drafts.setDraftAccount(id ?? ''); local.m.set('bbq_auth_logged_in', !!id); if (id) local.m.set('bbqone_data_owner_user_id', id) }
@@ -142,7 +154,7 @@ export function openWindow() {
 export const T = '2026-12-01T00:00:00.000Z'
 export const folder = (o = {}) => ({ id: 'F', user_id: 'A', name: 'Việc', position: 0, is_secure: false, secure_salt: null, pbkdf2_iterations: 600000, secure_verifier_enc: null, created_at: T, updated_at: T, ...o })
 export async function reset({ signedIn = 'A', secure = null } = {}) {
-  local.m.clear(); session.m.clear(); locks.clear(); srv.hide = srv.totp = srv.late = srv.fail = srv.lose = srv.twice = srv.during = srv.clock = null; srv.log = []; srv.calendar_events = []; srv.bookmark_backups = []
+  local.m.clear(); session.m.clear(); locks.clear(); lockMode.real = false; lastOf.clear(); srv.hide = srv.totp = srv.late = srv.fail = srv.lose = srv.twice = srv.during = srv.clock = null; srv.log = []; srv.calendar_events = []; srv.bookmark_backups = []
   srv.folders = [folder(secure ?? {})]
   srv.notes = ['A', 'B'].map((x) => ({ id: `n${x}`, user_id: 'A', folder_id: 'F', title: `Tên ${x}`, tags: [], created_at: T, updated_at: T, synced_at: T }))
   srv.note_bodies = ['A', 'B'].map((x) => ({ id: `b${x}`, user_id: 'A', note_id: `n${x}`, label: '', content: `<p>gốc ${x}</p>`, position: 0, created_at: T, updated_at: T, synced_at: T }))

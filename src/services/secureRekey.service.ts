@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
-import { getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMode'
+import { assertSignedOut, getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMode'
+import { storeOpenedFor } from '@/services/localFirst/foreignStash'
 import { keyChangeDone, keyChangeRefused, noteKeyChange } from '@/services/localFirst/folderKeyChanges'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import type { Folder } from '@/types'
@@ -109,6 +110,7 @@ async function folderOnServer(id: string): Promise<Folder | null | undefined> {
 
 export const secureRekeyService = {
   async apply(p: RekeyPayload): Promise<RekeyResult> {
+    const startedFor = storeOpenedFor()
     if (await isAuthenticated()) {
       const owner = await getCurrentUserId()
       await noteKeyChange(owner, p)
@@ -137,6 +139,7 @@ export const secureRekeyService = {
       await keyChangeDone(owner, p)
       return data as RekeyResult
     }
+    assertSignedOut(startedFor)
     return applyLocal(p)
   },
 }

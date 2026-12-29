@@ -40,9 +40,10 @@ export async function isAuthenticated(): Promise<boolean> {
 /**
  * D3: phiên vừa mất (cửa sổ khác đăng xuất) mà cửa sổ này còn mở kho của tài khoản → chưa phải chế độ chưa đăng nhập. Báo "hết phiên" để nơi gọi giữ lần sửa trên máy như khi
  * mất mạng, thay vì đi tìm hàng trong kho của lúc chưa đăng nhập rồi báo không có.
+ * H12: `startedFor` = storeOpenedFor() lúc bắt đầu, trước khi chờ gì: người đó ra hẳn trong lúc chờ thì cũng là hết phiên, không phải khách đang tạo.
  */
-export function assertSignedOut(): void {
-  if (storeOpenedFor() !== null) throw new Error('Not authenticated')
+export function assertSignedOut(startedFor: string | null = null): void {
+  if (startedFor !== null || storeOpenedFor() !== null) throw new Error('Not authenticated')
 }
 
 /** T1: phiên lúc này còn đúng là của người này? (đổi tài khoản giữa lượt đồng bộ → dừng, không gửi hàng của người trước bằng phiên của người sau) */

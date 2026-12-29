@@ -333,6 +333,7 @@ export async function pushLocalToCloud(
   if (result.errors.length === 0) {
     // Chỉ xóa entry đã push thành công — entry mới ghi mid-push vẫn còn để retry
     await _clearSyncedEntries(
+      userId,
       syncedFolderIds,
       syncedNoteIds,
       syncedBodyIds,
@@ -342,6 +343,7 @@ export async function pushLocalToCloud(
   } else {
     // Partial success → giữ lại entry lỗi, xóa entry đã sync thành công
     await _clearSyncedEntries(
+      userId,
       syncedFolderIds,
       syncedNoteIds,
       syncedBodyIds,
@@ -356,6 +358,7 @@ export async function pushLocalToCloud(
 
 /** Xóa riêng lẻ các entry đã sync thành công, giữ lại entry lỗi để retry sau */
 async function _clearSyncedEntries(
+  account: string,
   folderIds: Set<string>,
   noteIds: Set<string>,
   bodyIds: Set<string>,
@@ -364,7 +367,7 @@ async function _clearSyncedEntries(
 ): Promise<void> {
   const keys = LOCAL_STORAGE_KEYS
   for (const [key, sent] of [[keys.folders, folderIds], [keys.notes, noteIds], [keys.noteBodies, bodyIds], [keys.bookmarks, bookmarkIds], [keys.calendarEvents, calendarIds]] as const) {
-    if (sent.size > 0) await localStore.change<{ id: string }>(key, (rows) => rows.filter((r) => !sent.has(r.id)))
+    if (sent.size > 0) await localStore.change<{ id: string }>(key, (rows) => rows.filter((r) => !sent.has(r.id)), { account })
   }
 }
 

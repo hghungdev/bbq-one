@@ -113,6 +113,7 @@ const localStoreMod = loadTsModule(
     '@/types/localFirst': typesLocalFirst,
     '@/utils/webLock': loadTsModule(path.join(ROOT, 'src', 'utils', 'webLock.ts')),
     '@/services/localFirst/foreignStash': loadTsModule(path.join(ROOT, 'src', 'services', 'localFirst', 'foreignStash.ts'), { '@/types/localFirst': typesLocalFirst, '@/constants/storage': constants }), // QC9
+    './cachedEdits': { readCachedRows: async () => new Map() }, // H12
   },
 )
 
