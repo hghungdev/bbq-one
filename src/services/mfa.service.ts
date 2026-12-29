@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
+import { withTimeout } from '@/utils/withTimeout'
 
 /**
  * S2: xác thực 2 bước TOTP (tùy chọn). Phiên `aal1` của tài khoản đã có factor xác minh = CHƯA đăng nhập xong — máy chủ
@@ -25,6 +26,8 @@ function svgDataUrl(qr: string): string {
 function fail(error: { message?: string } | null, fallback: string): never {
   throw new Error(error?.message || fallback)
 }
+
+const ASK_MS = 8_000
 
 /** Nhiều hàng cùng hỏi một lúc thì chỉ hỏi máy chủ một lần. */
 let hiddenAsk: { at: number; answer: Promise<boolean> } = { at: 0, answer: Promise.resolve(false) }
@@ -85,7 +88,8 @@ export const mfaService = {
 
   /** Factor TOTP đã xác minh (gọi máy chủ — thấy cả 2FA vừa bật ở máy khác). */
   async listVerifiedTotp(): Promise<{ id: string }[]> {
-    const { data, error } = await supabase.auth.mfa.listFactors()
+    // Có hạn chờ: gửi nền giữ khóa đồng bộ trong lúc hỏi, câu hỏi treo thì mọi thứ chờ gửi treo theo.
+    const { data, error } = await withTimeout(supabase.auth.mfa.listFactors(), ASK_MS, '2-step status timed out')
     if (error || !data) fail(error, 'Could not load 2-step verification status')
     return data.totp.map((f) => ({ id: f.id }))
   },

@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import { NET, check, local, locks, openWindow, read, reset, result, section, session, srv, ts } from './notes-lib.mjs'
 
 /** Nạp một mô-đun mà notes-lib giả sẵn, bằng mã thật (không gọi máy chủ). */
-const realModule = (file) => { const mod = { exports: {} }; new Function('require', 'module', 'exports', ts.transpileModule(read(file), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)((s) => (s.endsWith('supabase') ? { supabase: {} } : createRequire(import.meta.url)(s)), mod, mod.exports); return mod.exports }
+const realModule = (file) => { const mod = { exports: {} }; new Function('require', 'module', 'exports', ts.transpileModule(read(file), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)((s) => (s.endsWith('supabase') ? { supabase: {} } : s.endsWith('withTimeout') ? { withTimeout: (p) => p } : createRequire(import.meta.url)(s)), mod, mod.exports); return mod.exports }
 
 const OWNER = 'bbqone_data_owner_user_id', MARK = 'bbqone_account_rows', STASH = 'bbqone_foreign_stash_v1', OLD = 'bbqone_old_rows', FLAG = 'bbq_auth_logged_in', BACKUPS = 'bbqone_conflict_backups'
 const TABLES = ['folders', 'notes', 'note_bodies', 'calendar_events'], server = () => JSON.stringify(TABLES.map((t) => srv[t]))

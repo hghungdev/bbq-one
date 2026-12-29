@@ -154,7 +154,7 @@ const storageConsts = { BBQ_AUTH_LOGGED_IN_KEY: LOGGED }
 
 // ── T1 mfa.service ─────────────────────────────────────────────────────────────────────────────────────────────────
 console.log('T1 — services/mfa.service.ts (CODE THẬT)')
-const MFA = tryLoad('src/services/mfa.service.ts', { './supabase': { supabase }, '@/services/supabase': { supabase } })
+const MFA = tryLoad('src/services/mfa.service.ts', { './supabase': { supabase }, '@/services/supabase': { supabase }, '@/utils/withTimeout': { withTimeout: (p) => p } })
 const svc = MFA.mfaService
 if (!svc) {
   check('S2.0 mfa.service load được', false, MFA.__error)
