@@ -172,6 +172,7 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
     events.value = []
     lastOnDisk.clear()
     rowsOwner.forget()
+    loadError.value = null
   }
 
   async function loadAll(signedOut = false): Promise<void> {

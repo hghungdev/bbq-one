@@ -28,7 +28,6 @@
 
 ## Giới hạn còn lại
 
-- **Đã đăng xuất từ trước khi nâng cấp** mà kho còn thứ chưa từng lên máy chủ: thứ đó vẫn hiện tới lần đăng nhập kế tiếp, và đi theo tài khoản đăng nhập gần nhất. Bản cũ không ghi của ai; giấu đi thì người chỉ dùng app không đăng nhập sẽ
-  tưởng mất hết dữ liệu.
+- ~~Đã đăng xuất từ trước khi nâng cấp mà kho còn thứ chưa từng lên máy chủ~~: không nhận giới hạn này nữa, đã sửa ở `QC10-old-store.spec.md`.
 - **N5** máy khác chỉ đổi mật khẩu, ở đây có chữ chưa gửi: gõ mật khẩu cũ xong, chữ có thể nằm trong hộp xung đột thay vì trong ghi chú. Máy chủ chỉ giữ bản mã nên app không biết chắc nội dung ở máy kia có đổi hay không → để người dùng chọn.
 - Quên mật khẩu cũ thì phần chữ viết bằng khóa cũ không ai mở được.

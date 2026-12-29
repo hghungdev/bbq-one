@@ -201,6 +201,17 @@ export const en = {
   'secureFolder.formerSkipMessage': 'The text locked with the old password on this device can never be recovered. Your other notes are not affected.',
   'secureFolder.err.rekeyStale': 'This folder just changed on another device — nothing was changed here. Unlock it again and retry.',
 
+  // ── QC10: data from before the update whose writer is unknown ──
+  'oldRows.kept': 'Older data is still kept on this device. To get it back, sign in to the account used here before the update.',
+  'oldRows.signIn': 'Sign in',
+  'oldRows.offer': 'This device still has {n} item(s) written before the update that are not in any account.',
+  'oldRows.take': 'Get them back…',
+  'oldRows.askTitle': 'Move {n} older item(s) into this account?',
+  'oldRows.ask': 'They were written on this device from {from} to {to}. The old version did not record who wrote them, so if other people use this device, some may be theirs.',
+  'oldRows.askDay': 'They were written on this device on {from}. The old version did not record who wrote them, so if other people use this device, some may be theirs.',
+  'oldRows.confirm': 'Move to this account',
+  'oldRows.settingsTitle': 'Older data on this device',
+
   // ── Encrypted account (S2C1) ──
   'account.settingsTitle': 'Encrypted account',
   'account.titleUnlock': 'Unlock notes',

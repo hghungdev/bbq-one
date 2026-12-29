@@ -421,7 +421,10 @@ export const useNotesStore = defineStore('notes', () => {
     lastOnDisk.clear()
     forgetTyped()
     rowsOwner.forget()
+    loadError.value = null
   }
+  /** Đổi mỗi lần có người đăng xuất hoặc đổi người: việc bắt đầu ở phiên trước thì không còn được hiện gì hay ghi gì. */
+  const sessionMark = (): number => signOuts
 
   /** Trả true = danh sách đang có là đủ và mới. False = mất mạng, máy chủ lỗi, hoặc lượt này bị bỏ vì vừa đăng xuất / đổi tài khoản. */
   async function loadAll(signedOut = false): Promise<boolean> {
@@ -1413,6 +1416,7 @@ export const useNotesStore = defineStore('notes', () => {
     setFilterTag,
     loadAll,
     forgetRows,
+    sessionMark,
     hydrateFromCache,
     newNote,
     startNewNote,

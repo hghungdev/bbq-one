@@ -8,6 +8,9 @@ import {
   restoreBookmarks,
   settleBookmarkRestore,
 } from '@/services/bookmarkRestore.service'
+import { authService } from '@/services/auth.service'
+import { STORE_OWNER_KEYS, storeOwner } from '@/services/localFirst/foreignStash'
+import { settleOldStore } from '@/services/localFirst/oldStore.service'
 import { syncService } from '@/services/sync.service'
 import {
   hasPendingSyncWork,
@@ -138,6 +141,7 @@ chrome.runtime.onInstalled.addListener((details) => {
   void bootstrapBookmarkBaseline()
   installOpenAppContextMenu()
   if (details.reason === 'install' || details.reason === 'update') {
+    void settleOldStore().catch((e: unknown) => console.warn('[BBQOne] Old store not settled:', e))
     void chrome.storage.local.remove([...LEGACY_KEYS_TO_REMOVE])
   }
 })
@@ -302,19 +306,26 @@ const OMNIBOX_KEYS: string[] = [
   LOCAL_STORAGE_KEYS.folders,
   UI_LANG_KEY,
   BBQ_OMNIBOX_MODE_KEY,
+  BBQ_AUTH_LOGGED_IN_KEY,
+  ...STORE_OWNER_KEYS,
 ]
 let omniboxData: Promise<OmniboxData> | null = null
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && Object.keys(changes).some((k) => OMNIBOX_KEYS.includes(k))) omniboxData = null
+  // 'sb-…' trong kho phiên = phiên đăng nhập.
+  if (Object.keys(changes).some((k) => (area === 'local' ? OMNIBOX_KEYS.includes(k) : area === 'session' && k.startsWith('sb-')))) omniboxData = null
 })
 
 function loadOmniboxData(): Promise<OmniboxData> {
   if (omniboxData) return omniboxData
   const loading = (async (): Promise<OmniboxData> => {
+    await settleOldStore() // QC10: vừa nâng cấp mà gõ `bbq …` trước khi mở app
     const r = await chrome.storage.local.get(OMNIBOX_KEYS)
+    // QC10: tắt Chrome là hết phiên, nhưng kho chỉ được cất đi khi mở app → trong lúc đó không gợi ý chữ của người đã hết phiên cho ai đang ngồi máy.
+    const owner = storeOwner(r)
+    const signedOut = typeof owner === 'string' && owner !== '' && (await authService.storedUserId()) !== owner
     const pick = <T>(cached: unknown, local: unknown): T[] =>
-      (Array.isArray(cached) ? cached : Array.isArray(local) ? local : []) as T[]
+      (signedOut ? [] : Array.isArray(cached) ? cached : Array.isArray(local) ? local : []) as T[]
     return {
       notes: pick<Note>(r[NOTES_CACHE_KEY], r[LOCAL_STORAGE_KEYS.notes]),
       bodies: pick<NoteBody>(r[NOTE_BODIES_CACHE_KEY], r[LOCAL_STORAGE_KEYS.noteBodies]),

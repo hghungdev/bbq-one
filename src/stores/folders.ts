@@ -52,10 +52,11 @@ export const useFoldersStore = defineStore('folders', () => {
     const owner = storeOwner(cached)
     if (rowsOwner.foreign(owner, useAuthStore().user?.id)) return forgetRows()
     rowsOwner.took(owner)
-    const raw = readCachedArray<Folder>(cached[FOLDERS_CACHE_KEY])
-    if (raw && raw.length > 0) {
-      folders.value = raw
-    }
+    const raw = readCachedArray<Folder>(cached[FOLDERS_CACHE_KEY]) ?? []
+    // QC10: thư mục vừa được trả về từ phần đã cất chỉ nằm trong kho chờ gửi; máy chủ chưa trả lời thì ghi chú trong đó cũng phải thấy được.
+    const cachedIds = new Set(raw.map((f) => f.id))
+    const all = [...raw, ...(await waitingToBeSent()).filter((f) => !cachedIds.has(f.id))]
+    if (started === signOuts && all.length > 0) folders.value = all
   }
 
   /** U43: tăng mỗi lần đăng xuất — lượt tải bắt đầu trước đó mà về muộn thì bỏ. */
@@ -68,6 +69,7 @@ export const useFoldersStore = defineStore('folders', () => {
     folders.value = []
     activeFolderId.value = null
     rowsOwner.forget()
+    loadError.value = null
   }
 
   /**

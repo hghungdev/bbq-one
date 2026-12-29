@@ -160,6 +160,15 @@ export async function claimConflictBackups(owner: string): Promise<void> {
   })
 }
 
+/** Tên giả cho bản cất đi cùng phần cũ chưa rõ của ai: không khớp người xem nào nên không hiện ra (localFirst/oldStore.service.ts). */
+export const OLD_ROWS_OWNER = '?'
+export async function renameConflictOwner(from: string, to: string): Promise<void> {
+  await withWebLock(CONFLICT_BACKUPS_LOCK, async () => {
+    const list = await readAllConflictBackups()
+    if (list.some((e) => e.owner === from)) await chrome.storage.local.set({ [BBQ_CONFLICT_BACKUPS_KEY]: list.map((e) => (e.owner === from ? { ...e, owner: to } : e)) })
+  })
+}
+
 async function readAllConflictBackups(): Promise<ConflictBackupEntry[]> {
   try {
     const chunk = await chrome.storage.local.get(BBQ_CONFLICT_BACKUPS_KEY)

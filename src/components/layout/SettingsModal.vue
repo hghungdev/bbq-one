@@ -13,6 +13,7 @@ import OmniboxSettingsSection from '@/components/layout/OmniboxSettingsSection.v
 import ShortcutsSettingsSection from '@/components/layout/ShortcutsSettingsSection.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAccountCryptoStore } from '@/stores/accountCrypto'
+import { useOldRowsStore } from '@/stores/oldRows'
 import { useLangStore } from '@/stores/uiLang'
 import { getExtensionVersion } from '@/utils/extensionVersion'
 import { accountPasswordIssues } from '@/utils/accountPasswordValidation'
@@ -32,6 +33,7 @@ const backupLayerOpen = ref(false)
 
 const auth = useAuthStore()
 const accountCrypto = useAccountCryptoStore()
+const oldRows = useOldRowsStore()
 const { t } = useLangStore()
 
 const extensionVersion = getExtensionVersion()
@@ -214,6 +216,12 @@ onUnmounted(() => {
           :focus="props.backupFocus ?? null"
           @layer-open="backupLayerOpen = $event"
         />
+
+        <!-- QC10: lối quay lại sau khi đã đóng dòng báo ở màn chính. -->
+        <SettingsAccordionSection v-if="oldRows.notice" :title="t('oldRows.settingsTitle')" :default-open="true">
+          <p class="settings-hint settings-hint--sub">{{ oldRows.notice.offer ? t('oldRows.offer', { n: oldRows.notice.offer.count }) : t('oldRows.kept') }}</p>
+          <RetroButton v-if="oldRows.notice.offer" variant="sm" type="button" @click="oldRows.asking = true">{{ t('oldRows.take') }}</RetroButton>
+        </SettingsAccordionSection>
 
         <SettingsAccordionSection
           v-if="auth.isAuthenticated"

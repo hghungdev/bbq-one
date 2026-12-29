@@ -5,7 +5,7 @@ import { supabase } from '@/services/supabase'
 import { bootstrapBookmarkBaseline } from '@/services/bookmarkAutoBackup.service'
 import { clearPersistedBookmarkTreeHash } from '@/utils/bookmarkFingerprint'
 import { authService, PasswordChangeError } from '@/services/auth.service'
-import { claimOldStore } from '@/services/localFirst/dataOwner.service'
+import { settleOldStore } from '@/services/localFirst/oldStore.service'
 import { recoverSupabaseAuthFromStaleSession } from '@/services/supabaseAuthRecovery.service'
 import { BBQ_AUTH_LOGGED_IN_KEY } from '@/constants/storage'
 import { clearUpcomingBannerDismiss } from '@/services/calendarBannerDismiss.service'
@@ -41,14 +41,26 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  /** Gán phiên + tính lại trạng thái chờ mã 2 bước; cờ "đã đăng nhập" chỉ bật khi đã qua bước 2. */
-  async function applySession(next: Session | null): Promise<void> {
-    session.value = next
-    user.value = next?.user ?? null
-    const pending = next ? await mfaService.isPending() : false
-    mfaPending.value = pending
-    if (!next) verifiedTotpCount.value = 0
-    void persistLoggedInForContextMenu(!!next && !pending)
+  let applying: Promise<void> = Promise.resolve()
+  let turn = 0
+  /**
+   * Gán phiên + tính lại trạng thái chờ mã 2 bước; cờ "đã đăng nhập" chỉ bật khi đã qua bước 2.
+   * QC10: hỏi "còn chờ mã không" TRƯỚC rồi mới gán — gán trước thì có một nhịp app tưởng đã đăng nhập, nhịp sau tưởng vừa hết phiên và cất cả kho đi. Lượt mới hơn (kể cả đăng
+   * xuất) thắng: lượt cũ đang hỏi dở không được gán phiên đã bỏ trở lại.
+   */
+  function applySession(next: Session | null): Promise<void> {
+    const mine = ++turn
+    applying = (async () => {
+      const pending = next ? await mfaService.isPending() : false
+      if (mine !== turn) return applying
+      if (pending) mfaPending.value = true // trước `session`: không có nhịp nào "có phiên mà không chờ mã"
+      session.value = next
+      user.value = next?.user ?? null
+      mfaPending.value = pending
+      if (!next) verifiedTotpCount.value = 0
+      void persistLoggedInForContextMenu(!!next && !pending)
+    })()
+    return applying
   }
 
   /**
@@ -89,7 +101,7 @@ export const useAuthStore = defineStore('auth', () => {
       return
     }
     initError.value = null
-    await claimOldStore().catch((e: unknown) => console.warn('[BBQOne] Old store not claimed:', e))
+    await settleOldStore().catch((e: unknown) => console.warn('[BBQOne] Old store not settled:', e))
     try {
       let {
         data: { session: current },
@@ -168,10 +180,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function logout(): Promise<void> {
     await authService.logout()
-    session.value = null
-    user.value = null
-    mfaPending.value = false
-    verifiedTotpCount.value = 0
+    await applySession(null)
     // U43: phải ghi xong trước khi nạp lại — lúc mất mạng, app dựa vào cờ này để biết đã đăng xuất.
     await persistLoggedInForContextMenu(false)
     await clearPersistedBookmarkTreeHash()

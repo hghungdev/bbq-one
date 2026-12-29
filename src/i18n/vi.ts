@@ -203,6 +203,17 @@ export const vi: Record<I18nKey, string> = {
   'secureFolder.formerSkipMessage': 'Phần chữ mang mật khẩu cũ trên máy này sẽ không lấy lại được nữa. Các ghi chú khác không bị ảnh hưởng.',
   'secureFolder.err.rekeyStale': 'Thư mục vừa thay đổi ở máy khác — chưa có gì thay đổi ở đây. Mở khóa lại rồi thử.',
 
+  // ── QC10: dữ liệu có từ trước khi cập nhật mà không rõ của ai ──
+  'oldRows.kept': 'Dữ liệu cũ vẫn được giữ trên máy này. Muốn lấy lại, hãy đăng nhập tài khoản đã dùng ở đây trước khi cập nhật.',
+  'oldRows.signIn': 'Đăng nhập',
+  'oldRows.offer': 'Máy này còn {n} mục viết trước khi cập nhật, chưa vào tài khoản nào.',
+  'oldRows.take': 'Lấy lại…',
+  'oldRows.askTitle': 'Đưa {n} mục cũ vào tài khoản này?',
+  'oldRows.ask': 'Các mục này viết trên máy này từ {from} đến {to}. Bản cũ không ghi lại ai viết, nên nếu có người dùng chung máy, trong đó có thể có mục của họ.',
+  'oldRows.askDay': 'Các mục này viết trên máy này ngày {from}. Bản cũ không ghi lại ai viết, nên nếu có người dùng chung máy, trong đó có thể có mục của họ.',
+  'oldRows.confirm': 'Đưa vào tài khoản',
+  'oldRows.settingsTitle': 'Dữ liệu cũ trên máy',
+
   // ── Encrypted account (S2C1) ──
   'account.settingsTitle': 'Mã hóa tài khoản',
   'account.titleUnlock': 'Mở khóa ghi chú',

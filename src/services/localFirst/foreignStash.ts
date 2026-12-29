@@ -19,7 +19,7 @@ export type CachedRow = { id: string; updated_at: string; synced_at?: string | n
 export const STORE_OWNER_KEYS = [BBQ_DATA_OWNER_USER_ID_KEY, BBQ_ACCOUNT_ROWS_KEY]
 /**
  * Kho đang mở là của ai: id tài khoản · '' = của lúc chưa đăng nhập (người trước đã thoát, phần của họ nằm trong ngăn) · undefined = máy chưa ai đăng nhập.
- * Kho do bản ≤ 2.5.1 để lại không có dấu → theo người đăng nhập gần nhất.
+ * Kho do bản ≤ 2.5.1 để lại không có dấu: settleOldStore() ghi dấu trước khi có ai đọc. Chưa kịp thì tính là của người đăng nhập gần nhất.
  */
 export const storeOwner = (stored: Record<string, unknown>): unknown => stored[BBQ_ACCOUNT_ROWS_KEY] ?? stored[BBQ_DATA_OWNER_USER_ID_KEY]
 

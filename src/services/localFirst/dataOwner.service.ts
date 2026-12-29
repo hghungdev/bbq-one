@@ -1,6 +1,5 @@
 import {
   BBQ_ACCOUNT_ROWS_KEY,
-  BBQ_AUTH_LOGGED_IN_KEY,
   BBQ_DATA_OWNER_USER_ID_KEY,
   BBQ_FOREIGN_STASH_KEY,
   BBQ_PENDING_DELETE_COMMITS_KEY,
@@ -10,7 +9,7 @@ import {
   NOTES_CACHE_KEY,
 } from '@/constants/storage'
 import { CALENDAR_EVENTS_CACHE_KEY } from '@/constants/calendar'
-import { claimConflictBackups, stashConflictBackup, type ConflictBackupKind } from '@/utils/syncConflict'
+import { claimConflictBackups, renameConflictOwner, stashConflictBackup, type ConflictBackupKind } from '@/utils/syncConflict'
 import { toStorable } from '@/utils/cacheWrite'
 import { rememberFormerSalts } from '@/services/formerSalts.service'
 import { readCachedRows, withCachedEdits } from './cachedEdits'
@@ -27,8 +26,8 @@ import type {
   LocalNoteBody,
 } from '@/types/localFirst'
 
-const CACHED_KEYS = [NOTES_CACHE_KEY, NOTE_BODIES_CACHE_KEY, CALENDAR_EVENTS_CACHE_KEY]
-const unsentRow = (r: CachedRow): boolean => !r.synced_at || new Date(r.updated_at) > new Date(r.synced_at)
+export const CACHED_KEYS = [NOTES_CACHE_KEY, NOTE_BODIES_CACHE_KEY, CALENDAR_EVENTS_CACHE_KEY]
+export const unsentRow = (r: CachedRow): boolean => !r.synced_at || new Date(r.updated_at) > new Date(r.synced_at)
 
 export interface OwnershipCheckResult {
   status: 'first-login' | 'same-owner' | 'foreign-stashed'
@@ -84,32 +83,46 @@ function join<T extends { id: string; updated_at?: string }>(now: readonly T[], 
   return [...out, ...kept.values()]
 }
 
+/** Hai ngăn thành một; `now` là phần vừa cất. */
+export const joinStash = (now: ForeignStash, before: ForeignStash | undefined): ForeignStash => ({
+  stashedAt: now.stashedAt,
+  notes: join(now.notes, before?.notes),
+  noteBodies: join(now.noteBodies, before?.noteBodies),
+  folders: join(now.folders, before?.folders),
+  bookmarks: join(now.bookmarks, before?.bookmarks),
+  calendarEvents: join(now.calendarEvents, before?.calendarEvents),
+  cached: Object.fromEntries(CACHED_KEYS.map((key) => [key, join(now.cached?.[key] ?? [], before?.cached?.[key])])),
+})
+
+/** Những gì phải ghi để trả một ngăn về kho đang mở. Gọi khi đang giữ khóa ghi hai cache và LOCAL_STORE_LOCK. */
+export async function writesToReturn(stash: ForeignStash): Promise<Record<string, unknown>> {
+  const next: Record<string, unknown> = {}
+  for (const [key, rows] of [
+    [LOCAL_STORAGE_KEYS.folders, stash.folders],
+    [LOCAL_STORAGE_KEYS.notes, stash.notes],
+    [LOCAL_STORAGE_KEYS.noteBodies, stash.noteBodies],
+    [LOCAL_STORAGE_KEYS.bookmarks, stash.bookmarks],
+    [LOCAL_STORAGE_KEYS.calendarEvents, stash.calendarEvents],
+  ] as [string, { id: string }[] | undefined][]) {
+    if (rows?.length) next[key] = join(await localStore.getArray<{ id: string }>(key), rows)
+  }
+  // Hàng trong cache mà đã gửi rồi (bản tải về) thì nhường bản chưa gửi của máy này.
+  for (const [key, rows] of Object.entries(stash.cached ?? {})) {
+    const here = await localStore.getArray<CachedRow>(key)
+    const newer = new Set(here.filter(unsentRow).map((r) => r.id))
+    const back = rows.filter((r) => !newer.has(r.id))
+    const ids = new Set(back.map((r) => r.id))
+    next[key] = [...here.filter((r) => !ids.has(r.id)), ...back]
+  }
+  return next
+}
+
 /** Trả phần đã cất về đúng chỗ, trong một lần ghi: popup đóng giữa chừng thì hoặc chưa trả gì, hoặc đã trả đủ. Gọi khi đang giữ khóa ghi hai cache. */
 async function restoreOwnStash(userId: string): Promise<boolean> {
   return withWebLock(LOCAL_STORE_LOCK, async () => {
-    const stashMap = await readStashMap()
-    const stash = stashMap[userId]
+    const { [userId]: stash, ...others } = await readStashMap()
     if (!stash) return false
-    const next: Record<string, unknown> = {}
-    for (const [key, rows] of [
-      [LOCAL_STORAGE_KEYS.folders, stash.folders],
-      [LOCAL_STORAGE_KEYS.notes, stash.notes],
-      [LOCAL_STORAGE_KEYS.noteBodies, stash.noteBodies],
-      [LOCAL_STORAGE_KEYS.bookmarks, stash.bookmarks],
-      [LOCAL_STORAGE_KEYS.calendarEvents, stash.calendarEvents],
-    ] as [string, { id: string }[] | undefined][]) {
-      if (rows?.length) next[key] = join(await localStore.getArray<{ id: string }>(key), rows)
-    }
-    // Hàng trong cache mà đã gửi rồi (bản tải về) thì nhường bản chưa gửi của máy này.
-    for (const [key, rows] of Object.entries(stash.cached ?? {})) {
-      const here = await localStore.getArray<CachedRow>(key)
-      const newer = new Set(here.filter(unsentRow).map((r) => r.id))
-      const back = rows.filter((r) => !newer.has(r.id))
-      const ids = new Set(back.map((r) => r.id))
-      next[key] = [...here.filter((r) => !ids.has(r.id)), ...back]
-    }
-    delete stashMap[userId]
-    await chrome.storage.local.set({ ...next, [BBQ_FOREIGN_STASH_KEY]: stashMap })
+    await chrome.storage.local.set({ ...(await writesToReturn(stash)), [BBQ_FOREIGN_STASH_KEY]: others })
     return true
   })
 }
@@ -117,57 +130,38 @@ async function restoreOwnStash(userId: string): Promise<boolean> {
 /**
  * A2: không còn ai đăng nhập → mọi thứ chưa gửi của người vừa thoát rời kho đang mở, vào ngăn mang tên họ; cache trống. Màn hình, thanh địa chỉ, file sao lưu, lượt khôi phục
  * từ file đều chỉ thấy kho đang mở. Đăng nhập lại thì restoreOwnStash trả về, đồng bộ gửi tiếp. MỘT lần ghi.
- * `left`: người mà chính cửa sổ này vừa hết phiên; null = không có (mở app lên đã không có phiên) → dựa vào dấu. Không có dấu = kho do bản ≤ 2.5.1 để lại lúc đã đăng
- * xuất, không biết của ai: để yên, trừ hàng từng lên máy chủ thì chắc chắn là của tài khoản.
+ * `left`: người mà chính cửa sổ này vừa hết phiên; null = không có (mở app lên đã không có phiên) → dựa vào dấu.
  * D3: cửa sổ khác đã cất rồi (dấu không còn là `left`) thì thôi — từ lúc đó kho là của người đến sau.
- * Gọi khi đang giữ khóa ghi hai cache.
+ * Kho của bản ≤ 2.5.1 phải qua settleOldStore() trước. Gọi khi đang giữ khóa ghi hai cache.
  */
 export async function putAwayAccountRows(left: string | null): Promise<void> {
   await withWebLock(LOCAL_STORE_LOCK, async () => {
     const keys = LOCAL_STORAGE_KEYS
     const waiting = [keys.notes, keys.noteBodies, keys.folders, keys.bookmarks, keys.calendarEvents]
     const all = await chrome.storage.local.get([...STORE_OWNER_KEYS, ...waiting, ...CACHED_KEYS, FOLDERS_CACHE_KEY])
-    const mark: unknown = all[BBQ_ACCOUNT_ROWS_KEY]
-    if (left !== null && typeof mark === 'string' && mark !== left) return
-    const owner: unknown = mark ?? all[BBQ_DATA_OWNER_USER_ID_KEY]
-    if (typeof owner !== 'string' || owner === '') return
-    const whole = left !== null || mark !== undefined
+    const owner = storeOwner(all)
+    if (typeof owner !== 'string' || owner === '' || (left !== null && owner !== left)) return
     const rows = <T>(key: string): T[] => (Array.isArray(all[key]) ? (all[key] as T[]) : [])
-    const cached = Object.fromEntries(CACHED_KEYS.map((key) => [key, rows<CachedRow>(key).filter((r) => unsentRow(r) && (whole || !!r.synced_at))]))
-    if (!whole && !CACHED_KEYS.some((key) => rows<CachedRow>(key).some((r) => r.synced_at))) return
-    const stashMap = await readStashMap()
-    const kept = stashMap[owner]
-    const mine = <T extends { id: string; __synced?: boolean }>(key: string, before: T[] | undefined): T[] => join(whole ? notSynced(rows<T>(key)) : [], before)
     const stash: ForeignStash = {
       stashedAt: new Date().toISOString(),
-      notes: mine(keys.notes, kept?.notes),
-      noteBodies: mine(keys.noteBodies, kept?.noteBodies),
-      folders: mine(keys.folders, kept?.folders),
-      bookmarks: mine(keys.bookmarks, kept?.bookmarks),
-      calendarEvents: mine(keys.calendarEvents, kept?.calendarEvents),
-      cached: Object.fromEntries(CACHED_KEYS.map((key) => [key, join(cached[key], kept?.cached?.[key])])),
+      notes: notSynced(rows<LocalNote>(keys.notes)),
+      noteBodies: notSynced(rows<LocalNoteBody>(keys.noteBodies)),
+      folders: notSynced(rows<LocalFolder>(keys.folders)),
+      bookmarks: notSynced(rows<LocalBookmark>(keys.bookmarks)),
+      calendarEvents: notSynced(rows<LocalCalendarEvent>(keys.calendarEvents)),
+      cached: Object.fromEntries(CACHED_KEYS.map((key) => [key, rows<CachedRow>(key).filter(unsentRow)])),
     }
     // D2: danh sách thư mục sắp bị bỏ, mà chữ trong ngăn còn mang khóa của nó.
-    if (whole) await rememberFormerSalts([...rows<LocalFolder>(FOLDERS_CACHE_KEY), ...rows<LocalFolder>(keys.folders)])
-    const count = Object.values({ ...stash, ...stash.cached }).reduce<number>((n, v) => n + (Array.isArray(v) ? v.length : 0), 0)
-    if (count > 0) stashMap[owner] = stash
+    await rememberFormerSalts([...rows<LocalFolder>(FOLDERS_CACHE_KEY), ...rows<LocalFolder>(keys.folders)])
+    const stashMap = await readStashMap()
+    const joined = joinStash(stash, stashMap[owner])
+    if (hasRows(joined)) stashMap[owner] = joined
     await chrome.storage.local.set({
       [BBQ_FOREIGN_STASH_KEY]: stashMap,
-      ...(whole ? Object.fromEntries(waiting.map((key) => [key, []])) : {}),
-      ...Object.fromEntries(CACHED_KEYS.map((key) => [key, whole ? [] : rows<CachedRow>(key).filter((r) => !r.synced_at)])),
-      ...(whole ? { [FOLDERS_CACHE_KEY]: [], [BBQ_ACCOUNT_ROWS_KEY]: '' } : {}),
+      ...Object.fromEntries([...waiting, ...CACHED_KEYS, FOLDERS_CACHE_KEY].map((key) => [key, []])),
+      [BBQ_ACCOUNT_ROWS_KEY]: '',
     })
   })
-}
-
-/**
- * D4: bản ≤ 2.5.1 không ghi kho là của ai. Cờ đăng nhập còn bật = lần cuối app chạy, họ đang đăng nhập → kho là của họ, đánh dấu để được cất như thường.
- * Phải gọi trước khi cờ tắt (auth.init thấy hết phiên là tắt).
- */
-export async function claimOldStore(): Promise<void> {
-  const s = await chrome.storage.local.get([BBQ_AUTH_LOGGED_IN_KEY, ...STORE_OWNER_KEYS])
-  const last: unknown = s[BBQ_DATA_OWNER_USER_ID_KEY]
-  if (s[BBQ_AUTH_LOGGED_IN_KEY] === true && s[BBQ_ACCOUNT_ROWS_KEY] === undefined && typeof last === 'string') await chrome.storage.local.set({ [BBQ_ACCOUNT_ROWS_KEY]: last })
 }
 
 /** D3: hàng chưa gửi mà một cửa sổ thoát muộn còn giữ → thẳng vào ngăn của `account`. `rows` theo khóa cache, đã niêm phong như khi ghi kho. */
@@ -182,18 +176,22 @@ export async function putAwayLate(account: string, rows: Record<string, readonly
   })
 }
 
-/** Số mục của người vừa đăng xuất còn chờ gửi trên máy này (nội dung thuộc ghi chú nào thì tính chung với ghi chú đó). */
+/** Số mục của người vừa đăng xuất còn chờ gửi trên máy này. */
 export async function putAwayCount(): Promise<number> {
   const owner: unknown = (await chrome.storage.local.get(BBQ_DATA_OWNER_USER_ID_KEY))[BBQ_DATA_OWNER_USER_ID_KEY]
   const stash = typeof owner === 'string' ? (await readStashMap())[owner] : undefined
-  if (!stash) return 0
+  return stash ? countRows(stash) : 0
+}
+export const hasRows = (s: ForeignStash): boolean => [s.notes, s.noteBodies, s.folders, s.bookmarks, s.calendarEvents, ...Object.values(s.cached ?? {})].some((list) => list.length > 0)
+/** Số mục người dùng thấy: nội dung thuộc ghi chú nào thì tính chung với ghi chú đó, thư mục không tính. */
+export function countRows(stash: ForeignStash): number {
   const ids = new Set<string>([...stash.notes, ...stash.bookmarks, ...stash.calendarEvents].map((r) => r.id))
   for (const b of stash.noteBodies) ids.add(b.note_id)
   for (const r of Object.values(stash.cached ?? {}).flat()) ids.add((r as { note_id?: string }).note_id ?? r.id)
   return ids.size
 }
 
-const notSynced = <T extends { __synced?: boolean }>(arr: T[]): T[] =>
+export const notSynced = <T extends { __synced?: boolean }>(arr: T[]): T[] =>
   arr.filter((e) => !e.__synced)
 
 /**
@@ -211,6 +209,8 @@ export async function ensureLocalDataOwnership(
   const owner = (chunk[BBQ_DATA_OWNER_USER_ID_KEY] as string | undefined) ?? null
 
   if (owner === null || owner === currentUserId || chunk[BBQ_ACCOUNT_ROWS_KEY] === '') {
+    // Bản xung đột của lúc chưa đăng nhập đi cùng hàng của nó, không nằm lại cho người đăng xuất sau đó thấy.
+    await renameConflictOwner('', currentUserId)
     // Hai sổ này ghi theo người trước.
     if (owner !== null && owner !== currentUserId) await chrome.storage.local.remove([BBQ_PENDING_DELETE_COMMITS_KEY, ...OWN_WRITES_KEYS])
     const restoredOwnStash = await restoreOwnStash(currentUserId)

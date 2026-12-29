@@ -35,6 +35,7 @@
   import CloudSyncStatusBadge from '@/components/sync/CloudSyncStatusBadge.vue'
   import type { CloudSyncVariant } from '@/components/sync/CloudSyncStatusBadge.vue'
   import SyncStatusBadge from '@/components/sync/SyncStatusBadge.vue'
+  import OldRowsNotice from '@/components/sync/OldRowsNotice.vue'
   import ThemeModeToggle from '@/components/ui/ThemeModeToggle.vue'
   import UndoToast from '@/components/ui/UndoToast.vue'
   import { useUndoToastStore } from '@/stores/undoToast'
@@ -613,8 +614,10 @@
   async function onLogout(): Promise<void> {
     await markSigningOut(true)
     await Promise.all([notes.flushEditor(15_000), calendarEvents.flush(5_000)])
-    if (notes.editorHoldsDraft() || (await readNoteDrafts(undefined, true)).length > 0) signOutLosesText.value = true
-    else await signOutNow()
+    if (!notes.editorHoldsDraft() && (await readNoteDrafts(undefined, true)).length === 0) return signOutNow()
+    // Chưa chọn gì thì chưa phải đã quyết: đóng cửa sổ đang hỏi không được tính là đồng ý, lần mở sau không tự đăng xuất.
+    await markSigningOut(false)
+    signOutLosesText.value = true
   }
 
   /**
@@ -628,6 +631,7 @@
   }
 
   async function signOutNow(): Promise<void> {
+    await markSigningOut(true)
     // S2C1.6: chốt các xóa đang chờ Undo khi còn đăng nhập — Undo sau logout sẽ khôi phục ghi chú
     // của account vào local mode.
     await useUndoToastStore().commitAllPending().catch((e: unknown) => {
@@ -947,6 +951,7 @@
       <div class="shell__main">
 
         <OfflineBanner />
+        <OldRowsNotice v-if="dataReady" @sign-in="onGoLogin" />
 
         <p v-if="loadErrorLine" class="shell__error" role="alert">
           {{ loadErrorLine }}
@@ -1041,7 +1046,6 @@
       :title="t('app.signOutUnsavedTitle')"
       :message="t('app.signOutUnsaved')"
       :confirm-label="t('app.signOutAnyway')"
-      @cancel="markSigningOut(false)"
       @confirm="signOutNow"
     />
     <WelcomeCard v-if="showWelcome" @close="onWelcomeClose" />

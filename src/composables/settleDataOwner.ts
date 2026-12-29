@@ -1,5 +1,6 @@
 import { ensureLocalDataOwnership, putAwayAccountRows, type OwnershipCheckResult } from '@/services/localFirst/dataOwner.service'
 import { setStoreOpenedFor, STORE_OWNER_KEYS, storeOwner } from '@/services/localFirst/foreignStash'
+import { claimOldRows, settleOldStore } from '@/services/localFirst/oldStore.service'
 import { useAuthStore } from '@/stores/auth'
 import { useCalendarEventsStore } from '@/stores/calendarEvents'
 import { useFoldersStore } from '@/stores/folders'
@@ -25,6 +26,7 @@ const withStores = <T>(fn: () => Promise<T>): Promise<T> => withWebLock(NOTES_CA
 export const settleDataOwner = (userId: string): Promise<OwnershipCheckResult> => enqueue(() => settle(userId))
 
 async function settle(userId: string): Promise<OwnershipCheckResult> {
+  await settleOldStore()
   const onDisk = await readOwner()
   if (onDisk === userId && settledFor === userId) return { status: 'same-owner', restoredOwnStash: false }
   settledFor = userId
@@ -48,6 +50,7 @@ async function settle(userId: string): Promise<OwnershipCheckResult> {
 export const leaveAccount = (): Promise<void> =>
   enqueue(async () => {
     if (useAuthStore().isAuthenticated) return // vừa đăng nhập lại trong lúc chờ tới lượt: kho đang mở là của phiên mới, settle() lo
+    await settleOldStore()
     const left = settledFor
     settledFor = null
     await withStores(async () => {
@@ -56,6 +59,9 @@ export const leaveAccount = (): Promise<void> =>
       if (left !== null) forgetAll()
     })
   })
+
+/** QC10: người đang đăng nhập nhận phần cũ chưa rõ của ai. Kho đổi dưới chân RAM như khi cửa sổ khác ghi: nơi gọi nạp lại từ kho rồi đồng bộ. */
+export const takeOldRows = (userId: string): Promise<boolean> => enqueue(async () => settledFor === userId && (await claimOldRows(userId)))
 
 function forgetAll(keepFor?: string): void {
   useNotesStore().forgetRows(keepFor)

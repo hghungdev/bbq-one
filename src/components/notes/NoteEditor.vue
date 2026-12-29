@@ -203,7 +203,7 @@ function saveTitle(id: string, title: string): Promise<void> {
 
 /** Khung soạn còn giữ chữ của nháp này? Không truyền gì = còn chữ nào chưa lưu được? */
 function holds(ref?: DraftRef): boolean {
-  if (!ref) return heldDirty || bodySaves.hasUnsaved() || titleSaves.hasUnsaved() || titleTimer !== null || unsent !== null || (draft !== null && !titleBlank.value)
+  if (!ref) return heldDirty || bodySaves.hasUnsaved() || titleSaves.hasUnsaved() || titleTimer !== null || (unsent !== null && !abandoned(unsent)) || (draft !== null && !titleBlank.value)
   if (ref.kind === 'body') return holdsBody(ref.bodyId!)
   if (ref.kind === 'title') return holdsTitle(ref.noteId)
   return draft?.noteId === ref.noteId || unsent?.noteId === ref.noteId || creatingIds.has(ref.noteId)
@@ -355,7 +355,11 @@ interface Draft {
   left: boolean
   title: string
   html: string
+  /** QC10: phiên lúc bấm ＋ (notesStore.sessionMark). */
+  session: number
 }
+/** QC10: người bắt đầu ghi chú này đã đăng xuất. Chữ đã gõ nằm trong nháp mang tên họ; ở đây không được in tên ghi chú ra, cũng không được tạo nó trong kho của người đến sau. */
+const abandoned = (d: Draft): boolean => d.session !== notesStore.sessionMark()
 
 /** Ngừng gõ tên chừng này (hoặc Enter, rời dòng tên) thì tạo → máy chủ thường nhận trọn tên trong một lượt. */
 const CREATE_AFTER_MS = 800
@@ -434,6 +438,7 @@ async function createNow(d: Draft, title: string): Promise<void> {
     await Promise.all(rest)
   } catch (e) {
     d.started = false
+    if (abandoned(d)) return
     console.error(e)
     if ((e as { code?: unknown } | null)?.code === '23505') {
       // Id này đã có trên máy chủ (lượt trước tạo dở mà gỡ không được) → lần thử sau dùng id mới.
@@ -455,7 +460,8 @@ async function createNow(d: Draft, title: string): Promise<void> {
 }
 
 function startDraft(source: { folderId: string }): void {
-  draft = { source, noteId: crypto.randomUUID(), bodyId: crypto.randomUUID(), folderId: source.folderId, started: false, adopted: false, left: false, title: '', html: '' }
+  if (unsent && abandoned(unsent)) unsent = null
+  draft = { source, noteId: crypto.randomUUID(), bodyId: crypto.randomUUID(), folderId: source.folderId, started: false, adopted: false, left: false, title: '', html: '', session: notesStore.sessionMark() }
   titleError.value = ''
   titleDraft.value = ''
   if (unsent?.folderId !== source.folderId) return
@@ -469,6 +475,11 @@ function startDraft(source: { folderId: string }): void {
 /** Rời dòng tên (chọn ghi chú khác, đổi thư mục, bấm ＋ lần nữa): có tên thì vẫn tạo ở nền, chưa có tên thì bỏ. */
 function leaveDraft(d: Draft): void {
   createTimer = stopTimer(createTimer)
+  if (abandoned(d)) {
+    titleDraft.value = ''
+    loadIntoEditor(null)
+    return
+  }
   d.left = true
   d.title = titleDraft.value.trim()
   d.html = typedHtml()

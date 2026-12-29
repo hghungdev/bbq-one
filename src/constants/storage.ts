@@ -60,6 +60,8 @@ export const BBQ_OWN_WRITES_KEY = 'bbqone_own_writes'
 export const BBQ_FOLDER_KEY_CHANGES_KEY = 'bbqone_folder_key_changes'
 /** Phần chưa gửi của từng tài khoản, cất lúc người đó đăng xuất hoặc người khác đăng nhập: Record<userId, ForeignStash>. */
 export const BBQ_FOREIGN_STASH_KEY = 'bbqone_foreign_stash_v1'
+/** QC10: phần chưa gửi do bản ≤ 2.5.1 để lại mà không rõ của ai (services/localFirst/oldStore.service.ts). */
+export const BBQ_OLD_ROWS_KEY = 'bbqone_old_rows'
 
 /** A3: salt + số vòng mà thư mục bảo mật từng dùng — đủ để dẫn lại khóa cũ từ mật khẩu cũ, tự nó không mở được gì (services/formerSalts.service.ts). */
 export const BBQ_FORMER_SALTS_KEY = 'bbqone_former_salts'

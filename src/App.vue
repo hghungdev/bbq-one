@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterView } from 'vue-router'
 import { supabase } from '@/services/supabase'
 import {
@@ -16,6 +16,8 @@ import {
 } from '@/services/localFirst/syncEngine.service'
 import type { OwnershipCheckResult } from '@/services/localFirst/dataOwner.service'
 import { settleDataOwner, settledHere } from '@/composables/settleDataOwner'
+import { mfaService } from '@/services/mfa.service'
+import { useOldRowsStore } from '@/stores/oldRows'
 import CalendarOverflowResolverDialog from '@/components/sync/CalendarOverflowResolverDialog.vue'
 import PostLoginSyncToast from '@/components/sync/PostLoginSyncToast.vue'
 import SyncConflictDialog from '@/components/sync/SyncConflictDialog.vue'
@@ -96,8 +98,12 @@ async function finishPushLocalSync(): Promise<void> {
   conflictDialogVisible.value = true
 }
 
-/** `userId`: từ phiên vừa đăng nhập. T1: không hỏi lại máy chủ — chờ mạng ở đây là khoảng hở để hàng của người trước lọt vào màn hình người mới. */
+/**
+ * `userId`: từ phiên vừa đăng nhập. T1: không hỏi lại máy chủ — chờ mạng ở đây là khoảng hở để hàng của người trước lọt vào màn hình người mới.
+ * QC10: tài khoản bật xác thực hai bước mà chưa nhập mã thì CHƯA phải đăng nhập → kho vẫn là của lúc chưa đăng nhập, bỏ dở thì chữ vẫn còn đó. Nhập đúng mã mới chạy tiếp.
+ */
 async function runSyncFlow(userId: string): Promise<void> {
+  if (await mfaService.isPending()) return
   // N3: xác định chủ local data TRƯỚC mọi push. Fail-safe: không xác định được → KHÔNG push.
   let ownership: OwnershipCheckResult
   try {
@@ -111,6 +117,10 @@ async function runSyncFlow(userId: string): Promise<void> {
     await reloadAfterSync()
     return
   }
+  await syncLocalRows()
+}
+
+async function syncLocalRows(): Promise<void> {
   try {
     const overflow = await detectCalendarDayOverflow()
     if (overflow.days.length > 0) {
@@ -132,6 +142,13 @@ async function runSyncFlow(userId: string): Promise<void> {
     }
   }
 }
+
+/** QC10: phần cũ vừa vào tài khoản này → hiện ngay từ kho trên máy (không cần mạng), rồi gửi như lúc vừa đăng nhập. */
+const oldRows = useOldRowsStore()
+watch(() => oldRows.taken, async () => {
+  await Promise.all([useFoldersStore().hydrateFromCache(), useNotesStore().hydrateFromCache(), useCalendarEventsStore().hydrateFromCache()])
+  await syncLocalRows()
+})
 
 async function handleCalendarOverflowSave(
   selections: CalendarDayKeepSelection[],
@@ -155,7 +172,9 @@ function handleCalendarOverflowCancel(): void {
 onMounted(() => {
   chrome.storage.onChanged.addListener(onOwnerKeyChanged)
   const { data } = supabase.auth.onAuthStateChange((event, session) => {
-    if (event === 'SIGNED_IN' && session) {
+    // Nhập đúng mã lúc đăng nhập → giờ mới là đăng nhập. Nhập mã để bật / tắt xác thực hai bước trong Cài đặt thì cửa sổ này đã là của người đó rồi.
+    const signedIn = event === 'SIGNED_IN' || (event === 'MFA_CHALLENGE_VERIFIED' && !settledHere(session?.user.id))
+    if (signedIn && session) {
       void runSyncFlow(session.user.id)
     }
   })

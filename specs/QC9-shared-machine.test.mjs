@@ -100,8 +100,8 @@ await section('D4 — kho do bản cũ để lại, không ghi là của ai', as
   const old = async (flag) => { const w = await settled(await fresh()); srv.fail = offline; await w.calendar.createEvent(day('RIÊNG-A')); await w.folders.createFolder('RIÊNG-A mục'); srv.fail = null; local.m.delete(MARK); local.m.delete('bbqone_former_salts'); srv.user = null; locks.clear(); const q = openWindow(); q.auth.session = null; local.m.set('bbq_auth_logged_in', flag); await q.auth.init(); await composable(q).leaveAccount(); await Promise.all([q.folders.loadAll(true), q.notes.loadAll(true), q.calendar.loadAll(true)]); return q }
   let w = await old(true); check('D4.1 đang đăng nhập ở bản cũ, tắt Chrome, nâng cấp: chưa ai đăng nhập thì không thấy gì', !/RIÊNG-A/.test(ram(w) + disk()), disk().match(/.{60}RIÊNG-A/)?.[0])
   await signIn(w, 'A'); check('D4.2 … A đăng nhập lại: đủ', /RIÊNG-A/.test(JSON.stringify(srv.calendar_events)) && srv.folders.some((f) => f.name === 'RIÊNG-A mục'))
-  w = await old(false); check('D4.3 đã đăng xuất từ bản cũ (không biết của ai): không giấu, không mất', /RIÊNG-A/.test(ram(w)))
-  w = await reset({ signedIn: null }); await w.auth.init(); check('D4.4 chưa ai từng đăng nhập: không đánh dấu', !local.m.has(MARK))
+  w = await old(false); check('D4.3 đã đăng xuất từ bản cũ (không biết của ai): không hiện, cất riêng, không mất (QC10)', !/RIÊNG-A/.test(ram(w)) && /RIÊNG-A/.test(JSON.stringify(local.m.get('bbqone_old_rows'))))
+  w = await reset({ signedIn: null }); await w.auth.init(); check('D4.4 chưa ai từng đăng nhập: kho là của lúc chưa đăng nhập, giữ nguyên', local.m.get(MARK) === '' && local.m.get('bbqone_local_notes').length === 2)
 })
 
 await section('D5 — khôi phục từ file lúc không đăng nhập', async () => {
@@ -122,7 +122,7 @@ await section('D6 — bấm Đăng xuất lúc máy chủ treo', async () => {
   session.m.set(KEY, JSON.stringify({ access_token: 'vé', refresh_token: 'vé-làm-mới', expires_at: at(-60), user: { id: 'A' } })); await authService.logout(); await wait(20); check('D6.5 vé vào đã hết hạn: xin vé mới rồi mới thu hồi được', log.includes('xin vé bằng vé-làm-mới') && log.includes('thu hồi vé-mới global'), log)
   session.m.set(KEY, JSON.stringify({ access_token: 'vé', expires_at: at(3000) })); supabase.auth.signOut = () => new Promise(() => {}); supabase.auth.admin = { signOut: () => Promise.reject(new Error('mất mạng')) }; const t2 = Date.now(); await authService.logout(); check('D6.6 mất mạng, thư viện treo: vẫn ra trong 2 giây', !session.m.has(KEY) && Date.now() - t2 < 2500, Date.now() - t2)
   Object.assign(supabase.auth, before)
-  const app = read('src/pages/App.vue'); check('D6.4 đóng app giữa chừng: lần mở sau làm nốt, trước khi hiện màn hình; đổi ý thì thôi', /await wasSigningOut\(\)\)\) await onLogout\(\)[^\n]*\n\s*dataReady\.value = true/.test(app) && /async function onLogout\(\): Promise<void> \{\s*await markSigningOut\(true\)/.test(app) && /@cancel="markSigningOut\(false\)"/.test(app))
+  const app = read('src/pages/App.vue'); check('D6.4 đóng app giữa chừng: lần mở sau làm nốt, trước khi hiện màn hình; đổi ý thì thôi', /await wasSigningOut\(\)\)\) await onLogout\(\)[^\n]*\n\s*dataReady\.value = true/.test(app) && /async function onLogout\(\): Promise<void> \{\s*await markSigningOut\(true\)/.test(app) && /await markSigningOut\(false\)\s*signOutLosesText\.value = true/.test(app))
 })
 
 await section('N1–N4', async () => {

@@ -92,8 +92,8 @@ export async function open({ lang = 'vi', theme = 'light', local = {}, session =
     online?.(rest)
     const users = { a: { auth, rest } }
     /** Từ giờ máy chủ là của người `k` ('a' = người đầu). Người mới: tài khoản <k>@example.com, dữ liệu do `seed` đặt. Trả về máy chủ của người đó. */
-    become = (k, seed) => {
-      if (!users[k]) { const uid = `${k.charCodeAt(0).toString(16)}000000-0000-4000-8000-000000000000`; users[k] = { auth: makeServer({ mfa: false, uid, email: `${k}@example.com` }), rest: makeRest(uid) }; seed?.(users[k].rest) }
+    become = (k, seed, { mfa = false } = {}) => {
+      if (!users[k]) { const uid = `${k.charCodeAt(0).toString(16)}000000-0000-4000-8000-000000000000`; users[k] = { auth: makeServer({ mfa, uid, email: `${k}@example.com` }), rest: makeRest(uid) }; seed?.(users[k].rest) }
       ;({ auth, rest } = users[k])
       return rest
     }

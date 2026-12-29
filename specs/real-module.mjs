@@ -52,7 +52,7 @@ export const AROUND_REKEY = {
 export const NOTES_AROUND_REKEY = { flushEditor: async () => {}, setAsideTyped() {}, releaseTyped() {}, keepServerEdits: async () => {} }
 
 /** QC9: hai việc mà các store và auth gọi sang dataOwner.service. File test không xét chuyện đổi người thì để chúng không làm gì (kịch bản thật: QC8, QC9). */
-const IDLE = { '@/services/localFirst/dataOwner.service': { putAwayLate: async () => {}, claimOldStore: async () => {} } }
+const IDLE = { '@/services/localFirst/dataOwner.service': { putAwayLate: async () => {} }, '@/services/localFirst/oldStore.service': { settleOldStore: async () => {} } }
 
 const loaded = new WeakMap()
 function nested(s, req) {

@@ -109,7 +109,7 @@ export function openWindow() {
   const cache = new Map()
   const mocks = {
     '@/services/supabase': { supabase }, './supabase': { supabase }, 'src/services/supabase.ts': { supabase },
-    '@/services/mfa.service': { mfaService: { isPending: async () => false } },
+    '@/services/mfa.service': { mfaService: { isPending: async () => { await srv.mfaWait; return !!srv.mfa } } },
     '@/services/supabaseAuthRecovery.service': { recoverSupabaseAuthFromStaleSession: async () => {} },
     '@/services/bookmarkAutoBackup.service': { bootstrapBookmarkBaseline: async () => {} },
     '@/services/autoSync.service': { scheduleAutoSync: () => {} },

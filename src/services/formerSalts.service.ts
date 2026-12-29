@@ -10,7 +10,8 @@ export interface FormerSalt {
   salt: string
   iterations: number
 }
-const KEEP = 5
+/** Chỉ để chặn sổ phình vô hạn (secureFolder.reviewFormer dọn khi không còn chữ nào chờ). Bỏ bớt một salt là khóa vĩnh viễn chữ còn mang nó. */
+const KEEP = 50
 
 async function readAll(): Promise<Record<string, FormerSalt[]>> {
   const raw: unknown = (await chrome.storage.local.get(BBQ_FORMER_SALTS_KEY))[BBQ_FORMER_SALTS_KEY]
