@@ -107,7 +107,7 @@ try {
     {
       '@/constants/storage': constants,
       '@/constants/calendar': { CALENDAR_EVENTS_CACHE_KEY },
-      '@/utils/syncConflict': { guestBackupsTo: async () => ({}), claimConflictBackups: async (o) => { kept.push(['chủ', o]) }, stashConflictBackup: async (...a) => { kept.push([a[0], a[1].id, a[2], a[3]]) } },
+      '@/utils/syncConflict': { guestBackupsTo: async () => ({}), stashConflictBackup: async (...a) => { kept.push([a[0], a[1].id, a[2], a[3]]) } },
       './localStore.service': localStoreMod,
       '@/types/localFirst': typesLocalFirst,
     },
@@ -222,7 +222,8 @@ if (dataOwner) {
     constants.BBQ_PENDING_DELETE_COMMITS_KEY,
   ]
   // QC1 (đổi có chủ đích): bản xung đột không bị xóa nữa — có ghi chủ, người khác không thấy (syncConflict.listConflictBackups).
-  check('T3.4b bản xung đột của A ở lại, được ghi tên chủ A', store.has(BBQ_CONFLICT_BACKUPS_KEY) && JSON.stringify(kept[0]) === '["chủ","user-a"]', JSON.stringify(kept))
+  // QC11 (đổi có chủ đích): bản cũ không ghi chủ đã được settleOldStore() ghi tên từ trước (QC10-old-store O8), ở đây chỉ còn việc cất thêm dưới tên A.
+  check('T3.4b bản xung đột của A ở lại, phần cất thêm mang tên A', store.has(BBQ_CONFLICT_BACKUPS_KEY) && kept.length > 0 && kept.every((k) => k[3] === 'user-a'), JSON.stringify(kept))
   check('T3.4 6 key account-scoped bị purge', purged.every((k) => !store.has(k)),
     `còn lại: ${purged.filter((k) => store.has(k)).join(', ')}`)
   const stash = store.get(STASH_KEY)?.['user-a']

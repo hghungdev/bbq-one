@@ -2,6 +2,7 @@ import { ensureLocalDataOwnership, putAwayAccountRows, type OwnershipCheckResult
 import { setStoreOpenedFor, STORE_OWNER_KEYS, storeOwner } from '@/services/localFirst/foreignStash'
 import { settleOldStore } from '@/services/localFirst/oldStore.service'
 import { useAuthStore } from '@/stores/auth'
+import { useBookmarksStore } from '@/stores/bookmarks'
 import { useCalendarEventsStore } from '@/stores/calendarEvents'
 import { useFoldersStore } from '@/stores/folders'
 import { useNotesStore } from '@/stores/notes'
@@ -64,6 +65,7 @@ function forgetAll(keepFor?: string): void {
   useNotesStore().forgetRows(keepFor)
   useFoldersStore().forgetRows(keepFor)
   useCalendarEventsStore().forgetRows(keepFor)
+  useBookmarksStore().forgetRows(keepFor)
 }
 
 async function readOwner(): Promise<string | null> {

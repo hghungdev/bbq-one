@@ -339,7 +339,8 @@ if (hasManager) {
   chromeStore.set('bbq_auth_logged_in', true)
   chromeStore.set('bbqone_data_owner_user_id', 'u1')
   chromeStore.set(STASH_KEY, [
-    { kind: 'note', row: { id: 'leg1', title: 'legacy C9.1 entry' }, at: '2026-07-03T00:00:00Z' },
+    // QC11 (đổi có chủ đích): bản cũ được settleOldStore() ghi tên chủ trước khi có ai đọc; không tên thì không hiện cho ai (QC10-old-store O8).
+    { kind: 'note', row: { id: 'leg1', title: 'legacy C9.1 entry' }, at: '2026-07-03T00:00:00Z', owner: 'u1' },
   ])
   const legacy = await syncConflict.listConflictBackups()
   const legId = legacy[0]?.id

@@ -9,7 +9,7 @@ import {
   NOTES_CACHE_KEY,
 } from '@/constants/storage'
 import { CALENDAR_EVENTS_CACHE_KEY } from '@/constants/calendar'
-import { claimConflictBackups, guestBackupsTo, stashConflictBackup, type ConflictBackupKind } from '@/utils/syncConflict'
+import { guestBackupsTo, stashConflictBackup, type ConflictBackupKind } from '@/utils/syncConflict'
 import { toStorable } from '@/utils/cacheWrite'
 import { rememberFormerSalts } from '@/services/formerSalts.service'
 import { readCachedRows, withCachedEdits } from './cachedEdits'
@@ -51,7 +51,6 @@ const ACCOUNT_SCOPED_KEYS = [
  * bộ" dưới tên chủ cũ. Người mới không thấy; chủ cũ đăng nhập lại thì lấy lại được. Trước đây bị xóa cùng cache.
  */
 async function keepUnsentEdits(owner: string, alreadyStashed: ReadonlySet<string>): Promise<void> {
-  await claimConflictBackups(owner)
   const kinds: [string, ConflictBackupKind][] = [
     [NOTES_CACHE_KEY, 'note'],
     [CALENDAR_EVENTS_CACHE_KEY, 'calendar'],
@@ -127,7 +126,7 @@ async function openStoreFor(userId: string, fromGuest: boolean): Promise<boolean
     const { [userId]: stash, ...others } = await readStashMap()
     await chrome.storage.local.set({
       ...(stash ? { ...(await writesToReturn(stash)), [BBQ_FOREIGN_STASH_KEY]: others } : {}),
-      ...(fromGuest ? await guestBackupsTo(userId) : {}),
+      ...(fromGuest ? { ...(await guestBackupsTo(userId)), [BOOKMARKS_CACHE_KEY]: [] } : {}),
       [BBQ_DATA_OWNER_USER_ID_KEY]: userId,
       [BBQ_ACCOUNT_ROWS_KEY]: userId,
     })
@@ -137,7 +136,7 @@ async function openStoreFor(userId: string, fromGuest: boolean): Promise<boolean
 
 /**
  * A2: không còn ai đăng nhập → mọi thứ chưa gửi của người vừa thoát rời kho đang mở, vào ngăn mang tên họ; cache trống. Màn hình, thanh địa chỉ, file sao lưu, lượt khôi phục
- * từ file đều chỉ thấy kho đang mở. Đăng nhập lại thì openStoreFor trả về, đồng bộ gửi tiếp. MỘT lần ghi.
+ * từ file đều chỉ thấy kho đang mở. Đăng nhập lại thì openStoreFor trả về, đồng bộ gửi tiếp. Danh sách bản sao lưu dấu trang chỉ là bản tải về → bỏ. MỘT lần ghi.
  * `left`: người mà chính cửa sổ này vừa hết phiên; null = không có (mở app lên đã không có phiên) → dựa vào dấu.
  * D3: cửa sổ khác đã cất rồi (dấu không còn là `left`) thì thôi — từ lúc đó kho là của người đến sau.
  * Kho của bản ≤ 2.5.1 phải qua settleOldStore() trước. Gọi khi đang giữ khóa ghi hai cache.
@@ -166,7 +165,7 @@ export async function putAwayAccountRows(left: string | null): Promise<void> {
     if (hasRows(joined)) stashMap[owner] = joined
     await chrome.storage.local.set({
       [BBQ_FOREIGN_STASH_KEY]: stashMap,
-      ...Object.fromEntries([...waiting, ...CACHED_KEYS, FOLDERS_CACHE_KEY].map((key) => [key, []])),
+      ...Object.fromEntries([...waiting, ...CACHED_KEYS, FOLDERS_CACHE_KEY, BOOKMARKS_CACHE_KEY].map((key) => [key, []])),
       [BBQ_ACCOUNT_ROWS_KEY]: '',
     })
   })

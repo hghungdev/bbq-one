@@ -1,5 +1,5 @@
 import { CALENDAR_EVENTS_CACHE_KEY } from '@/constants/calendar'
-import { BBQ_ACCOUNT_ROWS_KEY, BBQ_AUTH_LOGGED_IN_KEY, BBQ_DATA_OWNER_USER_ID_KEY, BBQ_FOREIGN_STASH_KEY, BBQ_OLD_ROWS_KEY, FOLDERS_CACHE_KEY, NOTE_BODIES_CACHE_KEY, NOTES_CACHE_KEY } from '@/constants/storage'
+import { BBQ_ACCOUNT_ROWS_KEY, BBQ_AUTH_LOGGED_IN_KEY, BBQ_DATA_OWNER_USER_ID_KEY, BBQ_FOREIGN_STASH_KEY, BBQ_OLD_ROWS_KEY, BOOKMARKS_CACHE_KEY, FOLDERS_CACHE_KEY, NOTE_BODIES_CACHE_KEY, NOTES_CACHE_KEY } from '@/constants/storage'
 import { rememberFormerSalts } from '@/services/formerSalts.service'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import type { LocalBookmark, LocalCalendarEvent, LocalFolder, LocalNote, LocalNoteBody } from '@/types/localFirst'
@@ -14,9 +14,9 @@ import { emptyStash, readStashMap, type CachedRow, type ForeignStash } from './f
  * cách xác minh. Đừng thêm nơi đọc khóa này mà không có quyết định mới.
  */
 interface OldRows extends ForeignStash {
-  /** Tài khoản dùng kho này gần nhất — ghi lại cho cách xác minh sau này, không phải là chủ. */
+  /** Tài khoản dùng kho này gần nhất ('' = không biết) — ghi lại cho cách xác minh sau này, không phải là chủ. */
   last: string
-  /** Bản xung đột của lúc chưa đăng nhập: cũng không rõ của ai. */
+  /** Bản xung đột của lúc chưa đăng nhập, hoặc không ghi chủ mà cũng không có gì để suy ra: không rõ của ai. */
   conflicts: ConflictBackupEntry[]
   /** Người đã bấm × ở dòng báo ('' = lúc chưa đăng nhập). */
   hiddenFor?: string[]
@@ -46,10 +46,16 @@ async function divide(): Promise<void> {
   const rows = <T = Row>(key: string): T[] => (Array.isArray(all[key]) ? (all[key] as T[]) : [])
   // Bản ≤ 1.3.1 chưa ghi tên chủ, nhưng hàng tải từ máy chủ có mang.
   const last = (all[BBQ_DATA_OWNER_USER_ID_KEY] as string | undefined) || [...CACHED_KEYS, FOLDERS_CACHE_KEY].flatMap((key) => rows(key)).find((r) => r.user_id)?.user_id
-  if (!last) return chrome.storage.local.set({ [BBQ_ACCOUNT_ROWS_KEY]: '' })
-  const backups = rows<ConflictBackupEntry>(BBQ_CONFLICT_BACKUPS_KEY), conflicts = backups.filter((e) => e.owner === '')
-  const setAside = (unclear: ForeignStash): Record<string, unknown> =>
-    hasRows(unclear) || conflicts.length > 0 ? { [BBQ_OLD_ROWS_KEY]: { ...unclear, conflicts, last } satisfies OldRows, [BBQ_CONFLICT_BACKUPS_KEY]: backups.filter((e) => e.owner !== '') } : {}
+  // QC11: bản 2.5.0 cất bản xung đột mà không ghi chủ. Nó chỉ cất lúc đang gửi cho người đăng nhập, và xóa hết khi đổi người → chắc của tài khoản đó. Ghi tên ngay lúc này: để trống
+  // thì về sau thành "của ai đang đăng nhập".
+  const before = rows<ConflictBackupEntry>(BBQ_CONFLICT_BACKUPS_KEY)
+  const backups = before.map((e) => (e?.owner === undefined ? { ...e, owner: (e?.row?.user_id as string | undefined) || last } : e))
+  const conflicts = backups.filter((e) => e.owner === (last ? '' : undefined))
+  const setAside = (unclear: ForeignStash): Record<string, unknown> => ({
+    ...(hasRows(unclear) || conflicts.length > 0 ? { [BBQ_OLD_ROWS_KEY]: { ...unclear, conflicts, last: last ?? '' } satisfies OldRows } : {}),
+    ...(before.length > 0 ? { [BBQ_CONFLICT_BACKUPS_KEY]: backups.filter((e) => !conflicts.includes(e)) } : {}),
+  })
+  if (!last) return chrome.storage.local.set({ ...setAside(emptyStash()), [BBQ_ACCOUNT_ROWS_KEY]: '' })
   if (all[BBQ_AUTH_LOGGED_IN_KEY] === true) return chrome.storage.local.set({ ...setAside(emptyStash()), [BBQ_ACCOUNT_ROWS_KEY]: last })
 
   const cached = Object.fromEntries(CACHED_KEYS.map((key) => [key, rows(key).filter(unsentRow)]))
@@ -88,7 +94,7 @@ async function divide(): Promise<void> {
   await chrome.storage.local.set({
     [BBQ_FOREIGN_STASH_KEY]: stashMap,
     ...setAside(unclear),
-    ...Object.fromEntries([...WAITING, ...CACHED_KEYS, FOLDERS_CACHE_KEY].map((key) => [key, []])),
+    ...Object.fromEntries([...WAITING, ...CACHED_KEYS, FOLDERS_CACHE_KEY, BOOKMARKS_CACHE_KEY].map((key) => [key, []])),
     [BBQ_ACCOUNT_ROWS_KEY]: '',
   })
 }

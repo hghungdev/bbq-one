@@ -12,6 +12,8 @@
 | **E3** Mật khẩu thư mục đổi ở máy khác 5 lần, lần nào ở đây cũng để sau → mật khẩu lúc viết không mở được nữa (2.5.2 sinh ra) | Sổ giữ 5 salt, tính cả salt đang dùng | Giữ 50, dẫn khóa song song cho khỏi chờ lâu; chỉ quên khi người dùng chọn bỏ |
 | **E4** Viết lúc chưa đăng nhập, đăng nhập tài khoản có xác thực hai bước rồi bỏ dở ở bước nhập mã → chữ biến mất (2.5.2 sinh ra) | Mới qua mật khẩu đã nhận kho, sau đó coi là hết phiên và cất đi | Chưa nhập mã thì chưa phải đăng nhập, kho giữ nguyên |
 | **S1** (Agent QC 11B; có từ 2.5.1 trở về trước, **mất chữ thật**) Phiên của A hết hạn đúng lúc ghi chú mới đang tạo mà máy chủ treo, B đăng nhập trước A → nháp của A ghi thành "không chủ", B nhận, không thấy thư mục, xóa | Tên chủ của nháp đổi ngay khi hết phiên, trước lượt lưu nốt | Còn đang cất kho của A thì nháp vẫn mang tên A. Chính A vào lại ngay khi lượt tạo còn treo: lượt đó vừa xong là áp nháp, không đợi mở lại app |
+| **H1** (Agent QC 11A; chỉ có ở 2.5.2 đang làm, **lộ chữ**) Bản xung đột do 2.5.0 cất không ghi chủ; nâng cấp, B đăng nhập rồi mở lại app → hộp "Xung đột đồng bộ" tự hiện chữ của A | Không ghi chủ thì tính là của người đang đăng nhập; đường "kho đã sang tay" (D1) không ghi tên cho nó | `settleOldStore()` ghi tên ngay khi nâng cấp: tên trên hàng, không có thì chủ máy (2.5.0 chỉ cất lúc đang gửi cho người đăng nhập, và xóa hết khi đổi người). Không suy ra được thì giữ riêng. Bản không tên không hiện cho ai |
+| **H2** (Agent QC 11A; chỉ có ở 2.5.2 đang làm, **lộ chữ**) A hết phiên vì tắt Chrome, B vào, mất mạng, mở tab Dấu trang → thấy và mở được bản sao lưu dấu trang của A | Danh sách tải về nằm trên đĩa, đường D1 không dọn; chỉ xóa sau khi đăng xuất xong ở cửa sổ đang mở | Dọn chung một lần ghi khi cất kho, khi nâng cấp và khi nhận kho. Store chỉ nhận hàng mang tên người đang dùng, kể cả khi danh sách tải về muộn |
 | **N1** Hộp "Còn chữ chưa lưu" đang hỏi mà đóng cửa sổ → lần sau mở app tự đăng xuất (2.5.2 sinh ra) | Ghi "đang đăng xuất" từ lúc bấm | Chưa chọn thì chưa ghi |
 | **N2** README nói lần mở sau báo nốt cho máy chủ, thật ra không | | Sửa README: phiên trên máy hết ngay, máy chủ không trả lời thì phiên ở đó tự hết hạn |
 | Writer tự tìm: tắt Chrome (hết phiên) mà chưa mở lại app → gõ `bbq …` ở thanh địa chỉ vẫn ra ghi chú của A (có từ các bản trước) | Kho chỉ được cất khi mở app | Hết phiên thì không gợi ý |
@@ -28,6 +30,7 @@
   `last` (tài khoản dùng máy gần nhất) được ghi lại cho cách xác minh sau này, không phải là chủ.
 - `dataOwner.service.ts` › `openStoreFor()`: đăng nhập nhận kho = trả phần đã cất + bản xung đột + tên chủ + dấu, **một lần ghi**.
 - `services/mfa.service.ts` › `pendingIn(session)`: đọc "còn chờ mã không" từ chính phiên vừa nhận, không hỏi mạng hay kho. `stores/auth.ts` › `applySession` nhờ vậy gán xong trong một nhịp. `App.vue` chỉ nhận kho khi đã qua bước mã (`MFA_CHALLENGE_VERIFIED`).
+- Test O10 là sổ kiểm mọi khóa trên máy: khóa mới chưa xếp loại thì đỏ, khóa thuộc loại phải dọn thì thử qua năm đường đổi người. H1 và H2 đều do một đường đổi người mới (D1) bỏ sót thứ mà đường cũ có dọn.
 - `stores/notes.ts` › `sessionMark()`: khung soạn biết ghi chú đang tạo thuộc phiên nào.
 
 **Không đổi:** thuật toán mật khẩu, dạng bản mã, quyền, máy chủ, bảng dữ liệu.

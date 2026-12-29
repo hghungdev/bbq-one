@@ -487,13 +487,12 @@
       // S2C1.5: khóa ĐÚNG quy trình (seal + nạp lại RAM) TRƯỚC khi quên trạng thái — còn key thì
       // flush editor / persist đều mã hóa. S2C1.6: chỉ quên khi chưa ai đăng nhập lại (clearStatus
       // muộn không được xóa trạng thái của phiên mới); lockAccountNow không bao giờ ném.
+      bookmarks.forgetRows() // N4: danh sách bản sao lưu trên mây là của tài khoản vừa thoát, chỉ là bản tải về — không có gì phải chờ
       void (async () => {
         await lockAccountNow({ clearSession: false })
         if (isAuthenticated.value) return
         secure.lockAll()
         account.clearStatus()
-        // N4: danh sách bản sao lưu bookmark trên mây là của tài khoản vừa thoát.
-        await bookmarks.forgetCachedBackups()
         // U43: như onLogout — cửa sổ này cũng không được giữ ghi chú của tài khoản vừa thoát.
         await showSignedOut()
       })()

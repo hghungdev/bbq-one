@@ -107,7 +107,7 @@ export interface ConflictBackupEntry {
   at: string
   /** Q3: `mine` = bản sửa của máy này thua bản máy chủ; `theirs` = bản ở nơi khác bị máy này ghi đè. */
   lost?: 'mine' | 'theirs'
-  /** N4: id tài khoản, '' = lúc chưa đăng nhập. Bản cất từ ≤ 2.5.0 không có → coi như của tài khoản đang đăng nhập. */
+  /** N4: id tài khoản, '' = lúc chưa đăng nhập. Bản cất từ ≤ 2.5.0 không có: settleOldStore() ghi tên; chưa kịp thì không hiện cho ai. */
   owner?: string
 }
 
@@ -146,18 +146,7 @@ export async function listConflictBackups(viewer?: string): Promise<ConflictBack
   const list = await readAllConflictBackups()
   if (list.length === 0) return []
   const who = viewer ?? (await currentOwner().catch(() => ''))
-  const legacyOwner = await dataOwner().catch(() => '')
-  return list.filter((e) => (e.owner ?? (legacyOwner || null)) === who)
-}
-
-/** Đổi tài khoản trên cùng máy: bản cất từ ≤ 2.5.0 chưa ghi chủ → ghi tên chủ cũ, người mới không thấy. */
-export async function claimConflictBackups(owner: string): Promise<void> {
-  await withWebLock(CONFLICT_BACKUPS_LOCK, async () => {
-    const list = await readAllConflictBackups()
-    if (list.some((e) => e.owner === undefined)) {
-      await chrome.storage.local.set({ [BBQ_CONFLICT_BACKUPS_KEY]: list.map((e) => ({ ...e, owner: e.owner ?? owner })) })
-    }
-  })
+  return list.filter((e) => e.owner === who)
 }
 
 /** QC10: những gì phải ghi để bản cất của lúc chưa đăng nhập theo hàng của nó vào tài khoản `owner`. Gọi khi đang giữ CONFLICT_BACKUPS_LOCK, ghi chung một lần với hàng. */

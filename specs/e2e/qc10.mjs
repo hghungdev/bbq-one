@@ -59,6 +59,22 @@ await scenario('COPY', 'chỉ còn bản xung đột', async (s) => {
   ok('COPY chỉ còn bản xung đột cũ: vẫn báo là còn giữ, không hiện nội dung', KEPT.vi.test(await banner(p).innerText().catch(() => '')) && !/CŨ-/.test(await looks(p)) && /CŨ-bản cất/.test(await kept(s, 'bbqone_old_rows'))); await signIn(p, undefined, 6000); ok('COPY A vào: không tự hiện hộp xung đột của người khác', !/CŨ-/.test((await looks(p)) + (await disk(s))))
 })
 
+for (const how of ['còn đăng nhập', 'đã đăng xuất']) await scenario('NAMELESS', how, async (s) => {
+  let p = s.page; await go(p, 0); if (how === 'đã đăng xuất') await out(p); await p.close(); if (how === 'đã đăng xuất') await as251(s, false)
+  await s.sw.evaluate(async (flag) => { await chrome.storage.session.clear(); await chrome.storage.local.remove(['bbqone_account_rows', 'bbqone_old_rows']); await chrome.storage.local.set({ bbq_auth_logged_in: flag, bbqone_conflict_backups: [{ id: 'k', kind: 'note', row: { id: 'nK', title: 'BÍ-MẬT của A', user_id: 'x' }, at: '2026-12-24T03:00:00.000Z' }] }) }, how === 'còn đăng nhập')
+  await s.sw.evaluate(async () => { const r = (await chrome.storage.local.get('bbqone_conflict_backups')).bbqone_conflict_backups; delete r[0].row.user_id; await chrome.storage.local.set({ bbqone_conflict_backups: r }) })
+  p = await s.newPage(); ok(`NAMELESS A ${how} ở 2.5.0: chưa ai vào thì không thấy bản xung đột không ghi chủ`, !/BÍ-MẬT/.test(await looks(p))); await escape(p); s.become('b', () => {}); await signIn(p, 'b@example.com', 7000); let seen = await screen(p); await p.close(); p = await s.newPage(); await wait(3500); seen += await screen(p)
+  ok(`NAMELESS A ${how}: B vào rồi mở lại app, hộp xung đột không tự hiện chữ của A`, !/BÍ-MẬT/.test(seen) && !(await isOut(p)), seen.match(/.{0,60}BÍ-MẬT.{0,20}/)?.[0] ?? ''); await shot(p, `xung-dot-b-${how === 'còn đăng nhập' ? 'in' : 'out'}`); await escape(p); await out(p); s.become('a'); await signIn(p, undefined, 7000); await p.close(); p = await s.newPage(); await wait(3500); ok(`NAMELESS A ${how}: A về thì thấy lại bản của mình`, /BÍ-MẬT/.test(await screen(p)))
+})
+
+for (const how of ['tắt Chrome', 'đăng xuất rồi đóng ngay']) await scenario('MARKS', how, async (s) => {
+  let p = s.page; const tree = (label) => ({ id: crypto.randomUUID(), label, tree_json: [{ id: '0', title: '', children: [{ id: '1', title: 'Thanh', children: [{ id: '2', title: `${label}-trang`, url: 'https://example.com/' }] }] }], browser_hint: 'chrome', encrypted: false, payload_iv: null, payload_ciphertext: null, created_at: '2026-12-20T03:00:00.000Z' })
+  s.rest.db.bookmark_backups = [{ ...tree('RIÊNG-A'), user_id: '11111111-1111-4111-8111-111111111111' }]; await go(p, 2); await wait(1500); ok(`MARKS ${how}: A thấy bản sao lưu của mình`, /RIÊNG-A/.test(await screen(p)))
+  if (how === 'tắt Chrome') { await p.close(); await s.sw.evaluate(() => chrome.storage.session.clear()) } else { await signOut(p); for (let i = 0; i < 400 && !(await isOut(p)); i++) await wait(5); await p.close() }
+  p = await s.newPage(); await wait(1500); const disk1 = await disk(s); s.become('b', (r) => { r.db.bookmark_backups = [{ ...tree('RIÊNG-B'), user_id: '62000000-0000-4000-8000-000000000000' }] }); await go(p, 0); await signIn(p, 'b@example.com', 6000); await escape(p); await s.ctx.setOffline(true); await wait(600); await go(p, 2); await wait(1500); const seen = await screen(p); await shot(p, `dau-trang-b-${how === 'tắt Chrome' ? 'tat' : 'ra'}`)
+  ok(`MARKS ${how}: B vào, mất mạng, mở tab Dấu trang: không thấy bản của A, trên đĩa cũng không`, !/RIÊNG-A/.test(seen + disk1 + (await disk(s))), (seen.match(/RIÊNG-A[^\n]*/) ?? ['còn trên đĩa'])[0]); await s.ctx.setOffline(false); await wait(800); await go(p, 0); await go(p, 2); await wait(1500); ok(`MARKS ${how}: có mạng lại thì B thấy bản của B`, /RIÊNG-B/.test(await screen(p)) && !/RIÊNG-A/.test(await screen(p)))
+})
+
 for (const [name, typed] of [['đang gửi', 1500], ['chưa kịp gửi', 150]]) await scenario('TITLE', name, async (s) => {
   const p = s.page, w2 = await s.newPage(); await go(w2); await w2.locator('.folder-item').first().click(); await wait(300); s.rest.delay = 60000; await add(w2); await wait(300); await w2.keyboard.type('RIÊNG-A tên'); await wait(typed)
   await p.bringToFront(); await go(p, 0); await out(p); await addEvent(p, 'KHÁCH hẹn'); let shown = ''; for (let i = 0; i < 34; i++) { shown += (await screen(w2)).match(/.{0,40}RIÊNG-A.{0,20}/)?.[0] ?? ''; await wait(500) }

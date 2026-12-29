@@ -10,7 +10,9 @@ import {
 } from '@/services/bookmarkRestore.service'
 import { bookmarksService } from '@/services/bookmarks.service'
 import { isOnline } from '@/services/networkReachability.service'
-import { isAuthenticated } from '@/services/localFirst/authMode'
+import { getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMode'
+import { STORE_OWNER_KEYS, storeOwner } from '@/services/localFirst/foreignStash'
+import { useAuthStore } from '@/stores/auth'
 import { useUndoToastStore } from '@/stores/undoToast'
 import { useLangStore } from '@/stores/uiLang'
 import type { BookmarkBackup, BookmarkNode } from '@/types/bookmark'
@@ -40,13 +42,28 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     () => backups.value.find(b => b.id === selectedBackupId.value) ?? null
   )
 
+  /**
+   * QC11: bản sao lưu nào cũng mang tên chủ ('' = lúc chưa đăng nhập) → chỉ nhận của người đang dùng, dù lượt tải về muộn (vừa đăng xuất, đổi người) hay danh sách còn sót trên
+   * đĩa. Hỏi phiên như lúc tải; mất mạng thì theo cờ, và tên chủ kho nếu chưa đọc được phiên.
+   */
+  const ownerOf = (b: BookmarkBackup): string => b.user_id ?? ''
+  async function whoNow(): Promise<string> {
+    if (!(await isAuthenticated())) return ''
+    if (isOnline()) return getCurrentUserId().catch(() => '')
+    return useAuthStore().user?.id ?? String(storeOwner(await chrome.storage.local.get(STORE_OWNER_KEYS)) ?? '')
+  }
+  async function mine(rows: BookmarkBackup[]): Promise<BookmarkBackup[]> {
+    const who = await whoNow()
+    return rows.filter((b) => ownerOf(b) === who)
+  }
+
   async function hydrateBackupsFromCache(): Promise<boolean> {
     try {
       const cached = await chrome.storage.local.get(BOOKMARKS_CACHE_KEY)
       const raw = cached[BOOKMARKS_CACHE_KEY] as BookmarkBackup[] | undefined
       if (Array.isArray(raw)) {
-        backups.value = raw
-        return raw.length > 0
+        backups.value = await mine(raw)
+        return backups.value.length > 0
       }
     } catch {
       /* chrome.storage optional in tests */
@@ -54,11 +71,11 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     return false
   }
 
-  /** N4: đăng xuất → tên bản sao lưu của tài khoản đó không được còn trên máy cho người sau xem. */
-  async function forgetCachedBackups(): Promise<void> {
-    backups.value = []
-    selectedBackupId.value = null
-    await chrome.storage.local.remove(BOOKMARKS_CACHE_KEY).catch(() => {})
+  /** N4: như notes.forgetRows — đăng xuất, đổi người thì quên hàng của người trước (trên đĩa: dataOwner.service). `keepFor`: hàng của người này thì giữ. */
+  function forgetRows(keepFor?: string): void {
+    const me = useAuthStore().user?.id
+    backups.value = backups.value.filter((b) => ownerOf(b) === me || ownerOf(b) === keepFor)
+    if (!selectedBackup.value) selectedBackupId.value = null
   }
 
   async function persistBackupsCache(): Promise<void> {
@@ -107,7 +124,7 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
       const list = await bookmarksService.listBackups()
       // Bản đang chờ hoàn tác vẫn còn trong kho tới khi hết 5 giây — không hiện lại nó.
       const undoing = new Set(useUndoToastStore().items.map((i) => i.id))
-      backups.value = list.filter((b) => !undoing.has(`bookmark-backup:${b.id}`))
+      backups.value = (await mine(list)).filter((b) => !undoing.has(`bookmark-backup:${b.id}`))
       await persistBackupsCache()
     } catch (e) {
       if (isNetworkError(e)) {
@@ -128,7 +145,7 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     try {
       const tree = await bookmarksService.getFromBrowser()
       const saved = await bookmarksService.saveBackup(tree, label)
-      backups.value.unshift(saved)
+      backups.value.unshift(...(await mine([saved])))
       lastBackupAt.value = saved.created_at
       await persistBackupsCache()
     } catch (e) {
@@ -217,6 +234,7 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
       id: `bookmark-backup:${id}`,
       message: t('undo.bookmarkBackupDeleted', { label: backup.label }),
       undo: async () => {
+        if ((await mine([backup])).length === 0) return
         restoreBackupSnapshot(backup, backupIndex)
         if (selectedBackupId.value === null && prevSelectedBackupId === id) {
           selectedBackupId.value = prevSelectedBackupId
@@ -227,6 +245,7 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
         try {
           await bookmarksService.deleteBackup(id)
         } catch (e) {
+          if ((await mine([backup])).length === 0) return
           restoreBackupSnapshot(backup, backupIndex)
           if (selectedBackupId.value === null && prevSelectedBackupId === id) {
             selectedBackupId.value = prevSelectedBackupId
@@ -277,7 +296,7 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
         error.value = useLangStore().t('bookmark.deleteAllBackupFailed')
         return null
       }
-      backups.value.unshift(saved)
+      backups.value.unshift(...(await mine([saved])))
       await persistBackupsCache()
       const deleted = countBookmarkUrls(tree)
       if ((await bookmarksService.deleteAllFromBrowser()) === false) {
@@ -297,7 +316,7 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
   return {
     liveTree, backups, selectedBackupId, selectedBackup,
     loading, error, notice, lastBackupAt, searchQuery, searchFocusRequest,
-    loadLive, loadBackups, forgetCachedBackups, backup, restore, resumeRestore, deleteBackup, exportHTML,
+    loadLive, loadBackups, forgetRows, backup, restore, resumeRestore, deleteBackup, exportHTML,
     setSearchQuery, clearBookmarkSearch, requestSearchFocus, deleteAllFromBrowser,
   }
 })

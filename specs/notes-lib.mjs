@@ -31,7 +31,7 @@ Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { on
 
 // ── máy chủ giả: bảng + hai RPC có so giờ như 014_optimistic_update_guard.sql ─────────────────────────────────────
 /** `clock` → giờ máy chủ (mặc định chậm hơn máy này) · `fail(op)` → lỗi, máy chủ không nhận · `lose(op)` → máy chủ NHẬN nhưng mất trả lời · `during(op)` → chạy xen vào giữa lượt. */ // `late` → xem bbq_rekey_secure_folder
-export const srv = { notes: [], note_bodies: [], folders: [], calendar_events: [], user_crypto: [], user: 'A', fail: null, lose: null, twice: null, during: null, log: [] }
+export const srv = { notes: [], note_bodies: [], folders: [], calendar_events: [], user_crypto: [], bookmark_backups: [], user: 'A', fail: null, lose: null, twice: null, during: null, log: [] }
 const json = (x) => JSON.parse(JSON.stringify(x)) // như đi qua mạng
 let tick = 0
 export const stamp = () => new Date((srv.clock ?? Date.UTC(2026, 11, 27, 1)) + ++tick * 1000).toISOString()
@@ -133,14 +133,14 @@ export function openWindow() {
   }
   req('pinia').setActivePinia(req('pinia').createPinia())
   const st = (n, f) => load(`src/stores/${n}.ts`)[f]()
-  const w = { load, notes: st('notes', 'useNotesStore'), folders: st('folders', 'useFoldersStore'), secure: st('secureFolder', 'useSecureFolderStore'), account: st('accountCrypto', 'useAccountCryptoStore'), auth: st('auth', 'useAuthStore'), drafts: load('src/services/noteDraft.service.ts'), restore: load('src/composables/restoreNoteDrafts.ts').restoreNoteDrafts, conflict: load('src/utils/syncConflict.ts'), sync: load('src/services/sync.service.ts').syncService, calendar: st('calendarEvents', 'useCalendarEventsStore'), crypto: load('src/utils/secureCrypto.ts') }
+  const w = { load, notes: st('notes', 'useNotesStore'), folders: st('folders', 'useFoldersStore'), secure: st('secureFolder', 'useSecureFolderStore'), account: st('accountCrypto', 'useAccountCryptoStore'), marks: st('bookmarks', 'useBookmarksStore'), auth: st('auth', 'useAuthStore'), drafts: load('src/services/noteDraft.service.ts'), restore: load('src/composables/restoreNoteDrafts.ts').restoreNoteDrafts, conflict: load('src/utils/syncConflict.ts'), sync: load('src/services/sync.service.ts').syncService, calendar: st('calendarEvents', 'useCalendarEventsStore'), crypto: load('src/utils/secureCrypto.ts') }
   w.signIn = (id) => { srv.user = id; w.auth.session = id ? { user: { id } } : null; w.auth.user = id ? { id } : null; w.account.fetched = !!id; w.drafts.setDraftAccount(id ?? ''); local.m.set('bbq_auth_logged_in', !!id); if (id) local.m.set('bbqone_data_owner_user_id', id) }
   return w
 }
 export const T = '2026-12-01T00:00:00.000Z'
 export const folder = (o = {}) => ({ id: 'F', user_id: 'A', name: 'Việc', position: 0, is_secure: false, secure_salt: null, pbkdf2_iterations: 600000, secure_verifier_enc: null, created_at: T, updated_at: T, ...o })
 export async function reset({ signedIn = 'A', secure = null } = {}) {
-  local.m.clear(); session.m.clear(); locks.clear(); srv.late = srv.fail = srv.lose = srv.twice = srv.during = srv.clock = null; srv.log = []; srv.calendar_events = []
+  local.m.clear(); session.m.clear(); locks.clear(); srv.late = srv.fail = srv.lose = srv.twice = srv.during = srv.clock = null; srv.log = []; srv.calendar_events = []; srv.bookmark_backups = []
   srv.folders = [folder(secure ?? {})]
   srv.notes = ['A', 'B'].map((x) => ({ id: `n${x}`, user_id: 'A', folder_id: 'F', title: `Tên ${x}`, tags: [], created_at: T, updated_at: T, synced_at: T }))
   srv.note_bodies = ['A', 'B'].map((x) => ({ id: `b${x}`, user_id: 'A', note_id: `n${x}`, label: '', content: `<p>gốc ${x}</p>`, position: 0, created_at: T, updated_at: T, synced_at: T }))

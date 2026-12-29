@@ -82,6 +82,51 @@ await section('O6 — chỉ còn bản xung đột (ca của Astra)', async () =
   await reset(); store251(); local.m.set(BACKUPS, [copyOfA]); const w = await open(); check('O6.4 không có gì chưa rõ: không báo gì, bản của A còn', box() === 'null' && (await oldStore(w).oldRowsNotice('')) === null && local.m.get(BACKUPS).length === 1)
 })
 
+await section('O8 — bản xung đột do 2.5.0 cất, không ghi chủ (11A H1)', async () => {
+  const nameless = (id, row) => ({ id, kind: 'note_body', row: { id: `r${id}`, note_id: 'nA', content: '<p>BÍ MẬT CỦA A</p>', ...row }, at: T1 }), ids = async (w, who) => (await w.conflict.listConflictBackups(who)).map((e) => e.id).sort().join()
+  for (const flag of [true, false]) {
+    await reset(); store251({ flag }); local.m.set(BACKUPS, [nameless('p', { user_id: 'A' }), nameless('q', {}), copyOfA]); const name = flag ? 'A còn đăng nhập ở bản cũ' : 'A đã đăng xuất ở bản cũ'
+    let w = await open(); check(`O8.1 ${name}: chưa ai đăng nhập không thấy`, (await ids(w, '')) === ''); check(`O8.2 ${name}: bản nào cũng có tên chủ ngay sau khi nâng cấp`, local.m.get(BACKUPS).every((e) => e.owner === 'A') && box() === 'null', local.m.get(BACKUPS).map((e) => e.owner))
+    const back = swap(); await signIn(w, 'B'); const now = await ids(w, 'B'); w = openWindow(); as(w, 'B'); await owners(w).settleDataOwner('B'); check(`O8.3 ${name}, B vào rồi mở lại app: không thấy bản của A`, now === '' && (await ids(w, 'B')) === '' && (await ids(w)) === '', [now, await ids(w, 'B')])
+    await signOut(w); back(); await signIn(w, 'A'); check(`O8.4 ${name}, A về: còn đủ`, (await ids(w, 'A')) === 'p,q,y', await ids(w, 'A'))
+  }
+  await reset(); store251({ owner: null }); local.m.set(BACKUPS, [nameless('p', { user_id: 'A' }), nameless('q', {})]); let w = await open(); await signIn(w, 'B'); check('O8.5 máy không ghi chủ, bản cất có mang tên: theo tên đó', (await ids(w, 'B')) === '' && local.m.get(BACKUPS).every((e) => e.owner === 'A'))
+  await reset(); store251({ owner: null }); local.m.set(BACKUPS, [nameless('q', {}), { ...guestCopy, id: 'k' }]); w = await open(); check('O8.6 không có gì cho biết của ai: giữ riêng, có báo; bản của lúc chưa đăng nhập vẫn thấy', /BÍ MẬT/.test(box()) && (await oldStore(w).oldRowsNotice('')) !== null && (await ids(w, '')) === 'k', [box(), await ids(w, '')]); await signIn(w, 'B'); check('O8.7 … B vào: không thấy', (await ids(w, 'B')) === 'k')
+  await reset(); store251(); local.m.set(BACKUPS, [nameless('p', { user_id: 'B' }), nameless('q', {})]); w = await open(); check('O8.9 bản cất mang tên người khác chủ máy: theo tên trên hàng', JSON.stringify(local.m.get(BACKUPS).map((e) => e.owner)) === '["B","A"]', local.m.get(BACKUPS).map((e) => e.owner))
+  await reset(); store251(); local.m.delete(MARK); local.m.set(BACKUPS, [nameless('q', {})]); w = openWindow(); check('O8.8 chưa kịp định đoạt: không hiện cho ai', (await ids(w, 'A')) === '' && (await ids(w, 'B')) === '' && (await ids(w, '')) === '')
+})
+
+await section('O9 — danh sách bản sao lưu dấu trang trên mây (11A H2)', async () => {
+  const CACHE = 'bookmarks_cache', mark = (who, label) => ({ id: `k${label}`, user_id: who, label, tree_json: [{ id: '1', title: 'Thanh', children: [{ id: '2', title: `${label} trang`, url: 'https://example.com/' }] }], browser_hint: 'chrome', created_at: T1, encrypted: false }), ofA = mark('A', 'RIÊNG-A'), ofB = mark('B', 'RIÊNG-B')
+  const offline = async (fn) => { navigator.onLine = false; try { return await fn() } finally { navigator.onLine = true } }, sees = (w) => w.marks.backups.map((b) => b.label).join(), onDisk = () => /RIÊNG-A/.test(JSON.stringify(local.m.get(CACHE) ?? null))
+  const bIn = async (w) => { srv.bookmark_backups = [ofB]; await signIn(w, 'B'); return w }
+  const aIn = async () => { const w = await reset(); await owners(w).settleDataOwner('A'); srv.bookmark_backups = [ofA]; await w.marks.loadBackups(); return w }
+  let w = await aIn(); check('O9.1 A thấy bản của mình, mất mạng vẫn thấy', sees(w) === 'RIÊNG-A' && (await offline(async () => { w.marks.backups = []; await w.marks.loadBackups(); return sees(w) })) === 'RIÊNG-A')
+  session.m.clear(); srv.user = null; w = await open(); check('O9.2 tắt Chrome (hết phiên), mở lại: không còn trên đĩa', !onDisk()); await bIn(w); await offline(() => w.marks.loadBackups()); check('O9.3 … B vào, mất mạng, mở tab: không thấy bản của A', !/RIÊNG-A/.test(sees(w)), sees(w)); await w.marks.loadBackups(); check('O9.4 … có mạng: thấy bản của B', sees(w) === 'RIÊNG-B')
+  for (const flag of [true, false]) { await reset(); store251({ flag }); local.m.set(CACHE, [ofA]); w = await open(); const gone = !onDisk(); await bIn(w); await offline(() => w.marks.loadBackups()); check(`O9.5 nâng cấp, ${flag ? 'A còn đăng nhập' : 'A đã đăng xuất'} ở bản cũ, B vào, mất mạng: không thấy, không còn trên đĩa`, gone && !/RIÊNG-A/.test(sees(w)), [gone, sees(w)]) }
+  w = await aIn(); w.marks.selectedBackupId = ofA.id; await signOut(w); check('O9.6 đăng xuất: màn hình và đĩa đều hết', sees(w) === '' && w.marks.selectedBackupId === null && !onDisk(), [sees(w), onDisk()])
+  w = await aIn(); const w2 = openWindow(); as(w2, 'B'); srv.bookmark_backups = [ofB]; await owners(w2).settleDataOwner('B'); as(w, 'B'); await owners(w).settleDataOwner('B'); check('O9.7 B vào ở cửa sổ khác: cửa sổ này cũng quên danh sách của A', sees(w) === '', sees(w))
+  w = await aIn(); srv.during = async (op) => { if (op === 'select bookmark_backups') { srv.during = null; await signOut(w) } }; await w.marks.loadBackups(); check('O9.8 đăng xuất lúc danh sách đang tải: kết quả về muộn bị bỏ', sees(w) === '' && !onDisk(), [sees(w), onDisk()])
+  w = await aIn(); await signOut(w); local.m.set(CACHE, [ofA]); await signIn(w, 'B'); check('O9.9 cửa sổ cũ ghi muộn lên đĩa: lượt đăng nhập sau dọn', !onDisk()); local.m.set(CACHE, [ofA, ofB]); await offline(() => w.marks.loadBackups()); check('O9.10 … còn sót nữa thì cũng chỉ hiện hàng mang đúng tên', sees(w) === 'RIÊNG-B', sees(w))
+  w = await aIn(); w = openWindow(); w.auth.session = { __offlineHydrated: true }; w.auth.user = null; await offline(() => w.marks.loadBackups()); check('O9.11 A mở app lúc mất mạng (chưa đọc được tên): vẫn thấy bản của mình', sees(w) === 'RIÊNG-A', sees(w))
+})
+
+await section('O10 — sổ kiểm mọi khóa trên máy: người vào sau không nhận gì của người trước', async () => {
+  // Thêm khóa mới mà chưa xếp loại → test đỏ. 'chung' = của máy, không có chữ của ai · 'dọn' = phải hết khi người đó rời đi · 'tên' = mỗi mục ghi chủ hoặc id thư mục, có test riêng.
+  const KIND = {
+    chung: ['last_sync', 'active_tab', 'bookmark_last_tree_hash', 'bbqone_bookmark_restore', 'bbq_pending_route', FLAG, 'ui_lang', 'bbqone_welcome_seen', 'bbqone_omnibox_mode', 'bbqone_lunar_calendar', 'bbqone_ui_theme', OWNER, MARK, 'bbqone_backup_state', 'bbqone_backup_crypto', 'bbqone_restore_epoch', 'bbqone_local_metadata'],
+    dọn: ['notes_cache', 'note_bodies_cache', 'folders_cache', 'calendar_events_cache', 'bookmarks_cache', 'bbqone_local_notes', 'bbqone_local_note_bodies', 'bbqone_local_folders', 'bbqone_local_bookmarks', 'bbqone_local_calendar_events', 'bbqone_pending_delete_commits', 'bbqone_own_writes:0', 'bbqone_own_writes:63'],
+    tên: [STASH, OLD, BACKUPS, 'bbqone_folder_key_changes', 'bbqone_former_salts', 'bbqone_held_drafts'],
+    phiên: ['bbqone_calendar_upcoming_banner_dismissed', 'bbqone_note_editor_draft', 'bbqone_signing_out', 'bookmark_aes_raw_key_b64'], // chrome.storage.session
+  }, w0 = openWindow(), keys = [...['storage', 'calendar', 'bookmark'].flatMap((f) => Object.entries(w0.load(`src/constants/${f}.ts`)).filter(([k, v]) => /_KEY$/.test(k) && typeof v === 'string').map(([, v]) => v)), ...Object.values(w0.load('src/types/localFirst.ts').LOCAL_STORAGE_KEYS), w0.conflict.BBQ_CONFLICT_BACKUPS_KEY], known = [...new Set(Object.values(KIND).flat().map((k) => k.replace(/:\d+$/, '')))] // sổ gửi chia ngăn: tên khóa thật có thêm số
+  check('O10.1 khóa nào cũng đã xếp loại', keys.every((k) => known.includes(k)) && known.every((k) => keys.includes(k)), [keys.filter((k) => !known.includes(k)), known.filter((k) => !keys.includes(k))])
+  const row = (key) => ({ id: `dấu-${key}`, note_id: 'x', folder_id: null, user_id: 'A', title: 'DẤU-A', label: 'DẤU-A', name: 'DẤU-A', content: 'DẤU-A', updated_at: T1, synced_at: T1, created_at: T1, __synced: true }), left = () => KIND.dọn.filter((k) => /dấu-|DẤU-A/.test(JSON.stringify(local.m.get(k) ?? null)))
+  const fill = () => { for (const k of KIND.dọn) local.m.set(k, [row(k)]) }
+  for (const [name, go] of [['đăng xuất rồi B vào', async (w) => { await signOut(w); return w }], ['tắt Chrome, mở lại rồi B vào', async () => { srv.user = null; session.m.clear(); return open() }], ['B vào thẳng', async (w) => w], ['nâng cấp khi A đã đăng xuất, rồi B vào', async () => { local.m.delete(MARK); local.m.set(FLAG, false); srv.user = null; return open() }], ['nâng cấp khi A còn đăng nhập, rồi B vào', async () => { local.m.delete(MARK); local.m.set(FLAG, true); srv.user = null; return open() }]]) {
+    let w = await reset(); await owners(w).settleDataOwner('A'); fill(); w = await go(w); const back = swap(); as(w, 'B'); await owners(w).settleDataOwner('B'); check(`O10.2 ${name}: không khóa nào còn gì của A`, left().length === 0, left()); back()
+  }
+})
+
 await section('O7 — ghi chú của A có chữ người khác gõ thêm lúc chưa đăng nhập, ở bản cũ', async () => {
   const add = (id, more) => { for (const key of ['bbqone_local_note_bodies', 'note_bodies_cache']) local.m.set(key, local.m.get(key).map((b) => (b.id === id ? { ...b, content: `<p>${more}</p>`, updated_at: '2026-12-25T03:00:00.000Z' } : b))) }
   await reset(); store251({ rows: true }); add('bOff', 'CŨ-A-thân CŨ-K-gõ-thêm'); let w = await open(); check('O7.1 cả ghi chú được giữ riêng, không chia đôi', ['CŨ-A-tên', 'CŨ-A-thân', 'CŨ-K-gõ-thêm'].every((x) => box().includes(x)) && !/CŨ-A-tên|CŨ-K/.test(stashOf('A')), stashOf('A').slice(0, 200)); await signIn(w, 'A'); check('O7.2 A vào: không nhận chữ người khác; lần sửa của chính A ở ghi chú có sẵn vẫn về', !/CŨ-K/.test(server() + ram(w)) && /CŨ-A-sửa/.test(server()) && /CŨ-A-đổi/.test(server()))
