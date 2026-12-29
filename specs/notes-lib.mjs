@@ -92,7 +92,7 @@ const supabase = {
     }
     const table = name.includes('body') ? 'note_bodies' : name.includes('calendar') ? 'calendar_events' : 'notes'
     srv.log.push(`rpc ${name}`)
-    if (srv.hide) return { data: null, error: { code: 'P0001', message: 'BBQ_CONFLICT' } }
+    if (srv.hide) return { data: null, error: { code: 'P0001', message: 'BBQ_CONFLICT' } } // không thấy hàng nào khớp
     const row = srv[table].find((r) => r.id === a.p_id)
     if (!row || row.updated_at !== a.p_expected_updated_at) return { data: null, error: { code: 'P0001', message: 'BBQ_CONFLICT' } }
     for (const k of ['title', 'folder_id', 'tags', 'label', 'content', 'description', 'event_date', 'is_done', 'position', 'color']) if (`p_${k}` in a) row[k] = a[`p_${k}`]
@@ -111,7 +111,7 @@ export function openWindow() {
   const cache = new Map()
   const mocks = {
     '@/services/supabase': { supabase }, './supabase': { supabase }, 'src/services/supabase.ts': { supabase },
-    '@/services/mfa.service': { mfaService: { isPending: async () => !!srv.mfa, pendingIn: () => !!srv.mfa, levelIn: () => (srv.totp ? 'aal1' : 'aal2'), currentLevel: async () => (srv.totp ? 'aal1' : 'aal2'), listVerifiedTotp: async () => { if (srv.totp === 'lỗi mạng') throw new Error('Failed to fetch'); return srv.totp ? [{ id: 't' }] : [] } } },
+    '@/services/mfa.service': { mfaService: { isPending: async () => !!srv.mfa, pendingIn: () => !!srv.mfa, levelIn: () => (srv.totp ? 'aal1' : 'aal2'), currentLevel: async () => (srv.totp ? 'aal1' : 'aal2'), onHidden: null, hidesRows: async () => { if (srv.totp === 'lỗi mạng') throw new Error('Failed to fetch'); return !!srv.totp }, listVerifiedTotp: async () => { if (srv.totp === 'lỗi mạng') throw new Error('Failed to fetch'); return srv.totp ? [{ id: 't' }] : [] } } },
     '@/services/supabaseAuthRecovery.service': { recoverSupabaseAuthFromStaleSession: async () => {} },
     '@/services/bookmarkAutoBackup.service': { bootstrapBookmarkBaseline: async () => {} },
     '@/services/autoSync.service': { scheduleAutoSync: () => {} },

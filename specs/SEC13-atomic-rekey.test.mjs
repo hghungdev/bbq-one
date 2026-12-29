@@ -239,7 +239,7 @@ const SVC = tryLoad('src/services/secureRekey.service.ts', {
   '@/services/localFirst/authMode': { isAuthenticated: async () => authed, getCurrentUserId: async () => 'A' },
   '@/services/localFirst/folderKeyChanges': tryLoad('src/services/localFirst/folderKeyChanges.ts', {
     '@/constants/storage': loadTs('src/constants/storage.ts'), '@/types/localFirst': loadTs('src/types/localFirst.ts'), '@/services/supabase': { supabase: {} }, '@/utils/secureCrypto': C,
-    '@/utils/supabaseFetchAll': {}, '@/utils/syncConflict': { nextLocalUpdatedAt: () => T, backupsWith: async () => ({}) }, '@/utils/webLock': { withWebLock: (_n, fn) => fn() },
+    '@/services/mfa.service': {}, '@/utils/supabaseFetchAll': {}, '@/utils/syncConflict': { nextLocalUpdatedAt: () => T, backupsWith: async () => ({}) }, '@/utils/webLock': { withWebLock: (_n, fn) => fn() },
   }),
   '@/utils/withTimeout': { withTimeout: (p) => p },
   '@/utils/syncConflict': { backupsWith: async () => ({}) }, '@/utils/webLock': { withWebLock: (_n, fn) => fn() },

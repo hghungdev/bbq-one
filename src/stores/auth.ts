@@ -130,6 +130,7 @@ export const useAuthStore = defineStore('auth', () => {
       applySession(current)
       if (current) await refreshMfa()
 
+      mfaService.onHidden = () => void refreshMfa()
       if (!authSubscription) {
         const { data } = supabase.auth.onAuthStateChange((event, newSession) => {
           applySession(newSession)

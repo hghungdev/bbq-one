@@ -1,4 +1,6 @@
 import { BBQ_FOLDER_KEY_CHANGES_KEY, FOLDERS_CACHE_KEY, NOTE_BODIES_CACHE_KEY, NOTES_CACHE_KEY } from '@/constants/storage'
+import { mfaService } from '@/services/mfa.service'
+import { CodeNeededError } from '@/utils/syncConflict'
 import { supabase } from '@/services/supabase'
 import type { RekeyPayload } from '@/services/secureRekey.service'
 import type { Folder } from '@/types'
@@ -126,8 +128,10 @@ export async function settleKeyChanges(owner: string, onServer: readonly SecureF
 }
 
 /** Thư mục bảo mật mà máy chủ đang có. Hỏi trước khi gửi ghi chú: danh sách trên máy có thể cũ (vừa bật ở cửa sổ / máy khác, hoặc popup đóng trước khi nghe trả lời). */
-export function secureFoldersOnServer(): Promise<SecureFolderRow[]> {
-  return fetchAllRows<SecureFolderRow>(() => supabase.from('folders').select('id, secure_salt').eq('is_secure', true).order('id'))
+export async function secureFoldersOnServer(): Promise<SecureFolderRow[]> {
+  const rows = await fetchAllRows<SecureFolderRow>(() => supabase.from('folders').select('id, secure_salt').eq('is_secure', true).order('id'))
+  if (rows.length === 0 && (await mfaService.hidesRows())) throw new CodeNeededError() // H7: không phải "không có thư mục bảo mật nào"
+  return rows
 }
 
 /** Còn nợ trong sổ thì hỏi máy chủ rồi giải quyết. */

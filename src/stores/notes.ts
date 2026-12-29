@@ -32,7 +32,7 @@ import { sealSecureRowsForCache } from '@/utils/secureCache'
 import { indexBodiesByNote } from '@/utils/noteBodyIndex'
 import { filterNotesByText } from '@/utils/noteSearch'
 import { sameRows } from '@/utils/rowsEqual'
-import { textCovers } from '@/utils/text'
+import { textCovers, escapeHtml } from '@/utils/text'
 import { NOTES_CACHE_LOCK, withWebLock } from '@/utils/webLock'
 import { saveNoteDraft, type DraftRef, type NoteDraft } from '@/services/noteDraft.service'
 
@@ -635,6 +635,32 @@ export const useNotesStore = defineStore('notes', () => {
   /** … và tải lại thư mục ngay: cửa sổ này đóng ghi chú, hỏi mật khẩu mới. */
   function learnFolders(e: unknown): void {
     if (e instanceof FolderSealedError) void useFoldersStore().loadAll()
+  }
+
+  /** Q3 (QC11): ghi chú không còn chỗ để tạo → cả tên lẫn nội dung thành một bản trong "Xung đột đồng bộ". Không cất được thì ném. */
+  async function keepWholeNote(noteId: string, bodyId: string, title: string, content: string): Promise<void> {
+    const seal = sealerFor(null)
+    if (!seal) throw new Error('Account locked')
+    if (!(await stashConflictBackup('note_body', { id: bodyId, note_id: noteId, label: '', content: await seal(`<p>${escapeHtml(title)}</p>${content}`) }))) throw new Error('Not kept')
+  }
+
+  /**
+   * Q3 (QC11): ghi chú viết ở đây, máy chủ chưa nhận, mà thư mục của nó đã bị xóa ở máy khác → không gửi được nữa, cũng không có thư mục nào để hiện nó. Cất trọn rồi mới gỡ khỏi
+   * kho. Chỉ gọi khi vừa tải đủ cả ghi chú lẫn thư mục.
+   */
+  async function keepOrphans(): Promise<void> {
+    if (!useAuthStore().isAuthenticated) return
+    const folders = new Set(useFoldersStore().folders.map((f) => f.id))
+    for (const note of notes.value.filter((n) => !n.synced_at && n.folder_id && !folders.has(n.folder_id))) {
+      const texts = bodiesForNote(note.id).map((b) => b.content)
+      if ([note.title, ...texts].some(isEncryptedEnvelope)) continue // không mở được ở đây → để yên trong kho
+      try {
+        await keepWholeNote(note.id, bodiesForNote(note.id)[0]?.id ?? note.id, note.title, texts.join(''))
+        await deleteNoteImmediately(note.id)
+      } catch (e) {
+        console.warn('[BBQOne] Note without a folder kept where it is:', e)
+      }
+    }
   }
 
   /**
@@ -1441,6 +1467,8 @@ export const useNotesStore = defineStore('notes', () => {
     keepServerEdits,
     sealerFor,
     plainMayStay,
+    keepWholeNote,
+    keepOrphans,
     openText,
     keepOverwritten,
     takeText,

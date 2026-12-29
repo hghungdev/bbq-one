@@ -183,6 +183,7 @@
     const [, complete] = await Promise.all([folders.loadAll(), loadNotes(), calendarEvents.loadAll()])
     // Chỉ khi chắc chắn đủ danh sách thì "không thấy ghi chú" mới có nghĩa là nó đã bị xóa.
     notesLoaded = complete ? 'yes' : 'failed'
+    if (complete && !folders.loadError) await notes.keepOrphans()
     retryLoadLater(complete && !folders.loadError && !calendarEvents.loadError)
   }
 

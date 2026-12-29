@@ -22,6 +22,14 @@ export class FolderSealedError extends Error {
   }
 }
 
+/** H7: tài khoản vừa bật xác thực hai bước ở nơi khác, phiên này chưa nhập mã → máy chủ giấu mọi hàng. Không phải bị xóa, không phải xung đột: giữ nguyên, chờ nhập mã. */
+export class CodeNeededError extends Error {
+  constructor() {
+    super('2-step code needed')
+    this.name = 'CodeNeededError'
+  }
+}
+
 export function isSyncConflictError(error: unknown): boolean {
   if (error instanceof SyncConflictError) return true
   if (typeof error === 'object' && error !== null) {
@@ -197,8 +205,8 @@ export function coversRow(next: object, old: object): boolean {
   return TEXT_FIELDS.every((f) => textCovers(text(next, f), text(old, f)))
 }
 
-/** Bản bị thay thế (thua bản máy chủ khi đồng bộ nền, hoặc bản nơi khác bị ghi đè) — giữ lại để không mất dữ liệu im lặng. */
-export async function stashConflictBackup(kind: ConflictBackupKind, row: unknown, lost: 'mine' | 'theirs' = 'mine', owner?: string): Promise<void> {
+/** Bản bị thay thế (thua bản máy chủ khi đồng bộ nền, hoặc bản nơi khác bị ghi đè) — giữ lại để không mất dữ liệu im lặng. false = không cất được (đĩa đầy). */
+export async function stashConflictBackup(kind: ConflictBackupKind, row: unknown, lost: 'mine' | 'theirs' = 'mine', owner?: string): Promise<boolean> {
   try {
     await withWebLock(CONFLICT_BACKUPS_LOCK, async () => {
       const list = await readAllConflictBackups()
@@ -219,8 +227,9 @@ export async function stashConflictBackup(kind: ConflictBackupKind, row: unknown
         [BBQ_CONFLICT_BACKUPS_KEY]: deduped.filter((e) => e.owner !== who || room-- > 0),
       })
     })
+    return true
   } catch {
-    /* best-effort */
+    return false
   }
 }
 

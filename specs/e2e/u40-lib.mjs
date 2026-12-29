@@ -64,6 +64,8 @@ export function makeRest(uid) {
     if (m === 'POST') {
       if (api.delay) await wait(api.delay)
       if (api.fail > 0 && (!api.failTable || api.failTable === t)) { api.fail--; return send({ code: '23514', message: 'máy chủ từ chối' }, 400) }
+      const orphan = [body].flat().some((b) => (t === 'notes' && b.folder_id && !db.folders.some((f) => f.id === b.folder_id)) || (t === 'note_bodies' && !db.notes.some((n) => n.id === b.note_id)))
+      if (orphan) return send({ code: '23503', message: `insert or update on table "${t}" violates foreign key constraint`, details: 'Key is not present in table' }, 409)
       const skip = /ignore-duplicates/.test(req.headers().prefer ?? '') // ON CONFLICT DO NOTHING
       const rows = [body].flat().filter((b) => !(skip && db[t].some((x) => x.id === b.id))).map((b) => ({ id: b.id ?? crypto.randomUUID(), user_id: uid, position: 0, label: '', content: '', tags: [], created_at: stamp(), ...b, updated_at: stamp(), synced_at: stamp() }))
       for (const r of rows) { const i = db[t].findIndex((x) => x.id === r.id); if (i >= 0) db[t][i] = r; else db[t].push(r); if (t === 'note_bodies') touch(r) }

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import IconButton from '@/components/ui/IconButton.vue'
 import { useLangStore } from '@/stores/uiLang'
 import type { ConflictBackupEntry } from '@/utils/syncConflict'
 import { isEncryptedEnvelope } from '@/utils/secureCrypto'
-import { plainTextFromHtml } from '@/utils/text'
+import { htmlToClipboardPlain, plainTextFromHtml } from '@/utils/text'
+import { copyTextToClipboard } from '@/utils/clipboard'
 
 const lang = useLangStore()
 const { t } = lang
@@ -49,6 +50,17 @@ function snippet(entry: ConflictBackupEntry): string {
   if (isEncryptedEnvelope(raw)) return t('sync.backups.encrypted')
   const text = entry.kind === 'note_body' ? plainTextFromHtml(raw) : raw
   return text.length > 160 ? `${text.slice(0, 160)}…` : text
+}
+
+/** Ghi chú không còn thì không có chỗ khôi phục, mà ở đây chỉ hiện 160 ký tự đầu → chép ra được trọn chữ. */
+const copiedId = ref<string | null>(null)
+function fullText(entry: ConflictBackupEntry): string {
+  const raw = String((entry.kind === 'note_body' ? entry.row.content : entry.row.title) ?? '')
+  if (isEncryptedEnvelope(raw)) return ''
+  return entry.kind === 'note_body' ? htmlToClipboardPlain(raw.replace(/<\/(?:p|div|li|pre|blockquote|h[1-6]|tr)\s*>|<br\s*\/?>/gi, '$&\n')) : raw
+}
+async function copy(entry: ConflictBackupEntry): Promise<void> {
+  if (await copyTextToClipboard(fullText(entry))) copiedId.value = entry.id
 }
 
 function heading(entry: ConflictBackupEntry): string {
@@ -97,6 +109,16 @@ function when(at: string): string {
                 @click="$emit('restore', entry)"
               >
                 <AppIcon name="restore" />
+              </button>
+              <button
+                v-else-if="fullText(entry) !== ''"
+                type="button"
+                class="ds-icon-action ds-icon-action--accent"
+                :aria-label="t('account.copy')"
+                :title="t('account.copy')"
+                @click="copy(entry)"
+              >
+                <AppIcon :name="copiedId === entry.id ? 'check' : 'copy'" />
               </button>
               <button
                 type="button"

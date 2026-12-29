@@ -1,5 +1,5 @@
 import { clearNoteDraft, readNoteDrafts, shouldApplyDraft, type NoteDraft } from '@/services/noteDraft.service'
-import { wroteBefore } from '@/services/guardedUpdate'
+import { sentFromHere, wroteBefore } from '@/services/guardedUpdate'
 import { useAccountCryptoStore } from '@/stores/accountCrypto'
 import { useAuthStore } from '@/stores/auth'
 import { useFoldersStore } from '@/stores/folders'
@@ -60,7 +60,12 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
     if (title === '') return true
     if (!note) {
       if (loaded === 'no') return false
-      if (!folders.folders.some((f) => f.id === folderId)) return loaded === 'yes'
+      if (!folders.folders.some((f) => f.id === folderId)) {
+        if (loaded !== 'yes') return false
+        // Q3: thư mục bị xóa ở máy khác trước khi ghi chú này lên được → không còn chỗ tạo, nhưng chữ thì không được bỏ.
+        await notes.keepWholeNote(d.noteId, d.bodyId!, title, content)
+        return true
+      }
       // Lượt trước có thể vừa kịp tạo trên máy chủ với tên gõ dở → nhận lại đúng hàng đó rồi sửa tên.
       const made = await notes.createNote(folderId, title, () => false, { note: d.noteId, body: d.bodyId! })
       if (made.title !== title) await notes.takeText('note', made.id, title)
@@ -72,7 +77,16 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
         return true
       }
       if (loaded === 'no' && !notes.bodies.some((b) => b.id === d.bodyId)) return false
-      if (note.title !== title) await notes.takeText('note', d.noteId, title)
+      if (note.title !== title) {
+        // Tên gõ dở mà chính lượt trước đã gửi thì viết tiếp; nơi khác đặt lại rồi thì giữ tên đó.
+        if (textCovers(title, note.title) || (await sentBefore('notes', note, d))) await notes.takeText('note', d.noteId, title)
+        else await keepMine('note', note, folderId, title)
+      }
+      const body = notes.bodies.find((b) => b.id === d.bodyId)
+      if (body && content !== '' && !textCovers('', body.content) && !(await continuesFrom(body, content, d)) && !shouldApplyDraft(d, body)) {
+        if (!textCovers(body.content, content)) await keepMine('note_body', body, folderId, content)
+        return true
+      }
     }
     if (!notes.bodies.some((b) => b.id === d.bodyId)) await notes.createBodyForNote(d.noteId, d.bodyId)
     if (content !== '') await notes.takeText('note_body', d.bodyId!, content)
@@ -96,9 +110,8 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
   if (isEncryptedEnvelope(body.content)) return false
   const content = await open(d.content)
   if (content === body.content) return true
-  // Nháp viết tiếp từ đúng bản đang có, hoặc từ bản mà cửa sổ kia vừa gửi đi, hoặc đã gồm đủ chữ của nó.
   const sameBase = d.base !== undefined && (await open(d.base)) === body.content
-  const continues = sameBase || d.baselineUpdatedAt === body.updated_at || textCovers(content, body.content) || (await sentBefore('note_bodies', body, d))
+  const continues = sameBase || (await continuesFrom(body, content, d))
   if (!continues && !shouldApplyDraft(d, body)) {
     if (!textCovers(body.content, content)) await keepMine('note_body', body, folderId, content)
     return true
@@ -109,15 +122,24 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
   return true
 }
 
+/**
+ * Nháp viết tiếp từ đúng bản đang có, hoặc từ bản mà máy này đã gửi đi. Q2: "nháp gồm đủ chữ của bản đang có" thì chưa đủ để kết luận — máy khác xóa bớt chữ cũng ra như vậy, ghi
+ * đè là làm chữ đã xóa sống lại.
+ */
+async function continuesFrom(body: NoteBody, content: string, d: NoteDraft): Promise<boolean> {
+  return d.baselineUpdatedAt === body.updated_at || (await sentBefore('note_bodies', body, d)) || (textCovers(content, body.content) && (await sentFromHere('note_bodies', body, isEncryptedEnvelope(d.content ?? ''))))
+}
+
 /** Nháp luôn mới hơn mọi thứ cửa sổ của nó đã gửi (ghi nháp trước, gửi sau; gửi xong thì xóa). */
 async function sentBefore(table: 'notes' | 'note_bodies', row: Note | NoteBody, d: NoteDraft): Promise<boolean> {
   return wroteBefore(table, row.id, row, d.owner)
 }
 
-/** Bản trong kho mới hơn nháp → giữ bản đó, cất chữ của nháp vào "Xung đột đồng bộ". */
+/** Bản trong kho mới hơn nháp → giữ bản đó, cất chữ của nháp vào "Xung đột đồng bộ". Không cất được thì ném: nháp phải ở lại. */
 async function keepMine(kind: 'note' | 'note_body', row: Note | NoteBody, folderId: string | null, text: string): Promise<void> {
   const seal = useNotesStore().sealerFor(folderId)
-  if (!seal || text === '') return
+  if (text === '') return
+  if (!seal) throw new Error('Folder locked')
   const sealed = 'title' in row ? { ...row, title: await seal(text) } : { ...row, label: await seal(row.label), content: await seal(text) }
-  await stashConflictBackup(kind, sealed)
+  if (!(await stashConflictBackup(kind, sealed))) throw new Error('Not kept')
 }

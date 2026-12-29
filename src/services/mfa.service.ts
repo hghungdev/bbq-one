@@ -26,6 +26,9 @@ function fail(error: { message?: string } | null, fallback: string): never {
   throw new Error(error?.message || fallback)
 }
 
+/** Nhiều hàng cùng hỏi một lúc thì chỉ hỏi máy chủ một lần. */
+let hiddenAsk: { at: number; answer: Promise<boolean> } = { at: 0, answer: Promise.resolve(false) }
+
 export const mfaService = {
   /**
    * QC10: phiên NÀY còn chờ mã 2 bước không — đọc thẳng từ chính nó: không gọi mạng, không hỏi lại kho, không có nhánh "đọc lỗi thì coi như không chờ". Dùng ở nơi quyết định kho là
@@ -64,6 +67,20 @@ export const mfaService = {
     } catch {
       return null
     }
+  },
+
+  /** Nơi có giao diện đặt vào: hỏi mã ngay khi biết máy chủ đang giấu hàng. */
+  onHidden: null as (() => void) | null,
+  /**
+   * H7: tài khoản có hai bước mà phiên này chưa nhập mã → máy chủ giấu mọi hàng, trả lời y như chúng đã bị xóa (migration 019). Hỏi trước khi kết luận "không còn trên máy chủ".
+   * Hỏi không được thì ném: chưa biết thì không kết luận.
+   */
+  async hidesRows(): Promise<boolean> {
+    if ((await mfaService.currentLevel()) === 'aal2') return false
+    if (Date.now() - hiddenAsk.at > 5_000) hiddenAsk = { at: Date.now(), answer: mfaService.listVerifiedTotp().then((l) => l.length > 0) }
+    const hidden = await hiddenAsk.answer
+    if (hidden) mfaService.onHidden?.()
+    return hidden
   },
 
   /** Factor TOTP đã xác minh (gọi máy chủ — thấy cả 2FA vừa bật ở máy khác). */
