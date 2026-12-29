@@ -1,6 +1,6 @@
 # QC11 — Tắt hẳn Chrome khi chữ chưa lưu xong; hộp thoại đang mở khi người dùng đổi (2.5.2)
 
-> Vòng kiểm độc lập 11 trên `f7cad22` và `e036410`. Test: `QC11-drafts-on-disk.test.mjs`, `e2e/qc11.mjs`. Hai lỗi lộ chữ H1, H2 cùng vòng: xem `QC10-old-store.spec.md`.
+> Vòng kiểm độc lập 11 trên `f7cad22` và `e036410`. Test: `QC11-drafts-on-disk.test.mjs`, `e2e/qc11.mjs`, `e2e/qc11b.mjs`. Hai lỗi lộ chữ H1, H2 cùng vòng: xem `QC10-old-store.spec.md`.
 
 | Lỗi | Trước | Nay |
 |---|---|---|

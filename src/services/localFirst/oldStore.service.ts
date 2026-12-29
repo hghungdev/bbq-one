@@ -24,7 +24,7 @@ interface OldRows extends ForeignStash {
   /** Người đã bấm × ở dòng báo ('' = lúc chưa đăng nhập). */
   hiddenFor?: string[]
 }
-type Row = CachedRow & { created_at?: string; user_id?: string; folder_id?: string | null; note_id?: string; title?: string; content?: string }
+type Row = CachedRow & { created_at?: string; user_id?: string; folder_id?: string | null; note_id?: string; title?: string; label?: string; content?: string }
 
 const KEYS = LOCAL_STORAGE_KEYS
 const WAITING = [KEYS.notes, KEYS.noteBodies, KEYS.folders, KEYS.bookmarks, KEYS.calendarEvents]
@@ -66,15 +66,22 @@ async function divide(): Promise<void> {
    * H4: ghi chú là của tài khoản chưa có nghĩa là phần SỬA chưa gửi cũng do họ viết. Ở 2.5.0, mất mạng thì ghi chú trên mây của người vừa đăng xuất vẫn hiện và sửa được, để lại trên đĩa
    * đúng hình dạng như khi chủ tự sửa. Đưa về là ghi đè bản trên mây bằng chữ của người khác. Nên chỉ tin khi có dấu vết là viết lúc ĐANG đăng nhập:
    * - sổ lượt gửi (có từ 2.5.1, ghi trước mỗi lượt gửi, cả khi mất mạng) có đúng nội dung này;
-   * - là bản mã: phải mở khóa được thư mục / tài khoản mới viết được;
+   * - là bản mã: phải mở khóa được thư mục / tài khoản mới viết được. Chỉ chứng minh đúng phần chữ đó: tên ghi chú là bản mã thì người không có khóa vẫn đổi được thư mục và thẻ (H11), nên với ghi
+   *   chú có sẵn không tính; giờ của nó trùng với phần nội dung vừa được chứng minh thì là do lần lưu đó đổi;
    * - gõ tiếp vào hàng mới tạo mà kho chờ gửi còn y như lúc tạo: bản cũ sửa lúc đang đăng nhập thì chỉ ghi cache, sửa lúc chưa đăng nhập mới đổi cả kho chờ.
    */
   const proof = new Set<string>()
   const asCreated = new Map([...rows(KEYS.notes), ...rows(KEYS.noteBodies)].filter((r) => r.updated_at === r.created_at).map((r) => [r.id, r]))
-  for (const [key, table] of [[NOTES_CACHE_KEY, 'notes'], [NOTE_BODIES_CACHE_KEY, 'note_bodies'], [CALENDAR_EVENTS_CACHE_KEY, 'calendar_events']] as const) {
+  const isSealed = (v: string | undefined): boolean => isEncryptedEnvelope(v ?? '')
+  const savedAt = new Set<string>()
+  for (const [key, table] of [[NOTE_BODIES_CACHE_KEY, 'note_bodies'], [NOTES_CACHE_KEY, 'notes'], [CALENDAR_EVENTS_CACHE_KEY, 'calendar_events']] as const) {
     for (const r of cached[key]) {
       const first = asCreated.get(r.id)
-      if (isEncryptedEnvelope(String((table === 'note_bodies' ? r.content : r.title) ?? '')) || (first && new Date(r.updated_at) > new Date(first.updated_at)) || (await knewBefore(table, r.id, r))) proof.add(r.id)
+      const sealed = table === 'note_bodies' ? isSealed(r.content) && (!r.label || isSealed(r.label)) : table === 'notes' && ((!!first && isSealed(r.title)) || savedAt.has(`${r.id} ${r.updated_at}`))
+      if (sealed || (first && new Date(r.updated_at) > new Date(first.updated_at)) || (await knewBefore(table, r.id, r))) {
+        proof.add(r.id)
+        if (r.note_id) savedAt.add(`${r.note_id} ${r.updated_at}`)
+      }
     }
   }
   const fromServer = (r: Row): boolean => !!r.user_id || !!r.synced_at
