@@ -178,7 +178,7 @@ const authStore = loadTs('src/stores/auth.ts', {
   '@/services/calendarOverdueReminder.service': { clearOverdueReminderDismiss: async () => {} },
   // S2 (2.3.0): store import thêm 2FA — chỉ vá mock (không chờ mã, không factor), không đổi assertion.
   '@/services/mfa.service': {
-    mfaService: { isPending: async () => false, currentLevel: async () => 'aal1', listVerifiedTotp: async () => [] },
+    mfaService: { isPending: async () => false, pendingIn: () => false, currentLevel: async () => 'aal1', listVerifiedTotp: async () => [] },
   },
   '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },
 }).useAuthStore

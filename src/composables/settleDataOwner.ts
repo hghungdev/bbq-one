@@ -1,6 +1,6 @@
 import { ensureLocalDataOwnership, putAwayAccountRows, type OwnershipCheckResult } from '@/services/localFirst/dataOwner.service'
 import { setStoreOpenedFor, STORE_OWNER_KEYS, storeOwner } from '@/services/localFirst/foreignStash'
-import { claimOldRows, settleOldStore } from '@/services/localFirst/oldStore.service'
+import { settleOldStore } from '@/services/localFirst/oldStore.service'
 import { useAuthStore } from '@/stores/auth'
 import { useCalendarEventsStore } from '@/stores/calendarEvents'
 import { useFoldersStore } from '@/stores/folders'
@@ -59,9 +59,6 @@ export const leaveAccount = (): Promise<void> =>
       if (left !== null) forgetAll()
     })
   })
-
-/** QC10: người đang đăng nhập nhận phần cũ chưa rõ của ai. Kho đổi dưới chân RAM như khi cửa sổ khác ghi: nơi gọi nạp lại từ kho rồi đồng bộ. */
-export const takeOldRows = (userId: string): Promise<boolean> => enqueue(async () => settledFor === userId && (await claimOldRows(userId)))
 
 function forgetAll(keepFor?: string): void {
   useNotesStore().forgetRows(keepFor)

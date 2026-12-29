@@ -160,13 +160,10 @@ export async function claimConflictBackups(owner: string): Promise<void> {
   })
 }
 
-/** Tên giả cho bản cất đi cùng phần cũ chưa rõ của ai: không khớp người xem nào nên không hiện ra (localFirst/oldStore.service.ts). */
-export const OLD_ROWS_OWNER = '?'
-export async function renameConflictOwner(from: string, to: string): Promise<void> {
-  await withWebLock(CONFLICT_BACKUPS_LOCK, async () => {
-    const list = await readAllConflictBackups()
-    if (list.some((e) => e.owner === from)) await chrome.storage.local.set({ [BBQ_CONFLICT_BACKUPS_KEY]: list.map((e) => (e.owner === from ? { ...e, owner: to } : e)) })
-  })
+/** QC10: những gì phải ghi để bản cất của lúc chưa đăng nhập theo hàng của nó vào tài khoản `owner`. Gọi khi đang giữ CONFLICT_BACKUPS_LOCK, ghi chung một lần với hàng. */
+export async function guestBackupsTo(owner: string): Promise<Record<string, ConflictBackupEntry[]>> {
+  const list = await readAllConflictBackups()
+  return list.some((e) => e.owner === '') ? { [BBQ_CONFLICT_BACKUPS_KEY]: list.map((e) => (e.owner === '' ? { ...e, owner } : e)) } : {}
 }
 
 async function readAllConflictBackups(): Promise<ConflictBackupEntry[]> {

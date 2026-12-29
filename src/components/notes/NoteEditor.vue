@@ -358,7 +358,7 @@ interface Draft {
   /** QC10: phiên lúc bấm ＋ (notesStore.sessionMark). */
   session: number
 }
-/** QC10: người bắt đầu ghi chú này đã đăng xuất. Chữ đã gõ nằm trong nháp mang tên họ; ở đây không được in tên ghi chú ra, cũng không được tạo nó trong kho của người đến sau. */
+/** QC10: người bắt đầu ghi chú này đã đăng xuất. Chữ đã gõ nằm trong nháp mang tên họ (trừ khi họ chọn bỏ lúc đăng xuất); ở đây không được in tên ghi chú ra, cũng không được tạo nó trong kho của người đến sau. */
 const abandoned = (d: Draft): boolean => d.session !== notesStore.sessionMark()
 
 /** Ngừng gõ tên chừng này (hoặc Enter, rời dòng tên) thì tạo → máy chủ thường nhận trọn tên trong một lượt. */
@@ -433,7 +433,8 @@ async function createNow(d: Draft, title: string): Promise<void> {
       if (titleDraft.value.trim() !== created.title) scheduleTitleSave()
       return true
     }, { note: d.noteId, body: d.bodyId })
-    if (!d.left) return
+    // Người đó đã đăng xuất: chữ gõ trong lúc tạo chưa được lưu vào đâu, chỉ còn trong nháp.
+    if (!d.left || abandoned(d)) return
     dropNewDraft(d) // sau khi nháp của tên / nội dung đã xếp hàng ghi
     await Promise.all(rest)
   } catch (e) {
@@ -456,6 +457,7 @@ async function createNow(d: Draft, title: string): Promise<void> {
     }
   } finally {
     creatingIds.delete(d.noteId)
+    if (abandoned(d)) notesStore.freedDrafts++
   }
 }
 

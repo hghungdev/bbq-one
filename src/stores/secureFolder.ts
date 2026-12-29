@@ -427,8 +427,8 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
     const { texts } = await stuckTexts(folderId)
     if (texts.length === 0) return setFormerWaiting(folderId, false) // cửa sổ khác vừa chuyển xong
     const found: CryptoKey[] = []
-    for (const { salt, iterations } of await oldSalts(folderId)) {
-      const key = await deriveKeyFromPassword(password, saltFromBase64(salt), iterations)
+    // Dẫn mọi khóa cùng lúc: sổ có thể dài tới 50 salt, lần lượt từng cái thì chờ nhiều giây.
+    for (const key of await Promise.all((await oldSalts(folderId)).map((s) => deriveKeyFromPassword(password, saltFromBase64(s.salt), s.iterations)))) {
       for (const v of texts) {
         if (!(await decryptField(v, key).then(() => true, () => false))) continue
         found.push(key)

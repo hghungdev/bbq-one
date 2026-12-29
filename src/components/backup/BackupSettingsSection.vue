@@ -9,6 +9,7 @@ import BackupRestoreDialog, { type RestorePreview } from '@/components/backup/Ba
 import BackupEncryptPanel from '@/components/backup/BackupEncryptPanel.vue'
 import RetroInput from '@/components/ui/RetroInput.vue'
 import { useLangStore } from '@/stores/uiLang'
+import { useOldRowsStore } from '@/stores/oldRows'
 import {
   applyRestore,
   BackupCryptoBrokenError,
@@ -48,6 +49,7 @@ const emit = defineEmits<{
 const langStore = useLangStore()
 const { t } = langStore
 const { lang } = storeToRefs(langStore)
+const oldRows = useOldRowsStore()
 
 const state = ref<BackupState | null>(null)
 const inTab = ref(false)
@@ -126,7 +128,7 @@ async function onBackupNow(): Promise<void> {
   try {
     const r = await backupNow({ source: props.signedIn ? 'account-cache' : 'local', now: new Date() })
     const saved = t('backup.saved', { file: r.filename })
-    message.value = { kind: 'ok', text: r.encrypted ? `${saved} ${t('backup.enc.savedEncrypted')}` : saved }
+    message.value = { kind: 'ok', text: (r.encrypted ? `${saved} ${t('backup.enc.savedEncrypted')}` : saved) + (oldRows.notice ? `. ${t('oldRows.notInBackup')}` : '') }
     await refresh()
   } catch (e) {
     console.error(e)

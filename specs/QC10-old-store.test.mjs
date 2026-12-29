@@ -1,9 +1,14 @@
 /**
  * QC10 — kho do bản ≤ 2.5.1 để lại, bỏ dở bước mã, tên ghi chú của phiên trước (specs/QC10-old-store.spec.md).
+ * Sir quyết 2026-12-29: phần không rõ của ai thì KHÔNG AI được lấy, kể cả tài khoản dùng máy gần nhất.
  * Chạy: node specs/QC10-old-store.test.mjs — code thật của các store + dịch vụ, chrome.storage và máy chủ giả trong RAM (notes-lib.mjs).
  * Kho cũ dưới đây chép đúng hình dạng mà mã 2.5.1 (13dd268) để lại, đo bằng cách chạy chính mã đó.
  */
-import { NET, check, local, locks, openWindow, read, reset, result, section, session, srv, wait } from './notes-lib.mjs'
+import { createRequire } from 'node:module'
+import { NET, check, local, locks, openWindow, read, reset, result, section, session, srv, ts } from './notes-lib.mjs'
+
+/** Nạp một mô-đun mà notes-lib giả sẵn, bằng mã thật (không gọi máy chủ). */
+const realModule = (file) => { const mod = { exports: {} }; new Function('require', 'module', 'exports', ts.transpileModule(read(file), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)((s) => (s.endsWith('supabase') ? { supabase: {} } : createRequire(import.meta.url)(s)), mod, mod.exports); return mod.exports }
 
 const OWNER = 'bbqone_data_owner_user_id', MARK = 'bbqone_account_rows', STASH = 'bbqone_foreign_stash_v1', OLD = 'bbqone_old_rows', FLAG = 'bbq_auth_logged_in', BACKUPS = 'bbqone_conflict_backups'
 const TABLES = ['folders', 'notes', 'note_bodies', 'calendar_events'], server = () => JSON.stringify(TABLES.map((t) => srv[t]))
@@ -54,21 +59,34 @@ for (const flag of [true, false]) for (const rows of [false, true]) for (const a
   })
 }
 
-await section('O2 — phần không rõ của ai', async () => {
-  await reset(); store251({ rows: true, older: true }); local.m.set(BACKUPS, [{ id: 'x', kind: 'note', row: { id: 'nK', title: 'CŨ-K bản cất' }, at: T2, lost: 'mine', owner: '' }])
-  let w = await open(); const all = ['CŨ-K-mục', 'CŨ-K-tên', 'CŨ-K-thân', 'CŨ-K-lịch', 'CŨ-A-lịch']
-  check('O2.1 cất riêng đủ, không xóa', all.every((x) => box().includes(x)), all.filter((x) => !box().includes(x))); check('O2.2 không hiện, không nằm trong kho đang mở', !/CŨ-/.test(ram(w) + openStore())); check('O2.3 cái chắc của A thì vào ngăn của A, không nằm trong phần chưa rõ', /CŨ-A-tên/.test(stashOf('A')) && /CŨ-A-thân/.test(stashOf('A')) && /CŨ-A-sửa/.test(stashOf('A')) && /CŨ-A-đổi/.test(stashOf('A')) && !/CŨ-A-(tên|thân|sửa|đổi)/.test(box()) && !/CŨ-K/.test(stashOf('A')))
-  check('O2.4 bản xung đột của lúc đó cũng không hiện', (await w.conflict.listConflictBackups('')).length === 0 && /CŨ-K bản cất/.test(JSON.stringify(local.m.get(BACKUPS))))
-  const file = w.load('src/services/backupFile.service.ts'), S = oldStore(w); check('O2.5 file sao lưu không có phần này', !/CŨ-/.test(JSON.stringify(await file.readBackupData('local'))))
+const LEFT = ['CŨ-K-mục', 'CŨ-K-tên', 'CŨ-K-thân', 'CŨ-K-lịch', 'CŨ-A-lịch'], guestCopy = { id: 'x', kind: 'note', row: { id: 'nK', title: 'CŨ-K bản cất' }, at: T2, lost: 'mine', owner: '' }, copyOfA = { ...guestCopy, id: 'y', row: { id: 'nA', title: 'BẢN CẤT CỦA A' }, owner: 'A' }
+await section('O2 — phần không rõ của ai: giữ riêng, không ai lấy được', async () => {
+  await reset(); store251({ rows: true, older: true }); local.m.set(BACKUPS, [guestCopy, copyOfA]); let w = await open(); const S = oldStore(w), whole = () => LEFT.every((x) => box().includes(x)) && /CŨ-K bản cất/.test(box())
+  check('O2.1 cất riêng đủ, gồm cả bản xung đột, không xóa', whole(), LEFT.filter((x) => !box().includes(x))); check('O2.2 không hiện, không nằm trong kho đang mở', !/CŨ-/.test(ram(w) + openStore()))
+  check('O2.3 cái chắc của A thì vào ngăn của A, không nằm trong phần chưa rõ', /CŨ-A-đổi/.test(stashOf('A')) && /CŨ-A-tên/.test(stashOf('A')) && /CŨ-A-thân/.test(stashOf('A')) && /CŨ-A-sửa/.test(stashOf('A')) && !/CŨ-A-(tên|thân|sửa|đổi)/.test(box()) && !/CŨ-K/.test(stashOf('A')))
+  check('O2.4 danh sách xung đột: của A còn nguyên, của lúc chưa đăng nhập đã rời đi', JSON.stringify(local.m.get(BACKUPS).map((e) => e.id)) === '["y"]' && (await w.conflict.listConflictBackups('')).length === 0)
+  const file = w.load('src/services/backupFile.service.ts'); check('O2.5 file sao lưu không có phần này', !/CŨ-/.test(JSON.stringify(await file.readBackupData('local'))))
   globalThis.URL.createObjectURL ??= () => 'blob:x'; chrome.downloads = { download: async () => 1 }; const before = box(); await file.applyRestore(await file.readBackupData('local'), { now: new Date() }); check('O2.6 khôi phục từ file không đụng tới', box() === before && local.m.get(MARK) === '')
-  check('O2.7 chưa đăng nhập: chỉ biết là có, không biết số mục, ngày, tên', JSON.stringify(await S.oldRowsNotice('')) === '{"hidden":false}', await S.oldRowsNotice(''))
-  const back = swap(); await signIn(w, 'B'); check('O2.8 tài khoản khác: cũng chỉ biết là có, và không nhận được', JSON.stringify(await S.oldRowsNotice('B')) === '{"hidden":false}' && !(await owners(w).takeOldRows('B')) && !(await owners(w).takeOldRows('A')) && box() === before); check('O2.9 không gửi lên máy chủ của B', !/CŨ-/.test(server() + ram(w)))
-  await signOut(w); back(); await signIn(w, 'A'); const got = await S.oldRowsNotice('A')
-  check('O2.10 đúng tài khoản dùng kho đó: báo số mục và ngày, không có tên', got.offer.count === 3 && got.offer.from === T1 && got.offer.to === T2 && !/CŨ-/.test(JSON.stringify(got)), got); check('O2.11 chưa bấm đồng ý thì chưa vào', !/CŨ-K|CŨ-A-lịch/.test(server() + ram(w) + openStore()))
-  await signOut(w); check('O2.17 kho đang mở không phải của A (A vừa thoát): không đưa phần cũ vào đó', !(await S.claimOldRows('A')) && /CŨ-K-tên/.test(box()) && !/CŨ-/.test(openStore())); await signIn(w, 'A')
-  await S.hideOldRowsNotice('A'); check('O2.12 bấm ×: ẩn với người đó, người khác vẫn thấy, dữ liệu còn', (await S.oldRowsNotice('A')).hidden && !(await S.oldRowsNotice('')).hidden && /CŨ-K-tên/.test(box()))
-  check('O2.13 đồng ý: nhận được', await owners(w).takeOldRows('A')); await push(w); check('O2.14 … đủ mục, lên máy chủ, không còn phần cất riêng', all.every((x) => server().includes(x)) && all.every((x) => ram(w).includes(x)) && box() === 'null' && (await S.oldRowsNotice('A')) === null, all.filter((x) => !server().includes(x)))
-  check('O2.15 … bản xung đột đi cùng', (await w.conflict.listConflictBackups('A')).some((e) => e.row.title === 'CŨ-K bản cất')); check('O2.16 bấm lần nữa không làm gì', !(await owners(w).takeOldRows('A')))
+  for (const who of ['', 'A', 'B']) check(`O2.7 ${who || 'chưa đăng nhập'}: chỉ biết là còn giữ, không số mục, ngày, tên`, JSON.stringify(await S.oldRowsNotice(who)) === '{"hidden":false}', await S.oldRowsNotice(who))
+  const back = swap(); await signIn(w, 'B'); check('O2.8 tài khoản khác vào: không thấy, không gửi', !/CŨ-/.test(server() + ram(w)) && whole()); await signOut(w); back()
+  await signIn(w, 'A'); check('O2.9 đúng tài khoản dùng máy trước khi cập nhật vào: cũng không thấy, không gửi', !/CŨ-K|CŨ-A-lịch/.test(server() + ram(w) + openStore()) && whole(), (server() + ram(w)).match(/.{20}CŨ-(K|A-lịch).{10}/)?.[0]); check('O2.10 … nhưng phần chắc của A đã về đủ', ['CŨ-A-tên', 'CŨ-A-thân', 'CŨ-A-sửa', 'CŨ-A-đổi'].every((x) => server().includes(x)))
+  await S.hideOldRowsNotice('A'); check('O2.11 bấm ×: ẩn với người đó, người khác vẫn thấy, dữ liệu còn', (await S.oldRowsNotice('A')).hidden && !(await S.oldRowsNotice('')).hidden && whole()); await signOut(w); w = await open(); await signIn(w, 'A'); await signOut(w); check('O2.12 ra vào, đóng mở lại: vẫn còn nguyên', whole() && !/CŨ-K|CŨ-A-lịch/.test(server() + openStore() + stashOf('A')))
+  const code = ['composables/settleDataOwner', 'App', 'pages/App', 'stores/oldRows', 'services/localFirst/dataOwner.service', 'services/localFirst/syncEngine.service', 'background'].map((f) => { try { return read(`src/${f}.ts`) } catch { return read(`src/${f}.vue`) } }).join('\n'); check('O2.13 trong mã chỉ oldStore.service đọc và ghi khóa này (store giao diện chỉ nghe nó đổi)', (code.match(/BBQ_OLD_ROWS_KEY/g) ?? []).length === 2 && !/\.get\(BBQ_OLD_ROWS_KEY/.test(code), code.match(/BBQ_OLD_ROWS_KEY/g))
+})
+
+await section('O6 — chỉ còn bản xung đột (ca của Astra)', async () => {
+  for (const flag of [false, true]) {
+    await reset(); store251({ flag }); local.m.set(BACKUPS, [guestCopy, copyOfA]); let w = await open(); const name = flag ? 'A còn đăng nhập ở bản cũ' : 'A đã đăng xuất'
+    check(`O6.1 ${name}: giữ riêng, và có báo là còn giữ`, /CŨ-K bản cất/.test(box()) && (await oldStore(w).oldRowsNotice('')) !== null, box()); check(`O6.2 ${name}: không ai thấy trong danh sách xung đột`, (await w.conflict.listConflictBackups('')).length === 0); await signIn(w, 'A'); const list = await w.conflict.listConflictBackups('A'); check(`O6.3 ${name}: A chỉ thấy bản của A`, list.length === 1 && list[0].id === 'y', list)
+  }
+  await reset(); store251(); local.m.set(BACKUPS, [copyOfA]); const w = await open(); check('O6.4 không có gì chưa rõ: không báo gì, bản của A còn', box() === 'null' && (await oldStore(w).oldRowsNotice('')) === null && local.m.get(BACKUPS).length === 1)
+})
+
+await section('O7 — ghi chú của A có chữ người khác gõ thêm lúc chưa đăng nhập, ở bản cũ', async () => {
+  const add = (id, more) => { for (const key of ['bbqone_local_note_bodies', 'note_bodies_cache']) local.m.set(key, local.m.get(key).map((b) => (b.id === id ? { ...b, content: `<p>${more}</p>`, updated_at: '2026-12-25T03:00:00.000Z' } : b))) }
+  await reset(); store251({ rows: true }); add('bOff', 'CŨ-A-thân CŨ-K-gõ-thêm'); let w = await open(); check('O7.1 cả ghi chú được giữ riêng, không chia đôi', ['CŨ-A-tên', 'CŨ-A-thân', 'CŨ-K-gõ-thêm'].every((x) => box().includes(x)) && !/CŨ-A-tên|CŨ-K/.test(stashOf('A')), stashOf('A').slice(0, 200)); await signIn(w, 'A'); check('O7.2 A vào: không nhận chữ người khác; lần sửa của chính A ở ghi chú có sẵn vẫn về', !/CŨ-K/.test(server() + ram(w)) && /CŨ-A-sửa/.test(server()) && /CŨ-A-đổi/.test(server()))
+  await reset(); store251({ rows: true }); local.m.get('bbqone_local_note_bodies').push(text('bN', 'nA', '')); local.m.get('note_bodies_cache').push({ ...text('bN', 'nA', '<p>CŨ-A-phần mới</p>'), updated_at: T2, user_id: '' }); w = await open(); await signIn(w, 'A'); check('O7.3 phần mới A viết trong ghi chú trên máy chủ, không ai đụng: về đủ', /CŨ-A-phần mới/.test(server()))
+  await reset(); store251({ rows: true }); local.m.get('bbqone_local_note_bodies').push(text('bN', 'nA', '')); local.m.get('note_bodies_cache').push({ ...text('bN', 'nA', ''), user_id: '' }); add('bN', 'CŨ-K-phần mới'); w = await open(); await signIn(w, 'A'); check('O7.4 phần mới có người gõ lúc chưa đăng nhập: giữ riêng, ghi chú của A không bị ảnh hưởng', !/CŨ-K/.test(server()) && /CŨ-K-phần mới/.test(box()) && /CŨ-A-sửa/.test(server()))
 })
 
 await section('O3 — máy chưa ai đăng nhập, kho rất cũ', async () => {
@@ -79,21 +97,23 @@ await section('O3 — máy chưa ai đăng nhập, kho rất cũ', async () => {
 })
 
 await section('O4 — một lần ghi, nhiều cửa sổ', async () => {
-  await reset(); store251({ rows: true, older: true }); const was = JSON.stringify([...local.m]), real = local.set, touched = []
-  local.set = async (o) => { if (MARK in o || OLD in o || 'notes_cache' in o) { touched.push(Object.keys(o)); throw new Error('hết chỗ') } return real(o) }
+  await reset(); store251({ rows: true, older: true }); local.m.set(BACKUPS, [guestCopy, copyOfA]); const was = JSON.stringify([...local.m]), real = local.set, touched = []
+  local.set = async (o) => { if (MARK in o || OLD in o || BACKUPS in o || 'notes_cache' in o) { touched.push(Object.keys(o)); throw new Error('hết chỗ') } return real(o) }
   let w = openWindow(); const failed = await oldStore(w).settleOldStore().then(() => false, () => true); local.set = real; const kept = JSON.stringify([...local.m].filter(([k]) => k !== 'bbqone_former_salts'))
-  check('O4.1 ghi hỏng (đóng app giữa chừng): chưa đổi gì, chỉ một lần ghi chứa mọi thứ', failed && kept === was && touched.length === 1 && [MARK, OLD, STASH, 'notes_cache', 'bbqone_local_notes', 'folders_cache'].every((k) => touched[0].includes(k)), touched)
-  w = await open(); check('O4.2 lần mở sau làm lại từ đầu, đủ', /CŨ-K-tên/.test(box()) && /CŨ-A-tên/.test(stashOf('A')) && !/CŨ-/.test(openStore()))
+  check('O4.1 ghi hỏng (đóng app giữa chừng): chưa đổi gì, chỉ một lần ghi chứa mọi thứ', failed && kept === was && touched.length === 1 && [MARK, OLD, STASH, BACKUPS, 'notes_cache', 'bbqone_local_notes', 'folders_cache'].every((k) => touched[0].includes(k)), touched)
+  w = await open(); check('O4.2 lần mở sau làm lại từ đầu, đủ', /CŨ-K-tên/.test(box()) && /CŨ-K bản cất/.test(box()) && /CŨ-A-tên/.test(stashOf('A')) && !/CŨ-/.test(openStore()))
   await reset(); store251({ rows: true, older: true }); let sets = 0; local.set = async (o) => { if (MARK in o) sets++; return real(o) }; const [a, b] = [openWindow(), openWindow()]; await Promise.all([oldStore(a).settleOldStore(), oldStore(b).settleOldStore(), oldStore(a).settleOldStore()]); local.set = real
   check('O4.3 hai cửa sổ mở cùng lúc: chỉ cất, không trộn, không mất', /CŨ-K-tên/.test(box()) && !/CŨ-/.test(openStore()), sets); w = await open(); await writes(w); await oldStore(openWindow()).settleOldStore(); check('O4.4 chạy lại sau khi đã có chữ mới: không đụng tới chữ mới', hits(openStore()) === 4 && hits(box() + stashOf('A')) === 0)
   await reset(); store251({ rows: true, older: true }); const slow = openWindow(), fast = openWindow(), get = local.get; local.get = async (k) => { if (Array.isArray(k) && k.includes(MARK) && k.includes('notes_cache')) { local.get = get; await oldStore(fast).settleOldStore(); await owners(fast).leaveAccount(); await writes(fast) } return get(k) }
   await oldStore(slow).settleOldStore(); local.get = get; check('O4.7 cửa sổ chậm vào khóa sau khi cửa sổ kia đã làm xong và có chữ mới: thôi', hits(openStore()) === 4 && hits(box() + stashOf('A')) === 0, hits(openStore()))
-  await reset(); store251({ older: true }); w = await open(); await signIn(w, 'A'); local.set = async (o) => { if (OLD in o) throw new Error('hết chỗ'); return real(o) }; await owners(w).takeOldRows('A').catch(() => {}); local.set = real; check('O4.5 nhận về mà ghi hỏng: phần cất còn nguyên, chưa có gì vào kho', /CŨ-K-tên/.test(box()) && !/CŨ-K/.test(openStore())); check('O4.6 … bấm lại thì được', await owners(w).takeOldRows('A') && /CŨ-K-tên/.test(openStore()))
 })
 
-await section('O5 — bản xung đột của lúc chưa đăng nhập', async () => {
-  await reset(); store251(); const w = await open(); await writes(w); await w.conflict.stashConflictBackup('note', { id: 'new-n', title: 'BẢN CẤT' }, 'mine'); check('O5.1 người viết thấy bản cất của mình', (await w.conflict.listConflictBackups('')).length === 1)
-  const back = swap(); await signIn(w, 'B'); check('O5.2 đăng nhập B: đi theo hàng của nó', (await w.conflict.listConflictBackups('B')).length === 1); await signOut(w); back(); check('O5.3 B thoát: người ngồi sau không thấy', (await w.conflict.listConflictBackups('')).length === 0)
+await section('O5 — đăng nhập nhận kho của lúc chưa đăng nhập trong một lần ghi', async () => {
+  await reset(); store251({ rows: true }); let w = await open(); await writes(w); await w.conflict.stashConflictBackup('note', { id: 'new-n', title: 'BẢN CẤT' }, 'mine'); check('O5.1 người viết thấy bản cất của mình', (await w.conflict.listConflictBackups('')).length === 1)
+  const was = JSON.stringify([...local.m].filter(([k]) => k !== FLAG && k !== 'bbqone_account_crypto_status')), real = local.set; let n = 0; local.set = async (o) => { if (MARK in o || STASH in o || BACKUPS in o) { n++; throw new Error('đóng app') } return real(o) }
+  as(w, 'A'); await owners(w).settleDataOwner('A').catch(() => {}); local.set = real; check('O5.2 đóng app đúng lúc ghi: chưa đổi gì, chỉ một lần ghi', n === 1 && JSON.stringify([...local.m].filter(([k]) => k !== FLAG && k !== 'bbqone_account_crypto_status')) === was, n)
+  srv.user = null; w = await open(); check('O5.3 … mở lại: chữ và bản cất vẫn của lúc chưa đăng nhập', hits(ram(w)) === 4 && (await w.conflict.listConflictBackups('')).length === 1); const back = swap(); await signIn(w, 'B'); check('O5.4 đăng nhập B: bản cất đi theo hàng của nó', (await w.conflict.listConflictBackups('B')).length === 1 && hits(server()) === 4)
+  await signOut(w); back(); check('O5.5 B thoát: người ngồi sau không thấy', (await w.conflict.listConflictBackups('')).length === 0); await signIn(w, 'A'); check('O5.6 A vào: đủ phần chắc của A, một lần, không có chữ của B', server().split('CŨ-A-tên').length === 2 && hits(server() + ram(w)) === 0 && (await w.conflict.listConflictBackups('A')).length === 0)
 })
 
 await section('E4 — tài khoản bật xác thực hai bước, bỏ dở ở bước nhập mã', async () => {
@@ -102,9 +122,10 @@ await section('E4 — tài khoản bật xác thực hai bước, bỏ dở ở 
   const { authService } = w.load('src/services/auth.service.ts'), login = authService.login; authService.login = async () => ({ session: { user: { id: 'A' } } }); const r = await w.auth.login('a@x', 'p'); authService.login = login
   check('E4.1 mới qua mật khẩu: báo cần mã, chưa một nhịp nào tính là đã đăng nhập', r.mfaRequired && !w.auth.isAuthenticated && !flips.includes(true), flips); await w.auth.cancelMfa(); srv.user = null; srv.mfa = false; await owners(w).leaveAccount(); await signedOut(w)
   check('E4.2 bấm Hủy: chữ vẫn thấy', hits(ram(w)) === 4 && hits(openStore()) === 4 && !stashOf('A').includes('MỚI'), hits(ram(w))); stop()
-  const app = read('src/App.vue'); check('E4.3 App.vue: còn chờ mã thì không nhận kho; nhập đúng mã thì chạy', /async function runSyncFlow\(userId: string\): Promise<void> \{\s*if \(await mfaService\.isPending\(\)\) return/.test(app) && /event === 'SIGNED_IN' \|\| \(event === 'MFA_CHALLENGE_VERIFIED' && !settledHere\(session\?\.user\.id\)\)/.test(app))
-  owners(w); let let1; const pend = w.load('src/services/auth.service.ts'); srv.user = 'A'; const slow = new Promise((res) => { let1 = res }); srv.mfaWait = slow; pend.authService.login = async () => ({ session: { user: { id: 'A' } } }); const late = w.auth.login('a@x', 'p'); await wait(5); await w.auth.logout(); srv.mfaWait = null; let1(); await late; pend.authService.login = login
-  check('E4.4 đăng xuất trong lúc lượt đăng nhập còn dở: phiên đã bỏ không sống lại', !w.auth.isAuthenticated && w.auth.session === null && local.m.get(FLAG) === false, [w.auth.session, local.m.get(FLAG)]); srv.user = null
+  const app = read('src/App.vue'); check('E4.3 App.vue: còn chờ mã thì không nhận kho; nhập đúng mã thì chạy', /if \(signedIn && session && !mfaService\.pendingIn\(session\)\) \{\s*void runSyncFlow/.test(app) && /event === 'SIGNED_IN' \|\| \(event === 'MFA_CHALLENGE_VERIFIED' && !settledHere\(session\?\.user\.id\)\)/.test(app))
+  const real = realModule('src/services/mfa.service.ts').mfaService, jwt = (o) => `h.${Buffer.from(JSON.stringify(o)).toString('base64url')}.s`, ses = (aal, factors, access_token = jwt({ aal, sub: 'người dùng tiếng Việt ?>' })) => ({ access_token, user: { id: 'A', factors } }), ON = [{ status: 'verified' }]
+  check('E4.4 đọc từ chính phiên: có 2FA + aal1 → chờ; aal2, không 2FA, 2FA chưa bật xong → không chờ; đọc không ra → chờ', real.pendingIn(ses('aal1', ON)) && !real.pendingIn(ses('aal2', ON)) && !real.pendingIn(ses('aal1', [])) && !real.pendingIn(ses('aal1', undefined)) && !real.pendingIn(ses('aal1', [{ status: 'unverified' }])) && real.pendingIn(ses('', ON, 'hỏng')))
+  check('E4.5 gán phiên không chờ gì ở giữa', /function applySession\(next: Session \| null\): void \{/.test(read('src/stores/auth.ts')))
 })
 
 await section('E2, E3, N1 và thanh địa chỉ', async () => {
@@ -112,9 +133,12 @@ await section('E2, E3, N1 và thanh địa chỉ', async () => {
   check('E2.1 đăng xuất: dòng lỗi của phiên trước không ở lại, dấu phiên đổi', !w.notes.loadError && !w.folders.loadError && !w.calendar.loadError && w.notes.sessionMark() !== mark)
   const ed = read('src/components/notes/NoteEditor.vue'); check('E2.2 khung soạn: lượt tạo của phiên trước hỏng muộn thì không in tên; chưa gửi thì không tạo trong kho người sau', /d\.started = false\s*if \(abandoned\(d\)\) return/.test(ed) && /if \(abandoned\(d\)\) \{\s*titleDraft\.value = ''\s*loadIntoEditor\(null\)\s*return/.test(ed) && /if \(unsent && abandoned\(unsent\)\) unsent = null/.test(ed))
   const salts = w.load('src/services/formerSalts.service.ts'); for (let i = 0; i < 20; i++) await salts.rememberFormerSalts([{ id: 'F', is_secure: true, secure_salt: `s${i}`, pbkdf2_iterations: 600000 }]); check('E3 đổi mật khẩu 20 lần, lần nào cũng để sau: salt lúc viết vẫn còn', (await salts.formerSalts('F')).some((s) => s.salt === 's0'), (await salts.formerSalts('F')).length)
+  check('S1b lượt tạo của phiên cũ kết thúc (được hay hỏng): không xóa nháp, báo App áp lại', /if \(!d\.left \|\| abandoned\(d\)\) return\s*dropNewDraft\(d\)/.test(ed) && /creatingIds\.delete\(d\.noteId\)\s*if \(abandoned\(d\)\) notesStore\.freedDrafts\+\+/.test(ed) && /watch\(\(\) => notes\.freedDrafts, \(\) => void maybeRestoreNoteDraft\(\)\)/.test(read('src/pages/App.vue')))
+  const page = read('src/pages/App.vue'); check('S1 nháp ghi lúc phiên vừa hết mà kho chưa cất xong vẫn mang tên người đó; cất xong mới là của lúc chưa đăng nhập', /if \(!isAuthenticated\.value\) return setDraftAccount\(storeOpenedFor\(\) \?\? ''\)/.test(page) && /if \(isAuthenticated\.value\) return\s*await noteDraftAccount\(\)\s*await Promise\.all/.test(page))
   const app = read('src/pages/App.vue'); check('N1 hộp hỏi đang mở thì chưa ghi là đang đăng xuất; chọn rồi mới ghi', /await markSigningOut\(false\)\s*signOutLosesText\.value = true/.test(app) && /async function signOutNow\(\): Promise<void> \{\s*await markSigningOut\(true\)/.test(app))
   const bg = read('src/background.ts'); check('T1 thanh địa chỉ: định đoạt kho cũ trước khi đọc; hết phiên mà kho chưa cất thì không gợi ý', /await settleOldStore\(\)[^\n]*\n\s*const r = await chrome\.storage\.local\.get\(OMNIBOX_KEYS\)/.test(bg) && /const signedOut = typeof owner === 'string' && owner !== '' && \(await authService\.storedUserId\(\)\) !== owner/.test(bg) && /signedOut \? \[\]/.test(bg))
-  const i18n = ['vi', 'en'].map((l) => (read(`src/i18n/${l}.ts`).match(/'oldRows\.[a-zA-Z]+'/g) ?? []).sort().join()); check('T2 chữ mới có đủ vi và en', i18n[0] === i18n[1] && i18n[0].split(',').length === 9, i18n)
+  const i18n = ['vi', 'en'].map((l) => (read(`src/i18n/${l}.ts`).match(/'oldRows\.[a-zA-Z]+'/g) ?? []).sort().join()); check('T2 chữ mới có đủ vi và en', i18n[0] === i18n[1] && i18n[0].split(',').length === 5, i18n)
+  check('T3 sao lưu xong mà còn phần cũ: nói rõ file không có phần đó; Cài đặt dặn đừng gỡ tiện ích', /oldRows\.notice \? `\. \$\{t\('oldRows\.notInBackup'\)\}`/.test(read('src/components/backup/BackupSettingsSection.vue')) && /oldRows\.keepApp/.test(read('src/components/layout/SettingsModal.vue')))
 })
 
 console.log(result.bad === 0 ? '\n✅ QC10 đạt' : `\n❌ QC10 hỏng ${result.bad} ca`)

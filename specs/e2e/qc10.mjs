@@ -1,5 +1,6 @@
 // Writer audit — QC10: kho do bản ≤ 2.5.1 để lại, bỏ dở bước mã, tên ghi chú của phiên trước (specs/QC10-old-store.spec.md).
 // Chạy: NODE_PATH=<scratch>/pw/node_modules node specs/e2e/qc10.mjs <dist build bằng .env.example> [thư mục lưu ảnh] [chỉ chạy nhóm, vd OLD,TITLE]
+import fs from 'node:fs'
 import { add, FOLDER, id, note, ok, open, results, seed2, shot, signIn, signOut, wait } from './u40-lib.mjs'
 
 const ONLY = process.argv[4]?.split(',') ?? null
@@ -26,30 +27,37 @@ const as251 = async (s, rows) => {
   const put = rows ? { folders: [f], notes: [n.n], note_bodies: [n.b], calendar_events: [ev] } : { folders: [], notes: [], note_bodies: [], calendar_events: [] }
   await s.sw.evaluate(async ([put, gone]) => { await chrome.storage.session.clear(); await chrome.storage.local.remove(gone); await chrome.storage.local.set({ bbq_auth_logged_in: false, ...Object.fromEntries(Object.entries(put).flatMap(([k, v]) => [[`bbqone_local_${k}`, v], [`${k}_cache`, v.map((r) => ({ ...r, user_id: '' }))]])) }) }, [put, [...OWNED, 'bbqone_account_rows']])
 }
-const banner = (p) => p.locator('.old-rows'), TEXT = { vi: { kept: /Dữ liệu cũ vẫn được giữ trên máy này/, offer: /còn 2 mục viết trước khi cập nhật/ }, en: { kept: /Older data is still kept on this device/, offer: /still has 2 item\(s\) written before the update/ } }
+const banner = (p) => p.locator('.old-rows'), KEPT = { vi: /còn giữ dữ liệu cũ chưa rõ của ai, hiện chưa lấy lại được/, en: /still keeps older data whose writer is unknown/ }, OLD_WORDS = ['CŨ-lịch', 'CŨ-mục', 'CŨ-tên', 'CŨ-thân']
+const settings = async (p) => { await p.locator('.shell__header-right button').nth(2).click(); await wait(500); return p.locator('.settings-panel') }
 
 for (const rows of [false, true]) await scenario('OLD', rows ? 'kho cũ còn đồ' : 'kho cũ trống', async (s) => {
   const name = rows ? 'A đã đăng xuất từ bản cũ, kho còn đồ' : 'A đã đăng xuất từ bản cũ, kho trống', a = s.rest; let p = s.page
   await go(p, 0); await out(p); await p.close(); await as251(s, rows); p = await s.newPage()
-  if (rows) { ok(`OLD ${name}: chưa ai đăng nhập thì không thấy gì cũ, chỉ có dòng báo`, !/CŨ-/.test((await looks(p)) + (await disk(s))) && TEXT.vi.kept.test(await banner(p).innerText())); await shot(p, 'dong-bao-chua-dang-nhap') } else ok(`OLD ${name}: không báo gì`, (await banner(p).count()) === 0)
+  if (rows) { ok(`OLD ${name}: chưa ai đăng nhập thì không thấy gì cũ, chỉ có dòng báo`, !/CŨ-/.test((await looks(p)) + (await disk(s))) && KEPT.vi.test(await banner(p).innerText())); await shot(p, 'dong-bao-chua-dang-nhap') } else ok(`OLD ${name}: không báo gì`, (await banner(p).count()) === 0)
   await addEvent(p, 'KHÁCH hẹn'); await p.close(); p = await s.newPage(); ok(`OLD ${name}: khách viết, đóng mở lại vẫn thấy`, /KHÁCH hẹn/.test(await looks(p)))
   const b = s.become('b', () => {}); await signIn(p, 'b@example.com', 7000); const seen = await looks(p); ok(`OLD ${name}: khách đăng nhập B: đủ, và lên tài khoản B`, /KHÁCH hẹn/.test(seen) && /KHÁCH hẹn/.test(all(b)), all(b).slice(0, 160)); ok(`OLD ${name}: B không nhận gì cũ`, !/CŨ-/.test(seen + all(b) + (await disk(s))))
-  if (rows) { ok('OLD B được báo là còn dữ liệu cũ, không có nút lấy', TEXT.vi.kept.test(await banner(p).innerText()) && (await banner(p).locator('.ds-text-action').count()) === 0); await banner(p).locator('button').last().click(); await wait(300); ok('OLD B bấm ×: hết báo', (await banner(p).count()) === 0) }
+  if (rows) { ok('OLD B thấy cùng một câu báo, không nút nào ngoài ×', KEPT.vi.test(await banner(p).innerText()) && (await banner(p).locator('button').count()) === 1); await banner(p).locator('button').click(); await wait(300); ok('OLD B bấm ×: hết báo', (await banner(p).count()) === 0) }
   await out(p); s.become('a'); await signIn(p, undefined, 7000); const back = await looks(p); ok(`OLD ${name}: A về, không có chữ của khách`, !/KHÁCH/.test(back + all(a)) && /Alpha/.test(back), all(a).match(/.{30}KHÁCH/)?.[0] ?? '')
   if (!rows) return
-  ok('OLD A về: được hỏi, chưa bấm thì chưa vào', TEXT.vi.offer.test(await banner(p).innerText()) && !/CŨ-/.test(back + all(a))); await shot(p, 'dong-bao-tai-khoan-cu'); await banner(p).locator('.ds-text-action').click(); await wait(400); const ask = await p.locator('.retro-confirm').innerText(); await shot(p, 'hop-hoi')
-  ok('OLD hộp hỏi nói số mục, ngày viết, và có thể lẫn của người khác; không lộ tên', /2 mục cũ/.test(ask) && /20.*24/.test(ask) && /người dùng chung máy/.test(ask) && !/CŨ-/.test(ask), ask.replace(/\n/g, ' | ')); await p.keyboard.press('Escape'); await wait(400); ok('OLD Esc: chưa lấy gì, dòng báo còn', !/CŨ-/.test(all(a)) && (await banner(p).count()) === 1)
-  await banner(p).locator('button').last().click(); await wait(300); await p.locator('.shell__header-right button').nth(2).click(); await wait(500); const inSettings = p.locator('.settings-panel').getByRole('button', { name: 'Lấy lại…' }); ok('OLD đóng dòng báo rồi vẫn lấy lại được trong Cài đặt', (await banner(p).count()) === 0 && (await inSettings.count()) === 1); await inSettings.scrollIntoViewIfNeeded(); await shot(p, 'cai-dat')
-  await inSettings.click(); await wait(400); await p.locator('.retro-confirm .ds-primary').click(); await wait(6000); await escape(p); const got = await looks(p); ok('OLD bấm Đưa vào tài khoản: hiện ra và lên máy chủ, mỗi thứ một bản', ['CŨ-lịch', 'CŨ-mục', 'CŨ-tên'].every((w) => got.includes(w)) && ['CŨ-lịch', 'CŨ-mục', 'CŨ-tên', 'CŨ-thân'].every((w) => all(a).split(w).length === 2), JSON.stringify(['CŨ-lịch', 'CŨ-mục', 'CŨ-tên', 'CŨ-thân'].map((w) => [w, got.includes(w), all(a).split(w).length - 1]))); ok('OLD … hết báo, hết phần cất riêng', (await kept(s, 'bbqone_old_rows')) === 'null' && (await banner(p).count()) === 0)
+  ok('OLD A về: cũng không thấy và không nhận phần chưa rõ, chỉ thấy câu báo', KEPT.vi.test(await banner(p).innerText()) && (await banner(p).locator('button').count()) === 1 && !/CŨ-/.test(back + all(a))); await shot(p, 'dong-bao-tai-khoan-cu')
+  await banner(p).locator('button').click(); await wait(300); const box = await settings(p), text = await box.innerText(); await box.getByText(/Dữ liệu cũ trên máy/i).first().scrollIntoViewIfNeeded(); await shot(p, 'cai-dat')
+  ok('OLD Cài đặt còn nói rõ: giữ riêng, không vào tài khoản, không có trong sao lưu, đừng gỡ tiện ích', (await banner(p).count()) === 0 && /không bị xóa, không vào tài khoản nào, không có trong file sao lưu/.test(text) && /Đừng gỡ BBQOne/.test(text) && !/CŨ-/.test(text)); await escape(p)
+  await p.close(); p = await s.newPage(); await wait(2500); const box2 = await kept(s, 'bbqone_old_rows'); ok('OLD sau tất cả: phần cũ còn nguyên trên máy, không lên máy chủ nào', OLD_WORDS.every((w) => box2.includes(w)) && !/CŨ-/.test(all(a) + all(b) + (await disk(s))), OLD_WORDS.filter((w) => !box2.includes(w)).join())
   ok('OLD không có lỗi trong console', s.errors.length === 0, s.errors.slice(0, 2).join(' | '))
 })
 
-await scenario('OLD2', 'nhận về lúc mất mạng, chữ Anh, nền tối', async (s) => {
-  let p = s.page; await go(p, 0); await signOutEn(p); await p.close(); await as251(s, true); p = await s.newPage(); ok('OLD2 chữ Anh: dòng báo', TEXT.en.kept.test(await banner(p).innerText())); await shot(p, 'dong-bao-en-dark'); await banner(p).locator('.ds-text-action').click(); await wait(400); ok('OLD2 nút Sign in mở hộp đăng nhập', (await p.locator('input[type="email"]').count()) === 1); await escape(p)
-  await p.locator('.login-modal button, .login-modal__close').first().click().catch(() => {}); await wait(200); if (await p.locator('input[type="email"]').count()) await p.locator('input[type="email"]').press('Escape'); await wait(200); if (await p.locator('input[type="email"]').count()) { await p.reload(); await p.waitForSelector('.shell__rail-item'); await wait(900) }
-  await signIn(p, undefined, 6000); s.rest.down = true; await banner(p).locator('.ds-text-action').click(); await wait(400); await shot(p, 'hop-hoi-en-dark'); await p.locator('.retro-confirm .ds-primary').click(); await wait(2500); const seen = await looks(p); ok('OLD2 máy chủ không trả lời: vẫn hiện ngay từ máy', /CŨ-lịch/.test(seen) && /CŨ-tên/.test(seen)); await p.close(); s.rest.down = false; p = await s.newPage(); await wait(6000); ok('OLD2 có mạng lại, mở app: lên máy chủ, một bản', ['CŨ-lịch', 'CŨ-tên', 'CŨ-thân'].every((w) => all(s.rest).split(w).length === 2), JSON.stringify(['CŨ-lịch', 'CŨ-tên', 'CŨ-thân'].map((w) => all(s.rest).split(w).length - 1)))
+await scenario('OLD2', 'chữ Anh, nền tối, sao lưu', async (s) => {
+  let p = s.page; await go(p, 0); await signOutEn(p); await p.close(); await as251(s, true); p = await s.newPage(); ok('OLD2 chữ Anh: dòng báo', KEPT.en.test(await banner(p).innerText())); await shot(p, 'dong-bao-en-dark'); await addEvent(p, 'GUEST plan')
+  let file = ''; p.on('download', async (d) => { file = fs.readFileSync(await d.path(), 'utf8') }); const box = await settings(p); await box.getByRole('button', { name: /Back up now/ }).click(); await wait(2500); const said = await box.innerText(); await shot(p, 'sao-luu-en-dark')
+  ok('OLD2 sao lưu xong: nói rõ file không có phần cũ', /does not contain the older data kept separately/.test(said), said.slice(0, 300)); const files = await s.sw.evaluate(async () => (await chrome.downloads.search({})).map((d) => d.filename)); for (const f of files) if (/\.json$/.test(f) && fs.existsSync(f)) file += fs.readFileSync(f, 'utf8')
+  ok('OLD2 … và đúng là không có', /GUEST plan/.test(file) && !/CŨ-/.test(file), `${file.length} ký tự`)
 }, { lang: 'en', theme: 'dark' })
 async function signOutEn(p) { await signOut(p); for (let i = 0; i < 80 && !(await isOut(p)); i++) await wait(100) }
+
+await scenario('COPY', 'chỉ còn bản xung đột', async (s) => {
+  let p = s.page; await go(p, 0); await out(p); await p.close(); await as251(s, false); await s.sw.evaluate(() => chrome.storage.local.set({ bbqone_conflict_backups: [{ id: 'k', kind: 'note', row: { id: 'nK', title: 'CŨ-bản cất' }, at: '2026-12-24T03:00:00.000Z', lost: 'mine', owner: '' }] })); p = await s.newPage()
+  ok('COPY chỉ còn bản xung đột cũ: vẫn báo là còn giữ, không hiện nội dung', KEPT.vi.test(await banner(p).innerText().catch(() => '')) && !/CŨ-/.test(await looks(p)) && /CŨ-bản cất/.test(await kept(s, 'bbqone_old_rows'))); await signIn(p, undefined, 6000); ok('COPY A vào: không tự hiện hộp xung đột của người khác', !/CŨ-/.test((await looks(p)) + (await disk(s))))
+})
 
 for (const [name, typed] of [['đang gửi', 1500], ['chưa kịp gửi', 150]]) await scenario('TITLE', name, async (s) => {
   const p = s.page, w2 = await s.newPage(); await go(w2); await w2.locator('.folder-item').first().click(); await wait(300); s.rest.delay = 60000; await add(w2); await wait(300); await w2.keyboard.type('RIÊNG-A tên'); await wait(typed)
@@ -62,6 +70,21 @@ for (const how of ['Hủy', 'đóng app']) await scenario('MFA', how, async (s) 
   if (how === 'Hủy') await p.locator('.mfa-form__actions button').first().click(); else { await p.close(); p = await s.newPage(); await wait(1500); await p.locator('.mfa-form__actions button').first().click() }
   await wait(2500); await escape(p); ok(`MFA ${how}: chữ viết lúc chưa đăng nhập vẫn thấy`, /KHÁCH hẹn/.test(await looks(p))); await p.close(); p = await s.newPage(); ok(`MFA ${how}: mở lại app vẫn thấy`, /KHÁCH hẹn/.test(await looks(p))); if (how !== 'Hủy') return
   await signIn(p, 'm@example.com', 3000); await p.locator('#mfa-code').fill('123456'); await p.keyboard.press('Enter'); await wait(7000); ok('MFA lần sau nhập đúng mã: chữ theo vào tài khoản, một bản', /KHÁCH hẹn/.test(await looks(p)) && all(m).split('KHÁCH hẹn').length === 2, all(m).slice(0, 200)); await out(p); ok('MFA đăng xuất: không còn chữ của tài khoản đó', !/KHÁCH hẹn/.test(await looks(p)))
+})
+
+/** Phiên bị thu hồi hoặc hết hạn, và service worker đã nhận ra (như recoverSupabaseAuthFromStaleSession). */
+const expire = async (s) => { s.auth.sessions.clear(); await s.sw.evaluate(async () => { const all = await chrome.storage.session.get(null), k = Object.keys(all).find((x) => /auth-token/.test(x)), v = JSON.parse(all[k]); v.expires_at = Math.floor(Date.now() / 1000) - 60; await chrome.storage.session.set({ [k]: JSON.stringify(v) }); await chrome.storage.local.set({ bbq_auth_logged_in: false }) }) }
+await scenario('EXPIRE', 'hết phiên lúc ghi chú đang tạo, B vào trước', async (s) => {
+  const p = s.page, a = s.rest; await go(p); await p.locator('.folder-item').first().click(); await wait(300); a.delay = 60000; await add(p); await wait(300); await p.keyboard.type('RIÊNG-A tên'); await p.keyboard.press('Enter'); await p.keyboard.type('RIÊNG-A thân'); await wait(1300)
+  await expire(s); for (let i = 0; i < 200 && !(await isOut(p)); i++) await wait(100); await wait(4500); ok('EXPIRE hết phiên: đã ra, không còn chữ của A trên màn hình', (await isOut(p)) && !/RIÊNG-A/.test(await looks(p))); a.delay = 0
+  const b = s.become('b', (r) => r.db.folders.push({ ...FOLDER('00000000-0000-4000-8000-0000000000fb', 'Của B'), user_id: 'b' })); await signIn(p, 'b@example.com', 8000); ok('EXPIRE B vào: không thấy, không gửi chữ của A', !/RIÊNG-A/.test((await looks(p)) + all(b))); await out(p)
+  s.become('a'); await signIn(p, undefined, 9000); const seen = await looks(p); ok('EXPIRE A về: ghi chú còn đủ tên và nội dung, một bản', /RIÊNG-A tên/.test(seen) && all(a).split('RIÊNG-A tên').length === 2 && all(a).split('RIÊNG-A thân').length === 2, JSON.stringify([/RIÊNG-A tên/.test(seen), all(a).split('RIÊNG-A tên').length - 1, all(a).split('RIÊNG-A thân').length - 1]))
+})
+
+await scenario('EXPIRE', 'hết phiên lúc ghi chú đang tạo, chính A vào lại ngay', async (s) => {
+  const p = s.page, a = s.rest; await go(p); await p.locator('.folder-item').first().click(); await wait(300); a.delay = 60000; await add(p); await wait(300); await p.keyboard.type('RIÊNG-A tên'); await p.keyboard.press('Enter'); await p.keyboard.type('RIÊNG-A thân'); await wait(700)
+  await expire(s); for (let i = 0; i < 200 && !(await isOut(p)); i++) await wait(100); a.delay = 0; await signIn(p, undefined, 3000); let ok1 = false; for (let i = 0; i < 40 && !ok1; i++) { await wait(500); ok1 = all(a).split('RIÊNG-A tên').length === 2 && all(a).split('RIÊNG-A thân').length === 2 }
+  ok('EXPIRE vào lại ngay khi lượt tạo còn treo: ghi chú tự có lại, không đợi mở lại app', ok1 && /RIÊNG-A tên/.test(await looks(p)), JSON.stringify([all(a).split('RIÊNG-A tên').length - 1, all(a).split('RIÊNG-A thân').length - 1]))
 })
 
 await scenario('ASK', 'đóng cửa sổ đang hỏi', async (s) => {

@@ -10,7 +10,7 @@ export interface FormerSalt {
   salt: string
   iterations: number
 }
-/** Chỉ để chặn sổ phình vô hạn (secureFolder.reviewFormer dọn khi không còn chữ nào chờ). Bỏ bớt một salt là khóa vĩnh viễn chữ còn mang nó. */
+/** Bỏ bớt một salt là khóa vĩnh viễn chữ còn mang nó → chỉ chặn sổ phình vô hạn; sổ chỉ được quên khi người dùng chọn bỏ (forgetFormerSalts). */
 const KEEP = 50
 
 async function readAll(): Promise<Record<string, FormerSalt[]>> {

@@ -1,3 +1,4 @@
+import type { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 
 /**
@@ -26,6 +27,20 @@ function fail(error: { message?: string } | null, fallback: string): never {
 }
 
 export const mfaService = {
+  /**
+   * QC10: phiên NÀY còn chờ mã 2 bước không — đọc thẳng từ chính nó: không gọi mạng, không hỏi lại kho, không có nhánh "đọc lỗi thì coi như không chờ". Dùng ở nơi quyết định kho là
+   * của ai. Đọc không ra mức xác thực mà tài khoản có 2FA → còn chờ.
+   */
+  pendingIn(session: Session): boolean {
+    if (!session.user?.factors?.some((f) => f.status === 'verified')) return false
+    try {
+      const payload = session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+      return (JSON.parse(atob(payload)) as { aal?: string }).aal !== 'aal2'
+    } catch {
+      return true
+    }
+  },
+
   /** Có factor đã xác minh mà phiên mới aal1. Không truyền JWT → chỉ đọc phiên đã lưu, KHÔNG gọi mạng (dùng được trong SW). */
   async isPending(): Promise<boolean> {
     try {

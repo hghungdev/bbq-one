@@ -179,6 +179,7 @@ function setup({ mfa = false, failSetSession = 0, rejectNewPassword = null, upda
       mfaService: {
         // Bản cũ gọi qua đây trên client chính — ghi lại để thấy rõ khi còn dùng.
         async isPending() { log.push('main.mfaService.isPending'); return server.mfa && main.session?.aal !== 'aal2' },
+        pendingIn(s) { log.push('main.mfaService.isPending'); return server.mfa && s?.aal !== 'aal2' },
         async verify(code) { log.push(`main.mfaService.verify:${code}`); if (code !== '123456') throw new Error('Invalid TOTP code entered'); main.session = { ...main.session, aal: 'aal2' } },
       },
     },

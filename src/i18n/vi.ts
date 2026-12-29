@@ -204,15 +204,11 @@ export const vi: Record<I18nKey, string> = {
   'secureFolder.err.rekeyStale': 'Thư mục vừa thay đổi ở máy khác — chưa có gì thay đổi ở đây. Mở khóa lại rồi thử.',
 
   // ── QC10: dữ liệu có từ trước khi cập nhật mà không rõ của ai ──
-  'oldRows.kept': 'Dữ liệu cũ vẫn được giữ trên máy này. Muốn lấy lại, hãy đăng nhập tài khoản đã dùng ở đây trước khi cập nhật.',
-  'oldRows.signIn': 'Đăng nhập',
-  'oldRows.offer': 'Máy này còn {n} mục viết trước khi cập nhật, chưa vào tài khoản nào.',
-  'oldRows.take': 'Lấy lại…',
-  'oldRows.askTitle': 'Đưa {n} mục cũ vào tài khoản này?',
-  'oldRows.ask': 'Các mục này viết trên máy này từ {from} đến {to}. Bản cũ không ghi lại ai viết, nên nếu có người dùng chung máy, trong đó có thể có mục của họ.',
-  'oldRows.askDay': 'Các mục này viết trên máy này ngày {from}. Bản cũ không ghi lại ai viết, nên nếu có người dùng chung máy, trong đó có thể có mục của họ.',
-  'oldRows.confirm': 'Đưa vào tài khoản',
+  'oldRows.kept': 'Máy này còn giữ dữ liệu cũ chưa rõ của ai, hiện chưa lấy lại được. Xem Cài đặt › Dữ liệu cũ trên máy.',
   'oldRows.settingsTitle': 'Dữ liệu cũ trên máy',
+  'oldRows.detail': 'Phần này viết trước khi cập nhật, lúc BBQOne chưa ghi lại ai viết. Nó được giữ riêng trên máy: không bị xóa, không vào tài khoản nào, không có trong file sao lưu. Bản này chưa có cách lấy lại.',
+  'oldRows.keepApp': 'Đừng gỡ BBQOne: gỡ tiện ích là mất luôn phần này.',
+  'oldRows.notInBackup': 'File này không có dữ liệu cũ đang được giữ riêng.',
 
   // ── Encrypted account (S2C1) ──
   'account.settingsTitle': 'Mã hóa tài khoản',

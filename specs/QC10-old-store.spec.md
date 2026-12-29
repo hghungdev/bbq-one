@@ -1,14 +1,17 @@
 # QC10 — Kho do bản cũ để lại, bỏ dở bước nhập mã, tên ghi chú của phiên trước (2.5.2)
 
-> Hai đợt kiểm độc lập trên `50fe1e2`: Astra QC và Agent QC vòng 10, cùng tìm ra E1. Test: `QC10-old-store.test.mjs` (mã thật của các store, máy chủ giả trong RAM; có đủ 8 ca của Astra) và `e2e/qc10.mjs` (Chromium).
+> Hai đợt kiểm độc lập trên `50fe1e2`: Astra QC và Agent QC vòng 10, cùng tìm ra E1. Astra kiểm tiếp `c22ed13` (F1, F2). Agent QC 11A cũng thấy F2. Test: `QC10-old-store.test.mjs` (mã thật của các store, máy chủ giả trong RAM; có đủ 8 ca của Astra) và `e2e/qc10.mjs` (Chromium).
 
 | Lỗi | Trước | Nay |
 |---|---|---|
 | **E1** A đã đăng xuất từ bản ≤ 2.5.1 (chỉ cần tắt Chrome rồi mở app một lần), nâng cấp, B viết lúc chưa đăng nhập rồi đăng nhập B → chữ của B mất khỏi B và lên tài khoản A, kể cả khi kho của A trống | Kho không có dấu nên tính là của A, và cứ thế mãi | Ngay sau nâng cấp, kho cũ được định đoạt **một lần**; từ đó kho nào cũng có dấu |
 | **G1** Cũng máy đó, A còn đồ chưa gửi → ai mở app cũng đọc được | Để nguyên trên màn hình | Cái gì chắc của A thì vào ngăn của A; còn lại **cất riêng**, không hiện, không gửi, không tự vào tài khoản nào |
+| **F1** (chỉ có ở `c22ed13`) Tài khoản dùng máy gần nhất bấm một nút là lấy trọn phần chưa rõ → chữ của người dùng chung máy lên tài khoản đó | Coi "đăng nhập đúng tài khoản" là đủ căn cứ | **Bỏ hẳn đường lấy lại.** Sir quyết 2026-12-29: giữ riêng tới khi có cách xác minh |
+| **F2** (chỉ có ở `c22ed13`) Bản xung đột của lúc chưa đăng nhập ở bản cũ: đổi tên chủ thành `?` rồi không ai thấy, cũng không báo; ngắt giữa hai lần ghi thì lạc | Nằm ngoài phần cất riêng | Nằm **trong** phần cất riêng, cùng một lần ghi; chỉ còn nó thì vẫn báo |
 | **E2** Hai cửa sổ, ghi chú mới đang tạo dở mà máy chủ treo, đăng xuất → cửa sổ kia in tên ghi chú của A ra dòng lỗi | Lượt tạo hỏng muộn không xem phiên còn không | Đã đăng xuất thì không in gì, không tạo gì |
-| **E3** Mật khẩu thư mục đổi ở máy khác 5 lần, lần nào ở đây cũng để sau → mật khẩu lúc viết không mở được nữa (2.5.2 sinh ra) | Sổ giữ 5 salt, tính cả salt đang dùng | Giữ 50; sổ tự dọn khi không còn chữ nào chờ |
+| **E3** Mật khẩu thư mục đổi ở máy khác 5 lần, lần nào ở đây cũng để sau → mật khẩu lúc viết không mở được nữa (2.5.2 sinh ra) | Sổ giữ 5 salt, tính cả salt đang dùng | Giữ 50, dẫn khóa song song cho khỏi chờ lâu; chỉ quên khi người dùng chọn bỏ |
 | **E4** Viết lúc chưa đăng nhập, đăng nhập tài khoản có xác thực hai bước rồi bỏ dở ở bước nhập mã → chữ biến mất (2.5.2 sinh ra) | Mới qua mật khẩu đã nhận kho, sau đó coi là hết phiên và cất đi | Chưa nhập mã thì chưa phải đăng nhập, kho giữ nguyên |
+| **S1** (Agent QC 11B; có từ 2.5.1 trở về trước, **mất chữ thật**) Phiên của A hết hạn đúng lúc ghi chú mới đang tạo mà máy chủ treo, B đăng nhập trước A → nháp của A ghi thành "không chủ", B nhận, không thấy thư mục, xóa | Tên chủ của nháp đổi ngay khi hết phiên, trước lượt lưu nốt | Còn đang cất kho của A thì nháp vẫn mang tên A. Chính A vào lại ngay khi lượt tạo còn treo: lượt đó vừa xong là áp nháp, không đợi mở lại app |
 | **N1** Hộp "Còn chữ chưa lưu" đang hỏi mà đóng cửa sổ → lần sau mở app tự đăng xuất (2.5.2 sinh ra) | Ghi "đang đăng xuất" từ lúc bấm | Chưa chọn thì chưa ghi |
 | **N2** README nói lần mở sau báo nốt cho máy chủ, thật ra không | | Sửa README: phiên trên máy hết ngay, máy chủ không trả lời thì phiên ở đó tự hết hạn |
 | Writer tự tìm: tắt Chrome (hết phiên) mà chưa mở lại app → gõ `bbq …` ở thanh địa chỉ vẫn ra ghi chú của A (có từ các bản trước) | Kho chỉ được cất khi mở app | Hết phiên thì không gợi ý |
@@ -20,16 +23,18 @@
   hay mở hai cửa sổ thì hoặc chưa đổi gì, hoặc đã xong.
   - Chưa tài khoản nào dùng máy này → dấu `''`, giữ nguyên dữ liệu.
   - Cờ đăng nhập còn bật → kho là của người đó (D4 của QC9).
-  - Đã đăng xuất → **chắc của tài khoản**: hàng từng lên máy chủ, ghi chú nằm trong thư mục không có trên máy này, phần nội dung của những ghi chú đó → ngăn của họ, tự về khi đăng nhập. **Không rõ**: sự kiện, và ghi chú trong thư mục tạo trên máy → `bbqone_old_rows`.
-- Lấy lại phần không rõ: chỉ `last` (tài khoản dùng kho đó gần nhất) được hỏi, sau khi đã đăng nhập xong và bấm đồng ý (`claimOldRows`). Hộp hỏi chỉ nói số mục và ngày viết, và nói rõ có thể lẫn của người khác. Người khác chỉ thấy câu chung "dữ liệu cũ vẫn được giữ".
-  Bấm × thì ẩn với người đó; mục "Dữ liệu cũ trên máy" trong Cài đặt vẫn còn.
-- `stores/auth.ts` › `applySession`: hỏi "còn chờ mã không" trước rồi mới gán phiên; lượt cũ còn dở không gán lại phiên đã bỏ. `App.vue` › `runSyncFlow` chờ `MFA_CHALLENGE_VERIFIED`.
+  - Đã đăng xuất → **chắc của tài khoản**: hàng từng lên máy chủ, ghi chú nằm trong thư mục không có trên máy này, phần nội dung của những ghi chú đó, **và không ai sửa lúc chưa đăng nhập** (bản cũ sửa lúc đang đăng nhập chỉ ghi cache; giờ sửa trong kho chờ gửi khác giờ tạo = có người sửa lúc chưa đăng nhập; đã chạy mã 2.5.1 và đọc mã 2.5.0) → ngăn của họ, tự về khi đăng nhập. **Không rõ**: sự kiện, và ghi chú trong thư mục tạo trên máy, bản xung đột của lúc chưa đăng nhập → `bbqone_old_rows`.
+- Phần không rõ **không ai lấy được**. Mọi người xem thấy cùng một câu, không số mục, không ngày, không tên. Bấm × thì ẩn với người đó; mục "Dữ liệu cũ trên máy" trong Cài đặt vẫn còn, dặn đừng gỡ tiện ích. Sao lưu xong thì nói file không có phần này.
+  `last` (tài khoản dùng máy gần nhất) được ghi lại cho cách xác minh sau này, không phải là chủ.
+- `dataOwner.service.ts` › `openStoreFor()`: đăng nhập nhận kho = trả phần đã cất + bản xung đột + tên chủ + dấu, **một lần ghi**.
+- `services/mfa.service.ts` › `pendingIn(session)`: đọc "còn chờ mã không" từ chính phiên vừa nhận, không hỏi mạng hay kho. `stores/auth.ts` › `applySession` nhờ vậy gán xong trong một nhịp. `App.vue` chỉ nhận kho khi đã qua bước mã (`MFA_CHALLENGE_VERIFIED`).
 - `stores/notes.ts` › `sessionMark()`: khung soạn biết ghi chú đang tạo thuộc phiên nào.
 
 **Không đổi:** thuật toán mật khẩu, dạng bản mã, quyền, máy chủ, bảng dữ liệu.
 
 ## Giới hạn còn lại
 
-- Phần cũ không rõ của ai mà **không còn vào được tài khoản dùng trước khi cập nhật** (đã xóa tài khoản, mất email): nằm yên trên máy, app không đưa ra cho ai. Người chỉ viết lúc chưa đăng nhập trên máy từng có tài khoản của người khác cũng vậy: app không có gì để xác minh.
-- Người của tài khoản đó đồng ý lấy về thì lấy **tất cả**, kể cả mục có thể do người dùng chung máy viết ở bản cũ. Hộp hỏi nói trước điều này.
+- **Phần cũ không rõ của ai thì chưa ai lấy lại được**, kể cả người viết và kể cả khi còn vào được tài khoản. Sir nhận ngày 2026-12-29, với điều kiện giữ riêng và không tự xóa. Nặng nhất với người từng đăng nhập rồi thoát, sau đó viết ghi chú không đăng nhập: cập nhật xong mở app thấy trống
+  và một câu báo. Hướng đang xét: ai mở được thư mục bảo mật bằng mật khẩu của nó thì lấy lại được đúng thư mục đó (Astra gợi ý).
+- Ở 2.5.0, đăng xuất lúc mất mạng thì thư mục của A còn trên màn hình tới khi đóng app; ai tạo ghi chú mới trong đó mà **chỉ đặt tên, chưa gõ gì**, thì tên đó theo thư mục về A. Kho không có dấu vết nào khác để nhận ra.
 - Còn từ các bản trước, chưa sửa ở đây: ra vào thật nhanh lúc máy chủ chậm có thể bị đẩy ra (N3, N4 của QC10); đăng xuất đúng lúc thư mục mới còn đang tạo mà máy chủ treo thì mất tên thư mục (N5). Không mất ghi chú nào.

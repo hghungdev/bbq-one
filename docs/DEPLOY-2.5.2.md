@@ -11,7 +11,7 @@
 | Máy khác đổi mật khẩu thư mục bảo mật, mở khóa ở đây thì hộp "Xung đột đồng bộ" đầy dòng giả, có thể đẩy mất bản cất thật | Không còn dòng giả; hộp giữ tới 500 bản mỗi tài khoản |
 | Đang gõ thì máy khác đổi mật khẩu, đóng cửa sổ trước khi mở khóa: mất chữ cuối | App hỏi mật khẩu cũ để lấy lại |
 | Trên máy dùng chung, viết lúc chưa đăng nhập rồi đăng nhập tài khoản mình: chữ lại vào tài khoản của người trước | Đi theo người đăng nhập kế tiếp |
-| Bản cũ để lại đồ chưa gửi, không ghi của ai: ai mở app cũng đọc được | Cất riêng, không xóa. Chỉ tài khoản dùng máy trước khi cập nhật được hỏi có lấy về không |
+| Bản cũ để lại đồ chưa gửi, không ghi của ai: ai mở app cũng đọc được | Cái gì chắc của tài khoản thì chờ tài khoản đó. Còn lại giữ riêng trên máy, không xóa, không đưa cho ai; bản này chưa có cách lấy lại |
 | Bấm Đăng xuất lúc máy chủ treo rồi đóng app: vẫn còn đăng nhập | Phiên trên máy hết ngay, không chờ máy chủ |
 | Tạo hoặc sửa chuỗi sự kiện rồi đăng xuất / đóng ngay: thiếu | Đủ cả chuỗi |
 
@@ -44,5 +44,5 @@ Bug-fix release. Permissions unchanged from 2.5.1.
 
 1. Cập nhật đè lên bản đang dùng, bấm **Reload**: dữ liệu còn nguyên.
 2. Tắt mạng, tạo một sự kiện, đăng xuất: lịch trống. Tạo một sự kiện khác lúc chưa đăng nhập. Bật mạng, đăng nhập lại: cả hai có mặt.
-3. Nếu trước khi cập nhật Sir đang đăng xuất mà máy còn đồ chưa gửi: mở app thấy một dòng "Dữ liệu cũ vẫn được giữ trên máy này". Đăng nhập tài khoản cũ, bấm **Lấy lại…**: các mục hiện ra.
+3. Nếu trước khi cập nhật Sir đang đăng xuất mà máy còn đồ chưa gửi: mở app thấy một dòng "Máy này còn giữ dữ liệu cũ chưa rõ của ai". Đăng nhập tài khoản cũ: ghi chú viết trong thư mục của tài khoản tự về; sự kiện và ghi chú trong thư mục tạo trên máy vẫn được giữ riêng.
 4. Hai máy: máy 1 đổi mật khẩu một thư mục bảo mật trong lúc máy 2 đang gõ trong đó; máy 2 đóng popup, mở lại, mở khóa bằng mật khẩu mới rồi nhập mật khẩu cũ: chữ còn.

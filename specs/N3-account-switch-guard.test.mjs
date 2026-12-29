@@ -107,7 +107,7 @@ try {
     {
       '@/constants/storage': constants,
       '@/constants/calendar': { CALENDAR_EVENTS_CACHE_KEY },
-      '@/utils/syncConflict': { renameConflictOwner: async () => {}, claimConflictBackups: async (o) => { kept.push(['chủ', o]) }, stashConflictBackup: async (...a) => { kept.push([a[0], a[1].id, a[2], a[3]]) } },
+      '@/utils/syncConflict': { guestBackupsTo: async () => ({}), claimConflictBackups: async (o) => { kept.push(['chủ', o]) }, stashConflictBackup: async (...a) => { kept.push([a[0], a[1].id, a[2], a[3]]) } },
       './localStore.service': localStoreMod,
       '@/types/localFirst': typesLocalFirst,
     },
@@ -259,9 +259,7 @@ const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'App.vue'), 'utf8')
 const fnStart = appSrc.indexOf('async function runSyncFlow')
 const fnBody = fnStart === -1 ? '' : appSrc.slice(fnStart, appSrc.indexOf('\n}', fnStart))
 const idxEnsure = fnBody.indexOf('settleDataOwner(') // QC3 T1: gọi ensureLocalDataOwnership bên trong
-// QC10: phần từ đó trở đi nằm trong syncLocalRows (dùng chung với lúc nhận phần cũ).
-const tail = appSrc.slice(appSrc.indexOf('async function syncLocalRows'))
-const idxOverflow = tail.slice(0, tail.indexOf('\n}')).includes('detectCalendarDayOverflow') ? fnBody.indexOf('await syncLocalRows()') : -1
+const idxOverflow = fnBody.indexOf('detectCalendarDayOverflow')
 check(
   'W1.1 runSyncFlow xác định chủ kho (settleDataOwner) TRƯỚC detectCalendarDayOverflow',
   idxEnsure !== -1 && idxOverflow !== -1 && idxEnsure < idxOverflow,

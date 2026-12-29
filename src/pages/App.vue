@@ -71,6 +71,7 @@
   } from '@/utils/accountSession'
   import { restoreNoteDrafts, type NotesLoaded } from '@/composables/restoreNoteDrafts'
   import { leaveAccount, settleDataOwner } from '@/composables/settleDataOwner'
+  import { storeOpenedFor } from '@/services/localFirst/foreignStash'
   import { authService } from '@/services/auth.service'
   import { readNoteDrafts, setDraftAccount } from '@/services/noteDraft.service'
   import RetroConfirm from '@/components/ui/RetroConfirm.vue'
@@ -204,9 +205,12 @@
     }
   }
 
-  /** Nháp ghi kèm tài khoản. Mở lúc mất mạng mà không đọc được phiên → lấy chủ dữ liệu ghi trên máy. */
+  /**
+   * Nháp ghi kèm tài khoản. Mở lúc mất mạng mà không đọc được phiên → lấy chủ dữ liệu ghi trên máy.
+   * QC11: phiên vừa hết mà kho ở cửa sổ này chưa cất xong → chữ đang lưu nốt vẫn là của người đó. Ghi thành "không chủ" thì người vào sau nhận nhầm, không thấy thư mục đâu, rồi xóa.
+   */
   async function noteDraftAccount(): Promise<void> {
-    if (!isAuthenticated.value) return setDraftAccount('')
+    if (!isAuthenticated.value) return setDraftAccount(storeOpenedFor() ?? '')
     const known = await signedInId()
     setDraftAccount(known ?? String((await chrome.storage.local.get(BBQ_DATA_OWNER_USER_ID_KEY))[BBQ_DATA_OWNER_USER_ID_KEY] ?? ''))
   }
@@ -627,6 +631,7 @@
   async function showSignedOut(): Promise<void> {
     await leaveAccount().catch((e: unknown) => console.error('[BBQOne] Put-away failed:', e))
     if (isAuthenticated.value) return
+    await noteDraftAccount()
     await Promise.all([folders.loadAll(true), notes.loadAll(true), calendarEvents.loadAll(true)])
   }
 
@@ -667,6 +672,8 @@
       void maybeRestoreNoteDraft().then(() => maybeShowConflictBackups())
     },
   )
+
+  watch(() => notes.freedDrafts, () => void maybeRestoreNoteDraft())
 
   /** A3: vừa mở khóa bằng mật khẩu mới mà máy này còn chữ mang mật khẩu cũ → hỏi mật khẩu cũ. Đóng hộp = để lần mở khóa sau. */
   const formerFolderId = ref<string | null>(null)
@@ -951,7 +958,7 @@
       <div class="shell__main">
 
         <OfflineBanner />
-        <OldRowsNotice v-if="dataReady" @sign-in="onGoLogin" />
+        <OldRowsNotice v-if="dataReady" />
 
         <p v-if="loadErrorLine" class="shell__error" role="alert">
           {{ loadErrorLine }}

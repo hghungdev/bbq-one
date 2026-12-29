@@ -425,6 +425,8 @@ export const useNotesStore = defineStore('notes', () => {
   }
   /** Đổi mỗi lần có người đăng xuất hoặc đổi người: việc bắt đầu ở phiên trước thì không còn được hiện gì hay ghi gì. */
   const sessionMark = (): number => signOuts
+  /** Tăng khi khung soạn vừa buông nháp của một phiên đã hết: người đó có thể đã vào lại trong lúc máy chủ còn treo → App áp nháp ngay, không đợi lần mở sau. */
+  const freedDrafts = ref(0)
 
   /** Trả true = danh sách đang có là đủ và mới. False = mất mạng, máy chủ lỗi, hoặc lượt này bị bỏ vì vừa đăng xuất / đổi tài khoản. */
   async function loadAll(signedOut = false): Promise<boolean> {
@@ -1417,6 +1419,7 @@ export const useNotesStore = defineStore('notes', () => {
     loadAll,
     forgetRows,
     sessionMark,
+    freedDrafts,
     hydrateFromCache,
     newNote,
     startNewNote,

@@ -41,26 +41,19 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  let applying: Promise<void> = Promise.resolve()
-  let turn = 0
   /**
-   * Gán phiên + tính lại trạng thái chờ mã 2 bước; cờ "đã đăng nhập" chỉ bật khi đã qua bước 2.
-   * QC10: hỏi "còn chờ mã không" TRƯỚC rồi mới gán — gán trước thì có một nhịp app tưởng đã đăng nhập, nhịp sau tưởng vừa hết phiên và cất cả kho đi. Lượt mới hơn (kể cả đăng
-   * xuất) thắng: lượt cũ đang hỏi dở không được gán phiên đã bỏ trở lại.
+   * Gán phiên + trạng thái chờ mã 2 bước; cờ "đã đăng nhập" chỉ bật khi đã qua bước 2.
+   * QC10: xong trong một nhịp, không chờ gì ở giữa — trước đây gán phiên rồi mới hỏi "còn chờ mã không", nên có một lúc app tưởng đã đăng nhập, lúc sau tưởng vừa hết phiên và cất cả
+   * kho đi; đăng xuất đúng lúc đó thì phiên đã bỏ sống lại.
    */
-  function applySession(next: Session | null): Promise<void> {
-    const mine = ++turn
-    applying = (async () => {
-      const pending = next ? await mfaService.isPending() : false
-      if (mine !== turn) return applying
-      if (pending) mfaPending.value = true // trước `session`: không có nhịp nào "có phiên mà không chờ mã"
-      session.value = next
-      user.value = next?.user ?? null
-      mfaPending.value = pending
-      if (!next) verifiedTotpCount.value = 0
-      void persistLoggedInForContextMenu(!!next && !pending)
-    })()
-    return applying
+  function applySession(next: Session | null): void {
+    const pending = !!next && mfaService.pendingIn(next)
+    if (pending) mfaPending.value = true // trước `session`: không có nhịp nào "có phiên mà không chờ mã"
+    session.value = next
+    user.value = next?.user ?? null
+    mfaPending.value = pending
+    if (!next) verifiedTotpCount.value = 0
+    void persistLoggedInForContextMenu(!!next && !pending)
   }
 
   /**
@@ -117,12 +110,12 @@ export const useAuthStore = defineStore('auth', () => {
 
       // Supabase tự quản lý token refresh — không force logout theo custom deadline nữa.
       // Session persist cho đến khi user tự logout hoặc xóa extension.
-      await applySession(current)
+      applySession(current)
       if (current) await refreshMfa()
 
       if (!authSubscription) {
         const { data } = supabase.auth.onAuthStateChange((event, newSession) => {
-          void applySession(newSession)
+          applySession(newSession)
           if (event === 'SIGNED_IN' && newSession) {
             void bootstrapBookmarkBaseline()
             void clearUpcomingBannerDismiss()
@@ -147,7 +140,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (!data.session) {
       throw new Error('No session returned from Supabase')
     }
-    await applySession(data.session)
+    applySession(data.session)
     if (!mfaPending.value) void clearUpcomingBannerDismiss()
     return { mfaRequired: mfaPending.value }
   }
@@ -161,7 +154,7 @@ export const useAuthStore = defineStore('auth', () => {
       throw new Error(t('mfa.err.invalid'))
     }
     const { data } = await supabase.auth.getSession()
-    await applySession(data.session)
+    applySession(data.session)
     await refreshMfa()
     if (!mfaPending.value) void clearUpcomingBannerDismiss()
   }
@@ -175,12 +168,12 @@ export const useAuthStore = defineStore('auth', () => {
   async function followSignOut(): Promise<void> {
     if (!session.value) return
     const kept = await authService.getSession().catch(() => session.value)
-    if (!kept) await applySession(null)
+    if (!kept) applySession(null)
   }
 
   async function logout(): Promise<void> {
     await authService.logout()
-    await applySession(null)
+    applySession(null)
     // U43: phải ghi xong trước khi nạp lại — lúc mất mạng, app dựa vào cờ này để biết đã đăng xuất.
     await persistLoggedInForContextMenu(false)
     await clearPersistedBookmarkTreeHash()
@@ -212,12 +205,12 @@ export const useAuthStore = defineStore('auth', () => {
       if (e.code !== 'wrongCurrent') {
         // 'relogin' / 'uncertain': phiên trong kho có thể đã đổi.
         const { data } = await supabase.auth.getSession()
-        await applySession(data.session)
+        applySession(data.session)
       }
       throw new Error(t(PASSWORD_ERROR_KEYS[e.code]))
     }
     const { data } = await supabase.auth.getSession()
-    await applySession(data.session)
+    applySession(data.session)
   }
 
   /** S2 Cài đặt: bắt đầu bật 2FA — QR + chuỗi bí mật; chưa có hiệu lực tới khi confirmTotpEnroll. */
@@ -233,7 +226,7 @@ export const useAuthStore = defineStore('auth', () => {
       throw new Error(t('mfa.err.invalid'))
     }
     const { data } = await supabase.auth.getSession()
-    await applySession(data.session)
+    applySession(data.session)
     await refreshMfa()
   }
 

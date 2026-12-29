@@ -9,14 +9,14 @@ import {
   NOTES_CACHE_KEY,
 } from '@/constants/storage'
 import { CALENDAR_EVENTS_CACHE_KEY } from '@/constants/calendar'
-import { claimConflictBackups, renameConflictOwner, stashConflictBackup, type ConflictBackupKind } from '@/utils/syncConflict'
+import { claimConflictBackups, guestBackupsTo, stashConflictBackup, type ConflictBackupKind } from '@/utils/syncConflict'
 import { toStorable } from '@/utils/cacheWrite'
 import { rememberFormerSalts } from '@/services/formerSalts.service'
 import { readCachedRows, withCachedEdits } from './cachedEdits'
 import { emptyStash, readStashMap, STORE_OWNER_KEYS, storeOwner, type CachedRow, type ForeignStash } from './foreignStash'
 import { localStore } from './localStore.service'
 import { OWN_WRITES_KEYS } from '@/services/ownWrites.service'
-import { LOCAL_STORE_LOCK, withWebLock } from '@/utils/webLock'
+import { CONFLICT_BACKUPS_LOCK, LOCAL_STORE_LOCK, withWebLock } from '@/utils/webLock'
 import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
 import type {
   LocalBookmark,
@@ -95,7 +95,7 @@ export const joinStash = (now: ForeignStash, before: ForeignStash | undefined): 
 })
 
 /** Những gì phải ghi để trả một ngăn về kho đang mở. Gọi khi đang giữ khóa ghi hai cache và LOCAL_STORE_LOCK. */
-export async function writesToReturn(stash: ForeignStash): Promise<Record<string, unknown>> {
+async function writesToReturn(stash: ForeignStash): Promise<Record<string, unknown>> {
   const next: Record<string, unknown> = {}
   for (const [key, rows] of [
     [LOCAL_STORAGE_KEYS.folders, stash.folders],
@@ -117,19 +117,27 @@ export async function writesToReturn(stash: ForeignStash): Promise<Record<string
   return next
 }
 
-/** Trả phần đã cất về đúng chỗ, trong một lần ghi: popup đóng giữa chừng thì hoặc chưa trả gì, hoặc đã trả đủ. Gọi khi đang giữ khóa ghi hai cache. */
-async function restoreOwnStash(userId: string): Promise<boolean> {
-  return withWebLock(LOCAL_STORE_LOCK, async () => {
+/**
+ * Kho đang mở từ giờ là của `userId`, phần đã cất của họ (nếu có) về đúng chỗ — MỘT lần ghi: popup đóng giữa chừng thì hoặc chưa đổi gì, hoặc đã xong hết. Trả true = có phần được trả.
+ * `fromGuest`: kho vừa rồi là của lúc chưa đăng nhập → bản xung đột của lúc đó đi cùng hàng của nó, không nằm lại cho người đăng xuất sau đó thấy.
+ * Gọi khi đang giữ khóa ghi hai cache.
+ */
+async function openStoreFor(userId: string, fromGuest: boolean): Promise<boolean> {
+  return withWebLock(LOCAL_STORE_LOCK, () => withWebLock(CONFLICT_BACKUPS_LOCK, async () => {
     const { [userId]: stash, ...others } = await readStashMap()
-    if (!stash) return false
-    await chrome.storage.local.set({ ...(await writesToReturn(stash)), [BBQ_FOREIGN_STASH_KEY]: others })
-    return true
-  })
+    await chrome.storage.local.set({
+      ...(stash ? { ...(await writesToReturn(stash)), [BBQ_FOREIGN_STASH_KEY]: others } : {}),
+      ...(fromGuest ? await guestBackupsTo(userId) : {}),
+      [BBQ_DATA_OWNER_USER_ID_KEY]: userId,
+      [BBQ_ACCOUNT_ROWS_KEY]: userId,
+    })
+    return !!stash
+  }))
 }
 
 /**
  * A2: không còn ai đăng nhập → mọi thứ chưa gửi của người vừa thoát rời kho đang mở, vào ngăn mang tên họ; cache trống. Màn hình, thanh địa chỉ, file sao lưu, lượt khôi phục
- * từ file đều chỉ thấy kho đang mở. Đăng nhập lại thì restoreOwnStash trả về, đồng bộ gửi tiếp. MỘT lần ghi.
+ * từ file đều chỉ thấy kho đang mở. Đăng nhập lại thì openStoreFor trả về, đồng bộ gửi tiếp. MỘT lần ghi.
  * `left`: người mà chính cửa sổ này vừa hết phiên; null = không có (mở app lên đã không có phiên) → dựa vào dấu.
  * D3: cửa sổ khác đã cất rồi (dấu không còn là `left`) thì thôi — từ lúc đó kho là của người đến sau.
  * Kho của bản ≤ 2.5.1 phải qua settleOldStore() trước. Gọi khi đang giữ khóa ghi hai cache.
@@ -209,21 +217,16 @@ export async function ensureLocalDataOwnership(
   const owner = (chunk[BBQ_DATA_OWNER_USER_ID_KEY] as string | undefined) ?? null
 
   if (owner === null || owner === currentUserId || chunk[BBQ_ACCOUNT_ROWS_KEY] === '') {
-    // Bản xung đột của lúc chưa đăng nhập đi cùng hàng của nó, không nằm lại cho người đăng xuất sau đó thấy.
-    await renameConflictOwner('', currentUserId)
     // Hai sổ này ghi theo người trước.
     if (owner !== null && owner !== currentUserId) await chrome.storage.local.remove([BBQ_PENDING_DELETE_COMMITS_KEY, ...OWN_WRITES_KEYS])
-    const restoredOwnStash = await restoreOwnStash(currentUserId)
-    await chrome.storage.local.set({ [BBQ_DATA_OWNER_USER_ID_KEY]: currentUserId, [BBQ_ACCOUNT_ROWS_KEY]: currentUserId })
+    const restoredOwnStash = await openStoreFor(currentUserId, chunk[BBQ_ACCOUNT_ROWS_KEY] === '')
     return { status: owner === currentUserId ? 'same-owner' : 'first-login', restoredOwnStash }
   }
 
   // owner !== currentUserId → quarantine phần chưa-sync của owner cũ. Giữ khóa kho chờ gửi suốt lúc đọc → cất → dọn: lượt ghi còn dở của người cũ không rơi vào kho của người mới.
   await withWebLock(LOCAL_STORE_LOCK, () => stashAndPurge(owner))
 
-  await chrome.storage.local.set({ [BBQ_DATA_OWNER_USER_ID_KEY]: currentUserId, [BBQ_ACCOUNT_ROWS_KEY]: currentUserId })
-  const restoredOwnStash = await restoreOwnStash(currentUserId)
-  return { status: 'foreign-stashed', restoredOwnStash }
+  return { status: 'foreign-stashed', restoredOwnStash: await openStoreFor(currentUserId, false) }
 }
 
 async function stashAndPurge(owner: string): Promise<void> {

@@ -217,10 +217,10 @@ onUnmounted(() => {
           @layer-open="backupLayerOpen = $event"
         />
 
-        <!-- QC10: lối quay lại sau khi đã đóng dòng báo ở màn chính. -->
+        <!-- QC10: còn ở đây cả khi đã đóng dòng báo ở màn chính. -->
         <SettingsAccordionSection v-if="oldRows.notice" :title="t('oldRows.settingsTitle')" :default-open="true">
-          <p class="settings-hint settings-hint--sub">{{ oldRows.notice.offer ? t('oldRows.offer', { n: oldRows.notice.offer.count }) : t('oldRows.kept') }}</p>
-          <RetroButton v-if="oldRows.notice.offer" variant="sm" type="button" @click="oldRows.asking = true">{{ t('oldRows.take') }}</RetroButton>
+          <p class="settings-hint settings-hint--sub">{{ t('oldRows.detail') }}</p>
+          <p class="settings-hint settings-hint--sub"><strong>{{ t('oldRows.keepApp') }}</strong></p>
         </SettingsAccordionSection>
 
         <SettingsAccordionSection
