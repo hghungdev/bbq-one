@@ -11,6 +11,7 @@
 | Máy khác đổi mật khẩu thư mục bảo mật, mở khóa ở đây thì hộp "Xung đột đồng bộ" đầy dòng giả, có thể đẩy mất bản cất thật | Không còn dòng giả; hộp giữ tới 500 bản mỗi tài khoản |
 | Đang gõ thì máy khác đổi mật khẩu, đóng cửa sổ trước khi mở khóa: mất chữ cuối | App hỏi mật khẩu cũ để lấy lại |
 | Tắt hẳn Chrome lúc chữ vừa gõ chưa lưu xong (máy chủ chậm, hoặc tắt ngay sau khi gõ): mất chữ | Chữ được giữ trên máy theo tài khoản, đăng nhập lại là có |
+| Bật xác thực hai bước ở máy khác: máy này không hỏi mã, app trống trơn | Hỏi mã; nhập xong thì đủ như cũ |
 | Hai cửa sổ, đăng xuất ở một bên: hộp hoặc form đang mở ở bên kia còn chữ của người vừa ra | Đóng hết khi đổi người |
 | Trên máy dùng chung, viết lúc chưa đăng nhập rồi đăng nhập tài khoản mình: chữ lại vào tài khoản của người trước | Đi theo người đăng nhập kế tiếp |
 | Bản cũ để lại đồ chưa gửi, không ghi của ai: ai mở app cũng đọc được | Cái gì chắc của tài khoản thì chờ tài khoản đó. Còn lại giữ riêng trên máy, không xóa, không đưa cho ai; bản này chưa có cách lấy lại |

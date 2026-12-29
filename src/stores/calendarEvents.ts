@@ -188,6 +188,7 @@ export const useCalendarEventsStore = defineStore('calendarEvents', () => {
         NETWORK_LOAD_MS,
         'Load calendar timed out',
       )
+      if (fresh.length === 0 && events.value.some((e) => e.synced_at) && !(await useAuthStore().trustEmpty())) return // H6
       if (started !== signOuts) return
       // Không đè row đang dirty (sửa offline chưa push) bằng bản server cũ.
       // U43: sự kiện vừa xóa ở đây trong lúc đang tải không hiện lại.

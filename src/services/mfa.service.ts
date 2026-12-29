@@ -32,12 +32,16 @@ export const mfaService = {
    * của ai. Đọc không ra mức xác thực mà tài khoản có 2FA → còn chờ.
    */
   pendingIn(session: Session): boolean {
-    if (!session.user?.factors?.some((f) => f.status === 'verified')) return false
+    return !!session.user?.factors?.some((f) => f.status === 'verified') && mfaService.levelIn(session) !== 'aal2'
+  },
+
+  /** Mức xác thực ghi trong chính phiên này; đọc không ra → null. */
+  levelIn(session: Session): string | null {
     try {
       const payload = session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-      return (JSON.parse(atob(payload)) as { aal?: string }).aal !== 'aal2'
+      return (JSON.parse(atob(payload)) as { aal?: string }).aal ?? null
     } catch {
-      return true
+      return null
     }
   },
 

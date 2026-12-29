@@ -97,6 +97,7 @@ export const useFoldersStore = defineStore('folders', () => {
         NETWORK_LOAD_MS,
         'Load folders timed out',
       )
+      if (fresh.length === 0 && folders.value.some((f) => f.user_id) && !(await useAuthStore().trustEmpty())) return // H6
       // W1: khóa mới của thư mục vào máy cùng lúc với bản mã mới của các ghi chú chưa gửi.
       const { user } = useAuthStore()
       if (user && started === signOuts) await settleKeyChanges(user.id, fresh.filter((f) => f.is_secure))

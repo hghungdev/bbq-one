@@ -88,6 +88,15 @@ for (const how of ['Hủy', 'đóng app']) await scenario('MFA', how, async (s) 
   await signIn(p, 'm@example.com', 3000); await p.locator('#mfa-code').fill('123456'); await p.keyboard.press('Enter'); await wait(7000); ok('MFA lần sau nhập đúng mã: chữ theo vào tài khoản, một bản', /KHÁCH hẹn/.test(await looks(p)) && all(m).split('KHÁCH hẹn').length === 2, all(m).slice(0, 200)); await out(p); ok('MFA đăng xuất: không còn chữ của tài khoản đó', !/KHÁCH hẹn/.test(await looks(p)))
 })
 
+/** Hai bước vừa bật ở máy khác: phiên ở đây chưa biết, máy chủ giấu mọi hàng tới khi nhập mã. */
+for (const how of ['mở lại app', 'app đang mở']) await scenario('AAL', how, async (s) => {
+  let p = s.page; const a = s.rest; await go(p); await p.locator('.folder-item').first().click(); await wait(300); await p.getByText('Alpha').first().click(); await wait(500); await s.ctx.setOffline(true); await wait(500); await p.locator('.note-editor__prose').click(); await p.keyboard.press('End'); await p.keyboard.type(' HAI-chờ'); await wait(3000)
+  s.auth.mfa = true; a.hide = () => ![...s.auth.sessions.values()].some((x) => x.aal === 'aal2'); if (how === 'mở lại app') { await p.close(); await s.ctx.setOffline(false); await wait(500); p = await s.newPage() } else await s.ctx.setOffline(false)
+  const asked = await p.locator('#mfa-code').waitFor({ timeout: 25000 }).then(() => true, () => false); ok(`AAL hai bước vừa bật ở máy khác, ${how}: app hỏi mã`, asked, (await screen(p)).replace(/\s+/g, ' ').slice(0, 160)); if (!asked) return
+  await wait(3000); ok(`AAL ${how}: chờ mã thì chưa hiện chữ của tài khoản, và hộp mã còn đó`, (await p.locator('#mfa-code').count()) === 1 && !/HAI-chờ|Alpha/.test(await screen(p))); await p.locator('#mfa-code').fill('123456'); await p.keyboard.press('Enter'); let got = ''; for (let i = 0; i < 40; i++) { await wait(500); got = all(a); if (/HAI-chờ/.test(got)) break }
+  await wait(1500); const seen = await looks(p); ok(`AAL ${how}: nhập mã xong thì ghi chú trên mây có đủ, chữ chờ gửi đi, một bản`, /Alpha/.test(seen) && /Bravo/.test(seen) && got.split('HAI-chờ').length === 2, JSON.stringify([/Alpha/.test(seen), /Bravo/.test(seen), got.split('HAI-chờ').length - 1]))
+})
+
 /** Phiên bị thu hồi hoặc hết hạn, và service worker đã nhận ra (như recoverSupabaseAuthFromStaleSession). */
 const expire = async (s) => { s.auth.sessions.clear(); await s.sw.evaluate(async () => { const all = await chrome.storage.session.get(null), k = Object.keys(all).find((x) => /auth-token/.test(x)), v = JSON.parse(all[k]); v.expires_at = Math.floor(Date.now() / 1000) - 60; await chrome.storage.session.set({ [k]: JSON.stringify(v) }); await chrome.storage.local.set({ bbq_auth_logged_in: false }) }) }
 await scenario('EXPIRE', 'hết phiên lúc ghi chú đang tạo, B vào trước', async (s) => {

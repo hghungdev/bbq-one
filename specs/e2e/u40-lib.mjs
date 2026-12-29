@@ -22,6 +22,7 @@ export function makeRest(uid) {
     const one = /vnd\.pgrst\.object/.test(req.headers().accept ?? '')
     const send = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': '*' }, body: JSON.stringify(body) }).catch(() => {})
     const body = req.postData() ? JSON.parse(req.postData()) : null
+    if (api.hide?.()) return m === 'GET' ? send(one ? null : []) : send({ code: t.startsWith('rpc/') ? 'P0001' : '42501', message: t.startsWith('rpc/') ? 'BBQ_CONFLICT' : 'new row violates row-level security policy' }, t.startsWith('rpc/') ? 400 : 403) // như 019_mfa_enforce.sql
     const refuse = api.refuse?.(m, t) // { status, code } → máy chủ từ chối / trục trặc
     if (refuse) return send({ code: refuse.code ?? 'XX000', message: 'máy chủ thử từ chối' }, refuse.status)
     if (m === 'POST' && !t.startsWith('rpc/') && t in db && !/(merge|ignore)-duplicates/.test(req.headers().prefer ?? '') && [body].flat().some((b) => b.id && db[t].some((x) => x.id === b.id))) return send({ code: '23505', message: 'duplicate key' }, 409)

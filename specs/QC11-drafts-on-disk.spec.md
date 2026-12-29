@@ -1,11 +1,12 @@
 # QC11 — Tắt hẳn Chrome khi chữ chưa lưu xong; hộp thoại đang mở khi người dùng đổi (2.5.2)
 
-> Vòng kiểm độc lập 11 trên `f7cad22` và `e036410`. Test: `QC11-drafts-on-disk.test.mjs`, `e2e/qc10.mjs` nhóm `QUIT`, `W2`. Hai lỗi lộ chữ H1, H2 cùng vòng: xem `QC10-old-store.spec.md`.
+> Vòng kiểm độc lập 11 trên `f7cad22` và `e036410`. Test: `QC11-drafts-on-disk.test.mjs`, `e2e/qc10.mjs` nhóm `QUIT`, `W2`, `AAL`. Hai lỗi lộ chữ H1, H2 cùng vòng: xem `QC10-old-store.spec.md`.
 
 | Lỗi | Trước | Nay |
 |---|---|---|
 | **Q1** (11B; có từ các bản trước, **mất chữ thật**) Tắt hẳn Chrome khi chữ mới chỉ nằm trong nháp: máy chủ treo dưới 12 giây, hết phiên lúc ghi chú đang tạo (không giới hạn thời gian), hoặc trong khoảng 2 giây sau phím cuối | Nháp chỉ ở `chrome.storage.session`, tắt Chrome là hết | Nháp nào cũng có thêm một bản trên đĩa, mang tên tài khoản như phần chưa gửi. Đúng người đó đăng nhập lại thì áp; người khác không thấy |
 | **H5** (11A; **lộ chữ**) Hai cửa sổ, A đăng xuất ở cửa sổ 1, cửa sổ 2 đang mở một hộp hay form → chữ của A ở lại, có chỗ ở lại cả sau khi B vào: hộp "Xung đột đồng bộ", form sửa sự kiện, ô tìm trong Lịch. Writer tìm thêm: mật khẩu gõ dở và link lịch riêng trong Cài đặt, tab Mật khẩu, hộp chọn sự kiện khi đồng bộ | Quên hàng trong store, nhưng chữ nằm trong trạng thái riêng của component | `composables/onAccountLeft`: đổi người là đóng mọi hộp và dựng lại các tab |
+| **H6** (11A; có từ các bản trước) Xác thực hai bước vừa bật ở máy khác → máy này không hỏi mã, mọi thư mục và ghi chú biến khỏi màn hình và khỏi máy, không báo gì; chữ chưa lưu của ghi chú đó bị coi là của ghi chú đã xóa | Phiên lưu ở đây chưa ghi là có hai bước. Hỏi máy chủ thì biết, nhưng sự kiện phiên cũ đến ngay sau lại ghi đè. Máy chủ giấu mọi hàng mà không báo lỗi (migration 019), app tin là đã xóa hết | Điều máy chủ đã nói được giữ tới khi có phiên đã nhập mã. Danh sách về trống trong khi ở đây đang có hàng thì hỏi máy chủ trước (`auth.trustEmpty`); hỏi không được thì giữ nguyên |
 | **B1** (11B; chỉ có ở `e036410`) Đăng nhập ngay tại tab Dấu trang, xóa một bản sao lưu, Hoàn tác → dòng không hiện lại | Bộ lọc tên chủ của H2 coi hàng của lúc chưa đăng nhập là của người khác | Hàng của lúc chưa đăng nhập theo người vừa đăng nhập |
 | Writer tự tìm: vừa đăng xuất, kho chưa cất xong mà mở tab Dấu trang → bản sao lưu chưa gửi của A có thể hiện như của khách | | Kho chưa cất xong thì chưa hiện; cất xong nạp lại |
 

@@ -451,6 +451,10 @@ export const useNotesStore = defineStore('notes', () => {
         'Load notes timed out',
       )
       if (started !== signOuts) return false
+      const vanished = (fresh: readonly unknown[], mine: readonly { synced_at?: string | null }[]): boolean => fresh.length === 0 && mine.some((r) => r.synced_at)
+      if (vanished(freshNotes, notes.value) || vanished(freshBodies, bodies.value)) { // H6
+        if (!(await useAuthStore().trustEmpty()) || started !== signOuts) return false
+      }
       // Không đè row đang dirty (sửa offline chưa push) bằng bản server cũ.
       // U43: vừa xóa ở đây trong lúc đang tải → bản chụp cũ không được làm nó hiện lại.
       const here = new Set([...notes.value, ...bodies.value].map((r) => r.id))

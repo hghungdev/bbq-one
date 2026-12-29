@@ -42,6 +42,7 @@ function from(table) {
     const why = srv.fail?.(`${q.op} ${table}`)
     if (why) return { data: null, error: why }
     srv.log.push(`${q.op} ${table}`)
+    if (srv.hide) return q.op === 'select' ? { data: one ? null : [], error: one && !maybe ? { code: 'PGRST116', message: '0 rows' } : null } : { data: null, error: { code: '42501', message: 'new row violates row-level security policy' } } // như 019_mfa_enforce.sql: phiên aal1 của tài khoản có 2FA
     await srv.during?.(`${q.op} ${table}`)
     if (q.op === 'insert' || q.op === 'upsert') {
       const cur = srv[table].find((r) => r.id === q.row.id)
@@ -91,6 +92,7 @@ const supabase = {
     }
     const table = name.includes('body') ? 'note_bodies' : name.includes('calendar') ? 'calendar_events' : 'notes'
     srv.log.push(`rpc ${name}`)
+    if (srv.hide) return { data: null, error: { code: 'P0001', message: 'BBQ_CONFLICT' } }
     const row = srv[table].find((r) => r.id === a.p_id)
     if (!row || row.updated_at !== a.p_expected_updated_at) return { data: null, error: { code: 'P0001', message: 'BBQ_CONFLICT' } }
     for (const k of ['title', 'folder_id', 'tags', 'label', 'content', 'description', 'event_date', 'is_done', 'position', 'color']) if (`p_${k}` in a) row[k] = a[`p_${k}`]
@@ -109,7 +111,7 @@ export function openWindow() {
   const cache = new Map()
   const mocks = {
     '@/services/supabase': { supabase }, './supabase': { supabase }, 'src/services/supabase.ts': { supabase },
-    '@/services/mfa.service': { mfaService: { isPending: async () => !!srv.mfa, pendingIn: () => !!srv.mfa } },
+    '@/services/mfa.service': { mfaService: { isPending: async () => !!srv.mfa, pendingIn: () => !!srv.mfa, levelIn: () => (srv.totp ? 'aal1' : 'aal2'), currentLevel: async () => (srv.totp ? 'aal1' : 'aal2'), listVerifiedTotp: async () => { if (srv.totp === 'lỗi mạng') throw new Error('Failed to fetch'); return srv.totp ? [{ id: 't' }] : [] } } },
     '@/services/supabaseAuthRecovery.service': { recoverSupabaseAuthFromStaleSession: async () => {} },
     '@/services/bookmarkAutoBackup.service': { bootstrapBookmarkBaseline: async () => {} },
     '@/services/autoSync.service': { scheduleAutoSync: () => {} },
@@ -140,7 +142,7 @@ export function openWindow() {
 export const T = '2026-12-01T00:00:00.000Z'
 export const folder = (o = {}) => ({ id: 'F', user_id: 'A', name: 'Việc', position: 0, is_secure: false, secure_salt: null, pbkdf2_iterations: 600000, secure_verifier_enc: null, created_at: T, updated_at: T, ...o })
 export async function reset({ signedIn = 'A', secure = null } = {}) {
-  local.m.clear(); session.m.clear(); locks.clear(); srv.late = srv.fail = srv.lose = srv.twice = srv.during = srv.clock = null; srv.log = []; srv.calendar_events = []; srv.bookmark_backups = []
+  local.m.clear(); session.m.clear(); locks.clear(); srv.hide = srv.totp = srv.late = srv.fail = srv.lose = srv.twice = srv.during = srv.clock = null; srv.log = []; srv.calendar_events = []; srv.bookmark_backups = []
   srv.folders = [folder(secure ?? {})]
   srv.notes = ['A', 'B'].map((x) => ({ id: `n${x}`, user_id: 'A', folder_id: 'F', title: `Tên ${x}`, tags: [], created_at: T, updated_at: T, synced_at: T }))
   srv.note_bodies = ['A', 'B'].map((x) => ({ id: `b${x}`, user_id: 'A', note_id: `n${x}`, label: '', content: `<p>gốc ${x}</p>`, position: 0, created_at: T, updated_at: T, synced_at: T }))

@@ -45,36 +45,53 @@ export const useAuthStore = defineStore('auth', () => {
    * Gán phiên + trạng thái chờ mã 2 bước; cờ "đã đăng nhập" chỉ bật khi đã qua bước 2.
    * QC10: xong trong một nhịp, không chờ gì ở giữa — trước đây gán phiên rồi mới hỏi "còn chờ mã không", nên có một lúc app tưởng đã đăng nhập, lúc sau tưởng vừa hết phiên và cất cả
    * kho đi; đăng xuất đúng lúc đó thì phiên đã bỏ sống lại.
+   * H6: hai bước bật ở máy khác thì phiên lưu ở đây chưa ghi điều đó → điều máy chủ đã nói (refreshMfa) vẫn tính, tới khi có phiên đã nhập mã hoặc người khác đăng nhập.
    */
   function applySession(next: Session | null): void {
-    const pending = !!next && mfaService.pendingIn(next)
+    if (next?.user?.id !== user.value?.id) verifiedTotpCount.value = 0
+    const pending = !!next && (mfaService.pendingIn(next) || (verifiedTotpCount.value > 0 && mfaService.levelIn(next) !== 'aal2'))
     if (pending) mfaPending.value = true // trước `session`: không có nhịp nào "có phiên mà không chờ mã"
     session.value = next
     user.value = next?.user ?? null
     mfaPending.value = pending
-    if (!next) verifiedTotpCount.value = 0
     void persistLoggedInForContextMenu(!!next && !pending)
   }
 
   /**
    * S2: đọc factor từ máy chủ — bắt cả trường hợp 2FA vừa bật ở máy khác (phiên đã lưu ở đây chưa có factor nên
-   * isPending() đọc phiên vẫn ra false). Lỗi mạng: giữ trạng thái đang có.
+   * isPending() đọc phiên vẫn ra false). Lỗi mạng: giữ trạng thái đang có, trả false.
    */
-  async function refreshMfa(): Promise<void> {
+  async function refreshMfa(): Promise<boolean> {
     if (!session.value) {
       mfaPending.value = false
       verifiedTotpCount.value = 0
-      return
+      return true
     }
+    let answered = true
+    const asked = user.value?.id
     try {
-      verifiedTotpCount.value = (await mfaService.listVerifiedTotp()).length
+      const count = (await mfaService.listVerifiedTotp()).length
+      if (user.value?.id !== asked) return false // đã đổi người trong lúc hỏi
+      verifiedTotpCount.value = count
     } catch {
-      /* offline — giữ nguyên */
+      answered = false // offline — giữ nguyên
     }
     const pending =
       (await mfaService.isPending()) || (verifiedTotpCount.value > 0 && (await mfaService.currentLevel()) !== 'aal2')
     mfaPending.value = pending
     void persistLoggedInForContextMenu(!!session.value && !pending)
+    return answered
+  }
+
+  let asking: Promise<boolean> | null = null
+  /**
+   * H6: danh sách tải về trống trong khi ở đây đang có hàng từ máy chủ. Có thể máy khác vừa xóa hết, cũng có thể tài khoản vừa bật hai bước ở máy khác: máy chủ khi đó giấu mọi
+   * hàng với phiên chưa nhập mã mà không báo lỗi (migration 019). Tin nhầm thì ghi chú biến khỏi máy và chữ chưa lưu bị coi là của ghi chú đã xóa. true = tin được.
+   */
+  function trustEmpty(): Promise<boolean> {
+    if (!session.value) return Promise.resolve(true)
+    asking ??= refreshMfa().then((answered) => answered && isAuthenticated.value).finally(() => { asking = null })
+    return asking
   }
 
   /** Set isAuthenticated từ cờ cache offline khi Supabase getSession có thể hang.
@@ -270,6 +287,7 @@ export const useAuthStore = defineStore('auth', () => {
     verifyMfa,
     cancelMfa,
     refreshMfa,
+    trustEmpty,
     logout,
     followSignOut,
     changeAccountPassword,
