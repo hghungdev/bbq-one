@@ -139,7 +139,7 @@ function onAutosaveFailed(e: unknown): void {
 }
 
 // ── QC1: nháp ────────────────────────────────────────────────────────────────────────────────────────────────────
-// Popup có thể đóng bất cứ lúc nào, trước khi máy chủ kịp trả lời. Mọi chữ chưa lưu nằm trong chrome.storage.session; mở lại thì áp nốt
+// Popup có thể đóng bất cứ lúc nào, trước khi máy chủ kịp trả lời. Mọi chữ chưa lưu nằm trong chrome.storage.session và trên đĩa; mở lại thì áp nốt
 // (composables/restoreNoteDrafts). Thư mục bảo mật / tài khoản mã hóa: nháp là bản mã; đang khóa thì không ghi.
 
 type Seal = (text: string) => Promise<string>
@@ -147,7 +147,7 @@ function keepDraft(ref: DraftRef, folderId: string | null, fields: (seal: Seal) 
   const at = new Date().toISOString()
   void saveNoteDraft(async () => {
     const seal = notesStore.sealerFor(folderId)
-    return seal && { ...ref, folderId, at, ...(await fields(seal)) }
+    return seal && { ...ref, folderId, at, ramOnly: !notesStore.plainMayStay(), ...(await fields(seal)) }
   })
 }
 

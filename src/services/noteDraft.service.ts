@@ -1,5 +1,5 @@
 import { BBQ_HELD_DRAFTS_KEY, BBQ_NOTE_DRAFT_SESSION_KEY } from '@/constants/storage'
-import { isFolderEnvelope } from '@/utils/secureCrypto'
+import { isEncryptedEnvelope, isFolderEnvelope } from '@/utils/secureCrypto'
 import { HELD_DRAFTS_LOCK, withWebLock } from '@/utils/webLock'
 
 /**
@@ -28,6 +28,10 @@ export interface NoteDraft {
   owner?: string
   /** Tài khoản đang đăng nhập lúc gõ, '' = chưa đăng nhập. Phiên hết hạn thì nháp nằm chờ đúng người đó đăng nhập lại. */
   account?: string
+  /** A3: chờ mở khóa thư mục, mọi chữ là bản mã của khóa đó → đăng xuất cũng không xóa. */
+  waiting?: true
+  /** Q1: lúc này không được để chữ đọc được trên đĩa (xem notes.plainMayStay). Bản mã thì không sao. */
+  ramOnly?: boolean
 }
 
 let account = ''
@@ -75,34 +79,45 @@ function enqueue(step: () => Promise<void>): Promise<void> {
 }
 
 /**
- * A3: nháp chờ mở khóa thư mục còn có thêm một bản trên đĩa (chrome.storage.session mất khi tắt Chrome). Chỉ nhận nháp mà mọi chữ đều là bản mã của khóa thư mục.
+ * Q1 (QC11): nháp nào cũng có thêm một bản trên đĩa — chrome.storage.session mất khi tắt hẳn Chrome, mà chữ chưa lưu xong thì chỉ nằm ở nháp. Như phần chưa gửi, bản này mang
+ * tên tài khoản, chờ đúng người đó đăng nhập lại. Thư mục bảo mật / tài khoản mã hóa: là bản mã, như bản trong phiên.
  */
 async function heldDrafts(): Promise<Record<string, unknown>> {
   // Đọc đĩa hỏng thì vẫn còn bản trong chrome.storage.session.
   const raw: unknown = await (async () => (await chrome.storage.local.get(BBQ_HELD_DRAFTS_KEY))[BBQ_HELD_DRAFTS_KEY])().catch(() => null)
   return typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
 }
-/** `draft` null = gỡ. Không có gì để đổi thì không ghi. */
-function setHeld(key: string, draft: NoteDraft | null): Promise<void> {
+/** `draft` null = gỡ. Không có gì để đổi thì không ghi. `upTo`: chỉ thay bản gõ tới giờ này, không đè bản mới hơn. */
+function setHeld(key: string, draft: NoteDraft | null, upTo?: string): Promise<void> {
   return withWebLock(HELD_DRAFTS_LOCK, async () => {
     const { [key]: before, ...rest } = await heldDrafts()
+    if (upTo !== undefined && ((before as NoteDraft | undefined)?.at ?? '') > upTo) return
     if (draft || before) await chrome.storage.local.set({ [BBQ_HELD_DRAFTS_KEY]: draft ? { ...rest, [key]: draft } : rest })
+  })
+}
+/** Bỏ khỏi đĩa những nháp mà `keep` không nhận. */
+function pruneHeld(keep: (d: unknown) => boolean): Promise<void> {
+  return withWebLock(HELD_DRAFTS_LOCK, async () => {
+    const all = Object.entries(await heldDrafts()), left = all.filter(([, d]) => keep(d))
+    if (left.length < all.length) await chrome.storage.local.set({ [BBQ_HELD_DRAFTS_KEY]: Object.fromEntries(left) })
   })
 }
 /** A3: nháp của cửa sổ này đang chờ mở khóa thư mục. Khung soạn báo "lưu xong" (chữ đã được cất, chưa phải đã gửi) thì không được xóa nó. */
 const awaitingUnlock = new Set<string>()
-const allSealed = (d: NoteDraft): boolean => [d.title, d.base, d.content].every((v) => v === undefined || isFolderEnvelope(v))
+const allSealed = (d: NoteDraft, by: (v: string) => boolean): boolean => [d.title, d.base, d.content].every((v) => v === undefined || v === '' || by(v))
+const isWaiting = (d: unknown): boolean => (d as NoteDraft | null)?.waiting === true
 const readAllDrafts = async (): Promise<Record<string, unknown>> => ({ ...(await heldDrafts()), ...(await chrome.storage.session.get(null)) })
 
 /** `make` trả null = lúc này không được ghi (thư mục đang khóa). `held`: chữ chờ mở khóa. */
 export function saveNoteDraft(make: NoteDraft | (() => Promise<NoteDraft | null>), held = false): Promise<void> {
   lockOwner()
   const put = async (d: NoteDraft): Promise<void> => {
-    const mine = { ...d, owner: DRAFT_OWNER, account: d.account ?? account }
+    const { ramOnly, ...rest } = d
+    const mine: NoteDraft = { ...rest, owner: DRAFT_OWNER, account: d.account ?? account, ...(held && allSealed(d, isFolderEnvelope) ? { waiting: true } : {}) }
     if (held) awaitingUnlock.add(keyOf(mine))
     else awaitingUnlock.delete(keyOf(mine))
     await chrome.storage.session.set({ [keyOf(mine)]: mine })
-    await setHeld(keyOf(mine), held && allSealed(mine) ? mine : null)
+    if (!ramOnly || allSealed(mine, isEncryptedEnvelope)) await setHeld(keyOf(mine), mine)
   }
   return enqueue(async () => {
     const draft = typeof make === 'function' ? await make() : make
@@ -131,7 +146,7 @@ export function resealDrafts(folderId: string, redo: (draft: NoteDraft) => Promi
       if (!key.startsWith(PREFIX) || !mine(draft)) continue
       const next = await redo(draft).catch(() => null)
       if (!next) continue
-      if (key in onDisk) await setHeld(key, next)
+      if (key in onDisk) await setHeld(key, next, draft.at)
       const now = (await chrome.storage.session.get(key))[key] as NoteDraft | undefined
       if (now?.at === draft.at) await chrome.storage.session.set({ [key]: next }) // cửa sổ kia vừa ghi bản mới hơn thì lượt sau lo
     }
@@ -142,9 +157,7 @@ const ofSomeoneElse = (d: unknown): boolean => isValidDraft(d) && !!d.account &&
 
 /** Dữ liệu vừa được thay toàn bộ (khôi phục từ file) → nháp cũ không còn chỗ áp. D5: nháp của tài khoản đã thoát thì ở lại, như phần chưa gửi của họ. */
 export async function clearAllNoteDrafts(): Promise<void> {
-  await withWebLock(HELD_DRAFTS_LOCK, async () => {
-    await chrome.storage.local.set({ [BBQ_HELD_DRAFTS_KEY]: Object.fromEntries(Object.entries(await heldDrafts()).filter(([, d]) => ofSomeoneElse(d))) })
-  })
+  await pruneHeld(ofSomeoneElse)
   const all = await chrome.storage.session.get(null)
   await chrome.storage.session.remove(Object.keys(all).filter((k) => k.startsWith(PREFIX) && !ofSomeoneElse(all[k])))
 }
@@ -155,6 +168,12 @@ export async function draftsOfOtherAccounts(): Promise<Record<string, unknown>> 
   return Object.fromEntries(Object.entries(all).filter(([key, d]) => key.startsWith(PREFIX) && !!account && ofSomeoneElse(d)))
 }
 
+/** Q1: người dùng chọn đăng xuất (đã được hỏi nếu còn chữ chưa lưu) → nháp của họ rời đĩa, như ở chrome.storage.session. Chưa ai đăng nhập (bỏ dở bước nhập mã) thì không phải của ai để xóa. */
+export async function dropDraftsAtSignOut(): Promise<void> {
+  const leaving = account
+  if (leaving !== '') await pruneHeld((d) => isWaiting(d) || (isValidDraft(d) && !!d.account && d.account !== leaving))
+}
+
 /**
  * Nháp áp được: của cửa sổ đã đóng, hoặc của chính cửa sổ này mà khung soạn không còn giữ (`stillHeld`). `new` trước, rồi theo giờ gõ.
  * `openWindowsToo`: chỉ để hỏi trước khi đăng xuất — kể cả của cửa sổ khác còn đang mở, trừ nháp chờ mở khóa thư mục đã có bản trên đĩa (đăng xuất không làm mất).
@@ -163,7 +182,7 @@ export async function readNoteDrafts(stillHeld: (draft: NoteDraft) => boolean = 
   try {
     await queue
     const all = await readAllDrafts()
-    if (openWindowsToo) for (const key of Object.keys(await heldDrafts())) delete all[key]
+    if (openWindowsToo) for (const [key, d] of Object.entries(await heldDrafts())) if (isWaiting(d)) delete all[key]
     // Nháp lúc chưa đăng nhập đi theo dữ liệu máy (được nhận vào tài khoản đăng nhập đầu tiên).
     const drafts = Object.entries(all)
       .filter(([key, value]) => key.startsWith(PREFIX) && isValidDraft(value))

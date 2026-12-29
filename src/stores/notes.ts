@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import { NOTE_BODIES_CACHE_KEY, NOTES_CACHE_KEY } from '@/constants/storage'
 import { putAwayLate } from '@/services/localFirst/dataOwner.service'
-import { STORE_OWNER_KEYS, storeOwner } from '@/services/localFirst/foreignStash'
+import { storeOpenedFor, STORE_OWNER_KEYS, storeOwner } from '@/services/localFirst/foreignStash'
 import { knewBefore } from '@/services/guardedUpdate'
 import { rememberNoteBase } from '@/services/ownWrites.service'
 import { trackRowsOwner } from '@/services/localFirst/rowsOwner'
@@ -524,12 +524,17 @@ export const useNotesStore = defineStore('notes', () => {
     if (typedWaiting.value.size > 0) typedWaiting.value = new Set(typedAside.keys())
   }
 
-  /** Mã hóa mọi trường của nháp rồi ghi xuống chrome.storage.session. */
+  /**
+   * Q1: chữ đọc được của nháp có được nằm trên đĩa không? Chưa biết tài khoản có mã hóa không, hoặc phiên vừa hết và đã quên điều đó mà kho còn là của người ấy → chưa.
+   */
+  const plainMayStay = (): boolean => useAccountCryptoStore().fetched || (!useAuthStore().isAuthenticated && storeOpenedFor() === null)
+
+  /** Mã hóa mọi trường của nháp rồi ghi (services/noteDraft). */
   function saveSealed(d: NoteDraft, sealer: () => ((text: string) => Promise<string>) | null, held = false): void {
     void saveNoteDraft(async () => {
       const seal = sealer()
       if (!seal) return null
-      const out = { ...d }
+      const out: NoteDraft = { ...d, ramOnly: !plainMayStay() }
       for (const field of ['title', 'base', 'content'] as const) if (d[field] !== undefined) out[field] = await seal(d[field])
       return out
     }, held)
@@ -1431,6 +1436,7 @@ export const useNotesStore = defineStore('notes', () => {
     releaseTyped,
     keepServerEdits,
     sealerFor,
+    plainMayStay,
     openText,
     keepOverwritten,
     takeText,

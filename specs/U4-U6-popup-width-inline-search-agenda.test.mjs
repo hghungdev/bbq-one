@@ -181,7 +181,7 @@ const inlineSrc = read('src', 'components', 'ui', 'InlineSearch.vue')
       '@/utils/networkErrors': { isNetworkError: () => false },
       '@/services/localFirst/authMode': { isAuthenticated: async () => false }, '@/utils/cacheWrite': { safeCacheWrite: async () => true, stripEncryptedBackupTrees: (x) => x },
       // QC11 (vá mock)
-      '@/services/localFirst/foreignStash': { STORE_OWNER_KEYS: [], storeOwner: () => null }, '@/stores/auth': { useAuthStore: () => ({ user: null }) },
+      '@/services/localFirst/foreignStash': { STORE_OWNER_KEYS: [], storeOwner: () => null, storeOpenedFor: () => null }, '@/stores/auth': { useAuthStore: () => ({ user: null }) },
       // S11: store import thêm nhãn sao lưu + đếm bookmark (chỉ vá mock, không đổi assertion).
       '@/utils/bookmarkBackupLabel': { buildBookmarkBackupLabel: (s) => `${s}_backup` },
       '@/utils/bookmarkTree': { countBookmarkUrls: () => 0 },

@@ -65,7 +65,7 @@ export const BBQ_OLD_ROWS_KEY = 'bbqone_old_rows'
 
 /** A3: salt + số vòng mà thư mục bảo mật từng dùng — đủ để dẫn lại khóa cũ từ mật khẩu cũ, tự nó không mở được gì (services/formerSalts.service.ts). */
 export const BBQ_FORMER_SALTS_KEY = 'bbqone_former_salts'
-/** A3: nháp chờ mở khóa thư mục, bản mã của khóa cũ — nằm trên đĩa để tắt Chrome cũng còn. */
+/** Q1, A3: mọi nháp của khung soạn, mỗi cái ghi tên tài khoản — nằm trên đĩa để tắt hẳn Chrome cũng còn (services/noteDraft.service.ts). */
 export const BBQ_HELD_DRAFTS_KEY = 'bbqone_held_drafts'
 
 /** B1: trạng thái sao lưu ra file — công tắc tự động, lần sao lưu gần nhất + dấu SHA-256, ngày đã kiểm, lần khôi phục. */

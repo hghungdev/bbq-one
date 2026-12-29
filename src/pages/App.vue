@@ -70,6 +70,7 @@
     clearAccountSession,
   } from '@/utils/accountSession'
   import { restoreNoteDrafts, type NotesLoaded } from '@/composables/restoreNoteDrafts'
+  import { onAccountLeft } from '@/composables/onAccountLeft'
   import { leaveAccount, settleDataOwner } from '@/composables/settleDataOwner'
   import { storeOpenedFor } from '@/services/localFirst/foreignStash'
   import { authService } from '@/services/auth.service'
@@ -140,6 +141,22 @@
   const showOverdueReminder = ref(false)
   const conflictBackups = ref<ConflictBackupEntry[]>([])
   const showConflictBackups = ref(false)
+
+  /**
+   * H5: người dùng vừa đổi hoặc vừa ra → đóng mọi hộp và dựng lại các tab (đổi `:key`): chữ đang gõ dở trong form, ô tìm, mật khẩu, link lịch riêng trong Cài đặt đều đi theo.
+   * Khung soạn ghi chú không dựng lại: nó còn việc phải làm nốt cho người vừa ra (nháp, lượt tạo đang treo) và tự dọn chữ của mình.
+   */
+  const screens = ref(0)
+  onAccountLeft(() => {
+    screens.value++
+    conflictBackups.value = []
+    showConflictBackups.value = showSettings.value = showOverdueReminder.value = signOutLosesText.value = account.unlockModalOpen = false
+    backupFocus.value = formerFolderId.value = renamingFolderId.value = renamingNoteId.value = null
+    calendarEvents.closeModal()
+    calendarEvents.clearCalendarSearch()
+    bookmarks.clearBookmarkSearch()
+    bookmarks.forgetRows() // N4: danh sách bản sao lưu trên mây chỉ là bản tải về — không có gì phải chờ
+  })
 
   let stopAutoSyncListener: (() => void) | null = null
   let accountStatusTimer: ReturnType<typeof setInterval> | null = null
@@ -487,7 +504,6 @@
       // S2C1.5: khóa ĐÚNG quy trình (seal + nạp lại RAM) TRƯỚC khi quên trạng thái — còn key thì
       // flush editor / persist đều mã hóa. S2C1.6: chỉ quên khi chưa ai đăng nhập lại (clearStatus
       // muộn không được xóa trạng thái của phiên mới); lockAccountNow không bao giờ ném.
-      bookmarks.forgetRows() // N4: danh sách bản sao lưu trên mây là của tài khoản vừa thoát, chỉ là bản tải về — không có gì phải chờ
       void (async () => {
         await lockAccountNow({ clearSession: false })
         if (isAuthenticated.value) return
@@ -632,6 +648,7 @@
     if (isAuthenticated.value) return
     await noteDraftAccount()
     await Promise.all([folders.loadAll(true), notes.loadAll(true), calendarEvents.loadAll(true)])
+    if (activeTab.value === 'bookmarks') await bookmarks.loadBackups() // tab dựng lại từ lúc kho chưa cất xong
   }
 
   async function signOutNow(): Promise<void> {
@@ -761,7 +778,9 @@
   }
 
   async function maybeShowConflictBackups(show = true): Promise<void> {
+    const mine = screens.value
     const list = await openConflictBackupsForView(await listConflictBackups(isAuthenticated.value ? auth.user?.id : ''))
+    if (mine !== screens.value) return // H5: người đó vừa ra trong lúc đang đọc
     // Bản của thư mục còn khóa: chưa xem được, chưa khôi phục được → đợi mở khóa thư mục.
     conflictBackups.value = list.filter((e) => !hasEnvelopeField(e.row) || !folders.isSecureFolder(conflictFolderId(e)))
     if (conflictBackups.value.length === 0) showConflictBackups.value = false
@@ -967,10 +986,12 @@
           <!-- Tab: Notes (layout 3 cột hiện tại) -->
           <div v-show="activeTab === 'notes'" class="shell__grid">
             <Sidebar
+              :key="`folders-${screens}`"
               v-model:renaming-folder-id="renamingFolderId"
               class="shell__col shell__col--folders"
             />
             <NoteList
+              :key="`list-${screens}`"
               v-model:renaming-note-id="renamingNoteId"
               :active="activeTab === 'notes'"
               class="shell__col shell__col--notes"
@@ -991,16 +1012,16 @@
 
           <!-- Tab: Bookmark — chỉ mount khi user mở tab (modal PIN không phủ lên Notes). -->
           <div v-if="activeTab === 'bookmarks'" class="shell__grid shell__grid--full">
-            <BookmarkTab class="shell__col--full" />
+            <BookmarkTab :key="screens" class="shell__col--full" />
           </div>
 
           <div v-if="activeTab === 'calendar'" class="shell__grid shell__grid--full">
-            <CalendarTab class="shell__col--full" />
+            <CalendarTab :key="screens" class="shell__col--full" />
           </div>
 
           <!-- A1: phải là v-if — rời tab là chữ + mật khẩu không còn trong trang. -->
           <div v-if="activeTab === 'crypto'" class="shell__grid shell__grid--full">
-            <AesTool class="shell__col--full" />
+            <AesTool :key="screens" class="shell__col--full" />
           </div>
         </template>
         <DashboardSkeleton v-else class="shell__loading-skel" />

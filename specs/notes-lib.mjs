@@ -115,7 +115,7 @@ export function openWindow() {
     '@/services/autoSync.service': { scheduleAutoSync: () => {} },
     '@/services/calendarBannerDismiss.service': { clearUpcomingBannerDismiss: async () => {} },
     '@/stores/uiLang': { useLangStore: () => ({ t: (k) => k }) },
-    '@/stores/undoToast': { useUndoToastStore: () => ({ items: [] }) },
+    '@/stores/undoToast': { useUndoToastStore: () => ({ items: [], schedule: async (action) => { srv.undo = action } }) },
   }
   const load = (file) => {
     if (file in mocks) return mocks[file]

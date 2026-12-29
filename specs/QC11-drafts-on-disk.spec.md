@@ -1,0 +1,23 @@
+# QC11 — Tắt hẳn Chrome khi chữ chưa lưu xong; hộp thoại đang mở khi người dùng đổi (2.5.2)
+
+> Vòng kiểm độc lập 11 trên `f7cad22` và `e036410`. Test: `QC11-drafts-on-disk.test.mjs`, `e2e/qc10.mjs` nhóm `QUIT`, `W2`. Hai lỗi lộ chữ H1, H2 cùng vòng: xem `QC10-old-store.spec.md`.
+
+| Lỗi | Trước | Nay |
+|---|---|---|
+| **Q1** (11B; có từ các bản trước, **mất chữ thật**) Tắt hẳn Chrome khi chữ mới chỉ nằm trong nháp: máy chủ treo dưới 12 giây, hết phiên lúc ghi chú đang tạo (không giới hạn thời gian), hoặc trong khoảng 2 giây sau phím cuối | Nháp chỉ ở `chrome.storage.session`, tắt Chrome là hết | Nháp nào cũng có thêm một bản trên đĩa, mang tên tài khoản như phần chưa gửi. Đúng người đó đăng nhập lại thì áp; người khác không thấy |
+| **H5** (11A; **lộ chữ**) Hai cửa sổ, A đăng xuất ở cửa sổ 1, cửa sổ 2 đang mở một hộp hay form → chữ của A ở lại, có chỗ ở lại cả sau khi B vào: hộp "Xung đột đồng bộ", form sửa sự kiện, ô tìm trong Lịch. Writer tìm thêm: mật khẩu gõ dở và link lịch riêng trong Cài đặt, tab Mật khẩu, hộp chọn sự kiện khi đồng bộ | Quên hàng trong store, nhưng chữ nằm trong trạng thái riêng của component | `composables/onAccountLeft`: đổi người là đóng mọi hộp và dựng lại các tab |
+| **B1** (11B; chỉ có ở `e036410`) Đăng nhập ngay tại tab Dấu trang, xóa một bản sao lưu, Hoàn tác → dòng không hiện lại | Bộ lọc tên chủ của H2 coi hàng của lúc chưa đăng nhập là của người khác | Hàng của lúc chưa đăng nhập theo người vừa đăng nhập |
+| Writer tự tìm: vừa đăng xuất, kho chưa cất xong mà mở tab Dấu trang → bản sao lưu chưa gửi của A có thể hiện như của khách | | Kho chưa cất xong thì chưa hiện; cất xong nạp lại |
+
+## Cách làm
+
+- `services/noteDraft.service.ts`: `saveNoteDraft` ghi cả hai nơi (`bbqone_held_drafts` trên đĩa), `clearNoteDraft` gỡ cả hai. Nháp chờ mở khóa thư mục (A3) mang dấu `waiting`: đăng xuất không xóa. Đổi khóa thư mục thì bản trên đĩa cũng được mã hóa lại, không đè bản mới hơn.
+- **Không đưa thêm chữ đọc được xuống đĩa so với trước:** thư mục bảo mật và tài khoản mã hóa ghi bản mã; thư mục thường của tài khoản không mã hóa thì ghi chú đó vốn đã nằm trên đĩa. Chưa biết tài khoản có mã hóa không (`notes.plainMayStay()` = false) thì nháp chữ thường chỉ ở bộ nhớ phiên như cũ.
+- Người dùng chọn đăng xuất (đã được hỏi nếu còn chữ chưa lưu): `dropDraftsAtSignOut()` gỡ nháp của họ khỏi đĩa. Nháp của tài khoản khác ở lại.
+- Khung soạn ghi chú không dựng lại khi đổi người: nó còn phải làm nốt việc cho người vừa ra và đã tự dọn chữ của mình (QC10 E2, S1).
+
+## Giới hạn còn lại
+
+- Chrome bị tắt đột ngột (mất điện, treo máy) trong khoảng 0,3 giây sau phím cuối: mất tối đa phần chữ của khoảng đó.
+- Hết phiên lúc form sự kiện đang gõ dở mà chưa bấm Lưu: form đóng, như khi đóng popup.
+- Nháp chữ thường nằm trên đĩa máy này, rồi **máy khác** mới bật bảo mật cho thư mục đó: tới khi mở khóa ở đây, chữ của nháp vẫn ở dạng đọc được trong hồ sơ Chrome.

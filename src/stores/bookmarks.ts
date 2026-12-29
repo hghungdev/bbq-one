@@ -11,7 +11,7 @@ import {
 import { bookmarksService } from '@/services/bookmarks.service'
 import { isOnline } from '@/services/networkReachability.service'
 import { getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMode'
-import { STORE_OWNER_KEYS, storeOwner } from '@/services/localFirst/foreignStash'
+import { STORE_OWNER_KEYS, storeOpenedFor, storeOwner } from '@/services/localFirst/foreignStash'
 import { useAuthStore } from '@/stores/auth'
 import { useUndoToastStore } from '@/stores/undoToast'
 import { useLangStore } from '@/stores/uiLang'
@@ -44,17 +44,21 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
 
   /**
    * QC11: bản sao lưu nào cũng mang tên chủ ('' = lúc chưa đăng nhập) → chỉ nhận của người đang dùng, dù lượt tải về muộn (vừa đăng xuất, đổi người) hay danh sách còn sót trên
-   * đĩa. Hỏi phiên như lúc tải; mất mạng thì theo cờ, và tên chủ kho nếu chưa đọc được phiên.
+   * đĩa. Hỏi phiên như lúc tải; mất mạng thì theo cờ, và tên chủ kho nếu chưa đọc được phiên. `null` = phiên vừa mất mà kho chưa cất xong: hàng trong kho còn là của người đó.
    */
   const ownerOf = (b: BookmarkBackup): string => b.user_id ?? ''
-  async function whoNow(): Promise<string> {
-    if (!(await isAuthenticated())) return ''
+  async function whoNow(): Promise<string | null> {
+    if (!(await isAuthenticated())) return storeOpenedFor() === null ? '' : null
     if (isOnline()) return getCurrentUserId().catch(() => '')
     return useAuthStore().user?.id ?? String(storeOwner(await chrome.storage.local.get(STORE_OWNER_KEYS)) ?? '')
   }
   async function mine(rows: BookmarkBackup[]): Promise<BookmarkBackup[]> {
     const who = await whoNow()
     return rows.filter((b) => ownerOf(b) === who)
+  }
+  /** Bản vừa xóa, sắp hiện lại (Hoàn tác, máy chủ không cho xóa): của lúc chưa đăng nhập thì theo người vừa đăng nhập, như mọi thứ khác (D1). `undefined` = của người đã thoát. */
+  async function stillMine(b: BookmarkBackup): Promise<BookmarkBackup | undefined> {
+    return (await mine([{ ...b, user_id: ownerOf(b) || ((await whoNow()) ?? '') }]))[0]
   }
 
   async function hydrateBackupsFromCache(): Promise<boolean> {
@@ -74,7 +78,7 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
   /** N4: như notes.forgetRows — đăng xuất, đổi người thì quên hàng của người trước (trên đĩa: dataOwner.service). `keepFor`: hàng của người này thì giữ. */
   function forgetRows(keepFor?: string): void {
     const me = useAuthStore().user?.id
-    backups.value = backups.value.filter((b) => ownerOf(b) === me || ownerOf(b) === keepFor)
+    backups.value = backups.value.filter((b) => ownerOf(b) === me || ownerOf(b) === keepFor).map((b) => (me && !ownerOf(b) ? { ...b, user_id: me } : b)) // D1: giờ là của người vừa đăng nhập
     if (!selectedBackup.value) selectedBackupId.value = null
   }
 
@@ -234,8 +238,9 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
       id: `bookmark-backup:${id}`,
       message: t('undo.bookmarkBackupDeleted', { label: backup.label }),
       undo: async () => {
-        if ((await mine([backup])).length === 0) return
-        restoreBackupSnapshot(backup, backupIndex)
+        const back = await stillMine(backup)
+        if (!back) return
+        restoreBackupSnapshot(back, backupIndex)
         if (selectedBackupId.value === null && prevSelectedBackupId === id) {
           selectedBackupId.value = prevSelectedBackupId
         }
@@ -245,8 +250,9 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
         try {
           await bookmarksService.deleteBackup(id)
         } catch (e) {
-          if ((await mine([backup])).length === 0) return
-          restoreBackupSnapshot(backup, backupIndex)
+          const back = await stillMine(backup)
+          if (!back) return
+          restoreBackupSnapshot(back, backupIndex)
           if (selectedBackupId.value === null && prevSelectedBackupId === id) {
             selectedBackupId.value = prevSelectedBackupId
           }

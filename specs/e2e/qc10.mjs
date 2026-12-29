@@ -103,6 +103,41 @@ await scenario('EXPIRE', 'hết phiên lúc ghi chú đang tạo, chính A vào 
   ok('EXPIRE vào lại ngay khi lượt tạo còn treo: ghi chú tự có lại, không đợi mở lại app', ok1 && /RIÊNG-A tên/.test(await looks(p)), JSON.stringify([all(a).split('RIÊNG-A tên').length - 1, all(a).split('RIÊNG-A thân').length - 1]))
 })
 
+/** Tắt hẳn Chrome: popup đóng, rồi chrome.storage.session mất sạch (gồm cả phiên đăng nhập); mở lại. */
+const quit = async (s, p, ms) => { await wait(ms); await p.close(); await wait(400); await s.sw.evaluate(() => chrome.storage.session.clear()); s.rest.delay = s.rest.updateDelay = 0; const q = await s.newPage(); await wait(1200); return q }
+for (const [how, ms, hang] of [['máy chủ treo, 5 giây', 5000, true], ['mạng tốt, 0,3 giây', 300, false]]) await scenario('QUIT', how, async (s) => {
+  let p = s.page; const a = s.rest; await go(p); await p.locator('.folder-item').first().click(); await wait(300); await p.getByText('Alpha').first().click(); await wait(500); if (hang) a.delay = a.updateDelay = 60000
+  await p.locator('.note-editor__prose').click(); await p.keyboard.press('End'); await p.keyboard.type(' QUIT-cũ'); if (hang) { await add(p); await wait(300); await p.keyboard.type('QUIT-tên'); await p.keyboard.press('Enter'); await p.keyboard.type('QUIT-thân') }
+  p = await quit(s, p, ms); const words = hang ? ['QUIT-cũ', 'QUIT-tên', 'QUIT-thân'] : ['QUIT-cũ']; ok(`QUIT ${how}, tắt hẳn Chrome: mở lại chưa đăng nhập thì không thấy chữ của A`, (await isOut(p)) && !/QUIT/.test(await looks(p)))
+  const b = s.become('b', () => {}); await signIn(p, 'b@example.com', 6000); ok(`QUIT ${how}: B vào không thấy, không nhận`, !/QUIT/.test((await looks(p)) + all(b))); await out(p)
+  s.become('a'); await signIn(p, undefined, 9000); const seen = await looks(p); let got = all(a); for (let i = 0; i < 20 && !words.every((w) => got.includes(w)); i++) { await wait(500); got = all(a) }
+  ok(`QUIT ${how}: A vào lại thì đủ chữ, mỗi thứ một bản`, words.every((w) => got.split(w).length === 2), JSON.stringify(words.map((w) => [w, got.split(w).length - 1]))); await wait(500); ok(`QUIT ${how}: xong thì trên đĩa không còn nháp`, !/QUIT/.test(await kept(s, 'bbqone_held_drafts')), await kept(s, 'bbqone_held_drafts')); void seen
+})
+await scenario('QUIT', 'hết phiên', async (s) => {
+  let p = s.page; const a = s.rest; await go(p); await p.locator('.folder-item').first().click(); await wait(300); a.delay = 60000; await add(p); await wait(300); await p.keyboard.type('QUIT-tên'); await p.keyboard.press('Enter'); await p.keyboard.type('QUIT-thân'); await wait(700); await expire(s); for (let i = 0; i < 200 && !(await isOut(p)); i++) await wait(100)
+  p = await quit(s, p, 8000); await signIn(p, undefined, 9000); let got = ''; for (let i = 0; i < 24; i++) { got = all(a); if (/QUIT-thân/.test(got)) break; await wait(500) } ok('QUIT hết phiên lúc ghi chú đang tạo, 8 giây sau tắt hẳn Chrome: A vào lại thì đủ, một bản', got.split('QUIT-tên').length === 2 && got.split('QUIT-thân').length === 2, JSON.stringify([got.split('QUIT-tên').length - 1, got.split('QUIT-thân').length - 1]))
+})
+await scenario('QUIT', 'chọn đăng xuất', async (s) => {
+  const w2 = s.page, p = await s.newPage(); await go(w2); await w2.locator('.folder-item').first().click(); await wait(300); s.rest.delay = 60000; await add(w2); await wait(300); await w2.keyboard.type('QUIT-bỏ'); await wait(1200); await p.bringToFront(); await signOut(p); const asked = await p.getByText(/^Vẫn đăng xuất$/).waitFor({ timeout: 25000 }).then(() => true, () => false)
+  await w2.close(); await wait(500); const before = /QUIT-bỏ/.test(await kept(s, 'bbqone_held_drafts')); await p.getByText(/^Vẫn đăng xuất$/).click(); for (let i = 0; i < 200 && !(await isOut(p)); i++) await wait(100); await wait(800)
+  ok('QUIT được hỏi rồi chọn vẫn đăng xuất: chữ đó rời đĩa', asked && before && !/QUIT/.test((await kept(s, 'bbqone_held_drafts')) + (await disk(s))), JSON.stringify([asked, before, (await kept(s, 'bbqone_held_drafts')).slice(0, 200)]))
+})
+
+/** Chữ trên màn hình, gồm cả chữ trong ô nhập. */
+const inputs = (p) => p.evaluate(() => [document.body.innerText, ...[...document.querySelectorAll('input,textarea')].map((e) => e.value)].join('\n'))
+const W2 = {
+  'hộp xung đột': async (q) => { await q.locator('.conflict-backups-dialog').waitFor({ timeout: 12000 }) },
+  'form sửa sự kiện': async (q) => { await go(q, 0); await q.locator('.cal-cell--today').first().click(); const r = q.locator('.cal-modal__row').filter({ hasText: 'RIÊNG-A lịch' }).first(); await r.hover(); await r.locator('.cal-modal__row-act').first().click(); await wait(400) },
+  'ô tìm trong Lịch': async (q) => { await go(q, 0); await q.keyboard.press('Control+f'); await wait(400); await q.keyboard.type('RIÊNG-A lịch'); await wait(900) },
+  'mật khẩu gõ dở trong Cài đặt': async (q) => { const box = await settings(q); await box.getByText('Tài khoản — mật khẩu').first().click(); await wait(300); await q.locator('#set-acct-pw-current').fill('RIÊNG-A mk'); await wait(200) },
+  'tab Mật khẩu': async (q) => { await go(q, 3); await wait(500); await q.locator('.shell__col--full [role=tab]').last().click(); await wait(300); await q.locator('#aes-input').fill('RIÊNG-A mk'); await wait(200) },
+}
+for (const [what, show] of Object.entries(W2)) await scenario('W2', what, async (s) => {
+  const p = s.page; await go(p, 0); await addEvent(p, 'RIÊNG-A lịch'); await wait(1500); if (what === 'hộp xung đột') await s.sw.evaluate(() => chrome.storage.local.set({ bbqone_conflict_backups: [{ id: 'k', kind: 'note', row: { id: '00000000-0000-4000-8000-000000000001', title: 'RIÊNG-A cất' }, at: '2026-12-24T03:00:00.000Z', lost: 'mine', owner: '11111111-1111-4111-8111-111111111111' }] }))
+  const q = await s.newPage(); await wait(1500); await show(q); const before = /RIÊNG-A/.test(await inputs(q)); await p.bringToFront(); await escape(p); await out(p); await wait(5000); const gone = await inputs(q), b = s.become('b', () => {}); await signIn(p, 'b@example.com', 7000); const later = await inputs(q)
+  ok(`W2 ${what} đang mở ở cửa sổ kia, A đăng xuất ở cửa sổ này: chữ của A không ở lại, cả sau khi B vào`, before && !/RIÊNG-A/.test(gone + later), JSON.stringify([before, gone.match(/.{0,20}RIÊNG-A.{0,12}/)?.[0], later.match(/.{0,20}RIÊNG-A.{0,12}/)?.[0]])); await q.bringToFront(); await escape(q); await go(q, 0); await addEvent(q, 'B viết'); await wait(1500); ok(`W2 ${what}: cửa sổ đó vẫn dùng được cho B`, /B viết/.test(all(b)) && !/RIÊNG-A/.test(all(b)))
+})
+
 await scenario('ASK', 'đóng cửa sổ đang hỏi', async (s) => {
   const w2 = s.page, p = await s.newPage(); await go(w2); await w2.locator('.folder-item').first().click(); await wait(300); s.rest.delay = 60000; await add(w2); await wait(300); await w2.keyboard.type('Đang dở'); await wait(1200); await p.bringToFront(); await signOut(p); const asked = await p.getByText(/^Vẫn đăng xuất$/).waitFor({ timeout: 25000 }).then(() => true, () => false); ok('ASK còn chữ chưa lưu: hỏi trước khi đăng xuất', asked)
   await p.close(); s.rest.delay = 0; await w2.bringToFront(); await addEvent(w2, 'Làm tiếp'); await wait(1500); await w2.close(); const q = await s.newPage(); await wait(2500); ok('ASK đóng cửa sổ đang hỏi, làm tiếp ở cửa sổ kia, mở lại app: vẫn đăng nhập', !(await isOut(q)) && /Làm tiếp/.test(await looks(q)))

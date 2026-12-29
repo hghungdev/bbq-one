@@ -70,11 +70,13 @@ BBQOne brings together everyday knowledge capture and daily planning inside the 
 
 ## What changed in 2.5.2
 
-A safety update for signed-in use and secure folders, found by independent test rounds. No new permission, no database migration (`specs/QC8-sign-out-and-former-key.spec.md`, `specs/QC9-shared-machine.spec.md`, `specs/QC10-old-store.spec.md`).
+A safety update for signed-in use and secure folders, found by independent test rounds. No new permission, no database migration (`specs/QC8-sign-out-and-former-key.spec.md`, `specs/QC9-shared-machine.spec.md`, `specs/QC10-old-store.spec.md`, `specs/QC11-drafts-on-disk.spec.md`).
 
 - **Signing out leaves nothing readable:** notes, folders and events that were not sent yet are put away under your account, instead of staying on the calendar, in address-bar suggestions or in a backup file made while signed out. Sign in again on this device and they come back and are sent.
 - **Secure folder password changed on another device:** unlocking here while notes are still loading no longer fills *Sync conflicts* with false entries, which could push out a real saved copy. That box now keeps up to 500 copies for each account.
 - **Text typed before a password change is not lost** when the window is closed before unlocking: after you unlock with the new password, BBQOne asks for the old one to bring that text back, also when the password was changed while this device was off or signed out. Only the old salt is remembered on the device, never a password or a key.
+- **Closing Chrome too early no longer loses text:** what you typed but was not saved yet is also kept on the device, under your account, and comes back the next time you open BBQOne (or sign in again). Text of secure folders is kept encrypted.
+- **Nothing stays open after sign-out:** dialogs, forms and search boxes in every BBQOne window close when the account changes.
 - **Shared computers:** what someone writes while signed out goes to the account they sign in to next, not to the person who used the device before. This also holds when BBQOne is open in two windows, and when you stop at the 2-step verification code.
 - **Unsent items left by 2.5.1 or earlier:** the old version did not record who wrote them. What clearly belongs to an account waits for that account. The rest is kept separately on the device: not deleted, not shown, not added to any account and not part of backup files. This version has no way to take it back yet, because signing in proves who you are, not who wrote it (Settings › Older data on this device).
 - **Sign out ends the session on the device first,** then tells the server, so a server that does not answer cannot keep you signed in here.

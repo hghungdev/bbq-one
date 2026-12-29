@@ -2,7 +2,7 @@ import type { Session } from '@supabase/supabase-js'
 import { AUTH_SESSION_DEADLINE_KEY, SESSION_LOGIN_TIMEOUT_MS } from '@/constants/auth'
 import { BBQ_SIGNING_OUT_KEY } from '@/constants/storage'
 import { createDetachedAuthClient, supabase } from './supabase'
-import { draftsOfOtherAccounts } from '@/services/noteDraft.service'
+import { draftsOfOtherAccounts, dropDraftsAtSignOut } from '@/services/noteDraft.service'
 import { chromeSessionStorageAdapter } from '@/utils/storage'
 import { SIGN_OUT_LOCK, withWebLock } from '@/utils/webLock'
 
@@ -102,6 +102,7 @@ export const authService = {
     const old = await storedSession()
     await chrome.storage.session.clear()
     if (Object.keys(waiting).length > 0) await chrome.storage.session.set(waiting)
+    await dropDraftsAtSignOut().catch(() => {})
     /* Không gọi local.clear(): hành vi cũ xóa hết cache offline trong local. Chỉ gỡ key auth legacy (sb-*) nếu còn. */
     const all = await chrome.storage.local.get(null)
     const legacy = Object.keys(all).filter(

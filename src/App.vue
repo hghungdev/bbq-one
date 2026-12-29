@@ -15,6 +15,7 @@ import {
   type ConflictReport,
 } from '@/services/localFirst/syncEngine.service'
 import type { OwnershipCheckResult } from '@/services/localFirst/dataOwner.service'
+import { onAccountLeft } from '@/composables/onAccountLeft'
 import { settleDataOwner, settledHere } from '@/composables/settleDataOwner'
 import { mfaService } from '@/services/mfa.service'
 import CalendarOverflowResolverDialog from '@/components/sync/CalendarOverflowResolverDialog.vue'
@@ -35,6 +36,14 @@ const syncResult = ref<SyncResult | null>(null)
 const toastVisible = ref(false)
 
 let unsubAuth: (() => void) | null = null
+
+// H5: các hộp này kể tên ghi chú, sự kiện của người vừa ra; bấm Lưu lúc đó là ghi vào kho của người đến sau.
+let turns = 0
+onAccountLeft(() => {
+  turns++
+  conflictReport.value = calendarOverflowReport.value = syncResult.value = null
+  conflictDialogVisible.value = calendarOverflowVisible.value = toastVisible.value = false
+})
 
 function onOwnerKeyChanged(
   changes: Record<string, chrome.storage.StorageChange>,
@@ -84,7 +93,9 @@ async function handleConflictResolve(strategy: SyncStrategy): Promise<void> {
 }
 
 async function finishPushLocalSync(): Promise<void> {
+  const turn = turns
   const report = await prepareSyncWithConflictCheck()
+  if (turn !== turns) return
   if (report.totalConflicts === 0) {
     const result = await withWebLock(SYNC_LOCK, () => pushLocalToCloud('use-local'))
     syncResult.value = result
@@ -115,8 +126,10 @@ async function runSyncFlow(userId: string): Promise<void> {
     await reloadAfterSync()
     return
   }
+  const turn = turns
   try {
     const overflow = await detectCalendarDayOverflow()
+    if (turn !== turns) return
     if (overflow.days.length > 0) {
       calendarOverflowReport.value = overflow
       calendarOverflowVisible.value = true

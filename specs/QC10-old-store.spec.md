@@ -40,4 +40,5 @@
 - **Phần cũ không rõ của ai thì chưa ai lấy lại được**, kể cả người viết và kể cả khi còn vào được tài khoản. Sir nhận ngày 2026-12-29, với điều kiện giữ riêng và không tự xóa. Nặng nhất với người từng đăng nhập rồi thoát, sau đó viết ghi chú không đăng nhập: cập nhật xong mở app thấy trống
   và một câu báo. Hướng đang xét: ai mở được thư mục bảo mật bằng mật khẩu của nó thì lấy lại được đúng thư mục đó (Astra gợi ý).
 - Ở 2.5.0, đăng xuất lúc mất mạng thì thư mục của A còn trên màn hình tới khi đóng app; ai tạo ghi chú mới trong đó mà **chỉ đặt tên, chưa gõ gì**, thì tên đó theo thư mục về A. Kho không có dấu vết nào khác để nhận ra.
+- Lỗi tìm thấy tiếp ở vòng 11 (tắt hẳn Chrome, hộp thoại đang mở): `QC11-drafts-on-disk.spec.md`.
 - Còn từ các bản trước, chưa sửa ở đây: ra vào thật nhanh lúc máy chủ chậm có thể bị đẩy ra (N3, N4 của QC10); đăng xuất đúng lúc thư mục mới còn đang tạo mà máy chủ treo thì mất tên thư mục (N5). Không mất ghi chú nào.

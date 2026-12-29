@@ -106,7 +106,7 @@ const storeMod = tryLoad('src/stores/bookmarks.ts', {
   '@/utils/networkErrors': { isNetworkError: () => false },
   '@/services/localFirst/authMode': { isAuthenticated: async () => false }, '@/utils/cacheWrite': { safeCacheWrite: async (k, v) => { storageWrites.push(k) }, stripEncryptedBackupTrees: (x) => x },
   // QC11 (vá mock): store chỉ nhận bản sao lưu của người đang dùng.
-  '@/services/localFirst/foreignStash': { STORE_OWNER_KEYS: [], storeOwner: () => null }, '@/stores/auth': { useAuthStore: () => ({ user: null }) },
+  '@/services/localFirst/foreignStash': { STORE_OWNER_KEYS: [], storeOwner: () => null, storeOpenedFor: () => null }, '@/stores/auth': { useAuthStore: () => ({ user: null }) },
   '@/utils/bookmarkBackupLabel': LABEL,
   '@/utils/bookmarkTree': TREE,
 })
