@@ -43,13 +43,45 @@ let heldContent: string | undefined
 const bodyBases = new Map<string, string>()
 const titleBases = new Map<string, string>()
 
+/**
+ * H9 (QC11): chữ trong khung soạn và trong hai hàng đợi dưới đây thuộc về phiên nào. Phiên hết (hoặc phải nhập mã) thì hàng của ghi chú rời RAM, lưu tiếp là lưu vào chỗ trống: store trả về
+ * êm, hàng đợi tưởng đã xong rồi xóa nháp — nơi duy nhất còn giữ chữ. Nên buông hết ở đây, để nháp lại, người đó vào lại thì App áp.
+ */
+class LeftError extends Error {}
+let session = notesStore.sessionMark()
+/** true = phiên vừa đổi: mọi thứ của phiên trước đã được buông. */
+function letGo(): boolean {
+  if (session === notesStore.sessionMark()) return false
+  session = notesStore.sessionMark()
+  const held = heldDirty || bodySaves.hasUnsaved() || titleSaves.hasUnsaved()
+  heldDirty = false
+  saveErrorLine = null
+  cancelScheduledSave()
+  draftTimer = stopTimer(draftTimer)
+  retryTimer = stopTimer(retryTimer)
+  titleTimer = stopTimer(titleTimer)
+  bodySaves.forget(() => true)
+  titleSaves.forget(() => true)
+  if (held) notesStore.freedDrafts++
+  return true
+}
+
+/** Lượt lưu đang bay mà người đó đã ra: hàng rời RAM rồi thì store cũng trả về êm. Không biết máy chủ có nhận không → không phải "đã lưu", nháp ở lại. */
+function stillIn(mine: number): void {
+  if (mine !== notesStore.sessionMark()) throw new LeftError()
+}
+
 const bodySaves = createSaveQueue({
   write: async (id, content) => {
+    if (letGo()) throw new LeftError()
+    const mine = session
     await notesStore.updateBody(id, { content }, bodyBases.get(id))
+    stillIn(mine)
     if (id === heldId) bodyBases.set(id, content)
     else bodyBases.delete(id)
   },
   onSaved: (id) => {
+    if (letGo()) return
     // R3: còn chữ mới hơn bản vừa lưu → ghi lại nháp, để nó biết mình viết tiếp từ bản này.
     const next = bodySaves.unsaved(id)
     if (id === heldId && heldDirty) writeDrafts()
@@ -61,11 +93,15 @@ const bodySaves = createSaveQueue({
 })
 const titleSaves = createSaveQueue({
   write: async (id, title) => {
+    if (letGo()) throw new LeftError()
+    const mine = session
     await notesStore.updateNote(id, { title }, titleBases.get(id))
+    stillIn(mine)
     if (id === titleNoteId) titleBases.set(id, title)
     else titleBases.delete(id)
   },
   onSaved: (id) => {
+    if (letGo()) return
     const next = titleSaves.unsaved(id)
     if (id === titleNoteId && titleTimer !== null) writeDrafts()
     else if (next !== undefined) keepTitleDraft(id, next)
@@ -86,6 +122,7 @@ const RETRY_MS = 10_000
 let retryTimer: ReturnType<typeof setTimeout> | null = null
 let saveErrorLine: string | null = null
 function retrySaves(): void {
+  if (letGo()) return
   retryTimer = stopTimer(retryTimer)
   void bodySaves.retry()
   void titleSaves.retry()
@@ -100,6 +137,7 @@ function afterSaved(): void {
 
 /** Đã khóa hoặc ghi chú không còn thì thử lại vô ích, và không được giữ bản rõ của thư mục khóa. */
 function onSaveError(e: unknown): boolean {
+  if (e instanceof LeftError || letGo()) return false
   onAutosaveFailed(e)
   const locked = e instanceof Error && (e.message === 'Folder locked' || e.message === 'Account locked')
   if (locked || isRowMissingOnServerError(e)) return false
@@ -174,6 +212,7 @@ const dropNewDraft = (d: Draft): void => void clearNoteDraft({ kind: 'new', note
 
 /** Ghi nháp cho mọi thứ đang gõ dở. */
 function writeDrafts(): void {
+  if (letGo()) return
   draftTimer = stopTimer(draftTimer)
   if (draft && !draft.adopted) {
     if (titleBlank.value) dropNewDraft(draft)
@@ -203,6 +242,7 @@ function saveTitle(id: string, title: string): Promise<void> {
 
 /** Khung soạn còn giữ chữ của nháp này? Không truyền gì = còn chữ nào chưa lưu được? */
 function holds(ref?: DraftRef): boolean {
+  letGo()
   if (!ref) return heldDirty || bodySaves.hasUnsaved() || titleSaves.hasUnsaved() || titleTimer !== null || (unsent !== null && !abandoned(unsent)) || (draft !== null && !titleBlank.value)
   if (ref.kind === 'body') return holdsBody(ref.bodyId!)
   if (ref.kind === 'title') return holdsTitle(ref.noteId)
@@ -240,6 +280,7 @@ function scheduleSave(): void {
 
 /** Lưu chữ trong khung soạn vào ĐÚNG phần nó đang giữ. */
 async function saveHeld(): Promise<void> {
+  if (letGo()) return
   cancelScheduledSave()
   const ed = editor.value
   if (!ed || !heldId || !heldDirty) return
@@ -502,6 +543,7 @@ function showTitle(): void {
 
 /** Một chỗ duy nhất phản ứng khi lựa chọn đổi: rời dòng tên → đổi tên hiển thị → đổi nội dung → mở dòng tên mới. */
 watch([() => notesStore.newNote, () => notesStore.activeNoteId, () => notesStore.activeBodyId], () => {
+  letGo()
   const { newNote, activeNoteId, activeBodyId } = notesStore
   let justCreated: Draft | null = null
   if (draft && newNote !== draft.source) {
@@ -610,6 +652,7 @@ function scheduleTitleSave(): void {
 }
 
 async function commitTitle(): Promise<void> {
+  if (letGo()) return
   if (titleTimer === null) return
   titleTimer = stopTimer(titleTimer)
   const id = titleNoteId

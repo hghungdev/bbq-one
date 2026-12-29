@@ -103,7 +103,7 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
   const unlocks = ref(0)
 
   function keyMatchesFolder(folderId: string): boolean {
-    const f = useFoldersStore().folders.find((x) => x.id === folderId)
+    const f = useFoldersStore().folders.find((x) => x.id === folderId) ?? useFoldersStore().goneSecure?.(folderId)
     return !!f?.is_secure && !!f.secure_salt && f.secure_salt === keySalts.get(folderId)
   }
 
@@ -147,7 +147,7 @@ export const useSecureFolderStore = defineStore('secureFolder', () => {
 
   function isFolderLocked(folderId: string): boolean {
     const folders = useFoldersStore()
-    const f = folders.folders.find((x) => x.id === folderId)
+    const f = folders.folders.find((x) => x.id === folderId) ?? folders.goneSecure?.(folderId)
     if (!f?.is_secure) return false
     return getKey(folderId) === null
   }

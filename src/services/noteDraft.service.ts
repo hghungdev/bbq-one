@@ -153,6 +153,18 @@ export function resealDrafts(folderId: string, redo: (draft: NoteDraft) => Promi
   })
 }
 
+/** Q7: người dùng vừa xóa ghi chú (hoặc phần nội dung) này → nháp của nó ở mọi cửa sổ cũng bỏ. */
+export function dropDraftsOf(id: string): Promise<void> {
+  return enqueue(async () => {
+    for (const [key, d] of Object.entries(await readAllDrafts())) {
+      if (!key.startsWith(PREFIX) || !isValidDraft(d) || (d.noteId !== id && d.bodyId !== id)) continue
+      awaitingUnlock.delete(key)
+      await chrome.storage.session.remove(key)
+      await setHeld(key, null)
+    }
+  })
+}
+
 const ofSomeoneElse = (d: unknown): boolean => isValidDraft(d) && !!d.account && d.account !== account
 
 /** Dữ liệu vừa được thay toàn bộ (khôi phục từ file) → nháp cũ không còn chỗ áp. D5: nháp của tài khoản đã thoát thì ở lại, như phần chưa gửi của họ. */

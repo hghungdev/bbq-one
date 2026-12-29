@@ -87,4 +87,20 @@ for (const how of ['nháp', 'kho máy']) await scenario('GONE', how, async (s) =
   await p.context().grantPermissions(['clipboard-read', 'clipboard-write']); await box(p).getByRole('button', { name: 'Sao chép' }).click(); await wait(500); const text = await p.evaluate(() => navigator.clipboard.readText()).catch((e) => e.message); ok(`GONE ${how}: chép ra được trọn chữ, không chỉ 160 ký tự đầu`, /GONE-tên/.test(text) && /HẾT/.test(text), text.slice(0, 60)); await escape(p); await p.close(); p = await s.newPage(); await wait(3000); ok(`GONE ${how}: mở lại vẫn còn trong hộp, một bản, không lỗi`, (await box(p).allInnerTexts()).join().split('GONE-tên').length === 2 && s.errors.length === 0, s.errors.slice(0, 2).join(' | '))
 })
 
+/** Đang gõ vào ghi chú cũ, chưa lưu được, thì phiên hết (hoặc phải nhập mã) — cùng cửa sổ đó, người đó vào lại. */
+for (const how of ['hai bước bật ở máy khác', 'phiên hết hạn', 'phiên hết hạn lúc lượt lưu đang treo']) await scenario('TYPING', how, async (s) => {
+  const p = s.page, a = s.rest; await go(p); await p.locator('.folder-item').first().click(); await wait(300); await p.getByText('Alpha').first().click(); await wait(500); await p.locator('.note-editor__prose').click(); await p.keyboard.press('End'); await p.keyboard.type(' GÕ-trước'); for (let i = 0; i < 40 && !/GÕ-trước/.test(all(a)); i++) await wait(200)
+  const hung = /treo/.test(how), over = /^phiên/.test(how); if (hung) a.updateDelay = 60000; else if (over) a.refuse = (m) => (m === 'GET' ? null : { status: 500 }); else { s.auth.mfa = true; a.hide = () => ![...s.auth.sessions.values()].some((x) => x.aal === 'aal2') }
+  await p.keyboard.type(' GÕ-sau'); await wait(hung ? 2600 : 3500); if (over) { await expire(s); for (let i = 0; i < 200 && !(await isOut(p)); i++) await wait(100) } else await p.locator('#mfa-code').waitFor({ timeout: 25000 }).catch(() => {})
+  await wait(hung ? 16000 : 12000); a.refuse = null; a.updateDelay = 0; ok(`TYPING ${how}: chờ người đó vào lại thì chữ không ở trên màn hình`, !/GÕ-/.test(await screen(p))); if (over) await signIn(p, undefined, 3000); else { await p.locator('#mfa-code').fill('123456'); await p.keyboard.press('Enter') }
+  let got = ''; for (let i = 0; i < 40; i++) { await wait(500); got = all(a); if (/GÕ-sau/.test(got)) break } await wait(800); ok(`TYPING ${how}: vào lại thì đủ chữ, một bản, không vào hộp xung đột`, /GÕ-trước/.test(got) && got.split('GÕ-sau').length === 2 && /GÕ-sau/.test(await looks(p)) && (await box(p).count()) === 0, JSON.stringify([/GÕ-trước/.test(got), got.split('GÕ-sau').length - 1, await kept(s, 'bbqone_held_drafts')]).slice(0, 400))
+})
+
+await scenario('LATE', 'danh sách tới muộn', async (s) => {
+  const p = s.page; await go(p); await out(p); await go(p); await p.getByText('Tạo thư mục đầu tiên').click(); await wait(300); await p.keyboard.type('KHÁCH mục'); await p.keyboard.press('Enter'); await wait(700)
+  for (const n of ['một', 'hai']) { await add(p); await wait(300); await p.keyboard.type(`KHÁCH-${n}`); await p.keyboard.press('Enter'); await p.keyboard.type(`KHÁCH-${n} thân`); await wait(2600) }
+  const b = s.become('b', () => {}); const real = b.handle; let first = true; b.handle = async (r) => { const u = r.request().url(); if (first && r.request().method() === 'GET' && /\/folders\?/.test(u) && !/is_secure/.test(u)) { first = false; const old = JSON.stringify(b.db.folders); await wait(2500); return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: old }) } return real(r) }
+  await signIn(p, 'b@example.com', 12000); await escape(p); const seen = await looks(p), up = all(b); ok('LATE đăng nhập khi danh sách thư mục tới muộn (bản chụp trước khi gửi lên): ghi chú viết lúc chưa đăng nhập còn đủ, trên máy chủ và trên màn hình', !first && ['KHÁCH-một', 'KHÁCH-hai'].every((x) => up.includes(x) && seen.includes(x)) && b.db.notes.length === 2, JSON.stringify([!first, b.db.notes.map((n) => n.title), (await box(p).count())]))
+})
+
 done()

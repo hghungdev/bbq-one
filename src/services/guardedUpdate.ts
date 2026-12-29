@@ -148,10 +148,20 @@ export async function rememberRow(table: GuardedTable, row: { id: string; update
   return (await rememberWrite(row.id, valuesOf(table, row), row.updated_at ?? new Date().toISOString())).print
 }
 
+/** H7: thêm hàng mà bị luật truy cập từ chối (42501) — có thể chỉ vì phiên này chưa nhập mã hai bước → báo đúng như vậy, để nơi gọi giữ trên máy rồi gửi sau. */
+export async function insertRow<T>(table: string, row: { id?: string } & Record<string, unknown>): Promise<T> {
+  try {
+    return await insertOnce<T>(supabase, table, row)
+  } catch (e) {
+    if ((e as { code?: unknown } | null)?.code === '42501' && (await mfaService.hidesRows())) throw new CodeNeededError()
+    throw e
+  }
+}
+
 /** Tạo hàng mới trên máy chủ (id do máy này đặt). */
 export async function createRow<T extends Row>(table: GuardedTable, row: { id?: string } & Record<string, unknown>): Promise<T> {
   const print = row.id && (await rememberRow(table, row as { id: string }))
-  const made = await insertOnce<T>(supabase, table, row)
+  const made = await insertRow<T>(table, row)
   // Trùng id thì hàng trả về là bản đang có trên máy chủ, có thể đã được viết tiếp → chỉ xác nhận khi đúng là thứ vừa gửi.
   if (row.id && print && same(valuesOf(table, made), valuesOf(table, row))) await confirmWrite(row.id, print, made.updated_at, made.updated_at)
   return acceptServerRow(made)

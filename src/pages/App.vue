@@ -149,6 +149,7 @@
   const screens = ref(0)
   onAccountLeft(() => {
     screens.value++
+    notesLoaded = 'no'
     conflictBackups.value = []
     showConflictBackups.value = showSettings.value = showOverdueReminder.value = signOutLosesText.value = account.unlockModalOpen = false
     backupFocus.value = formerFolderId.value = renamingFolderId.value = renamingNoteId.value = null
@@ -174,6 +175,7 @@
   /** Ghi chú về tới nơi là áp nháp ngay (R2: ghi chú vừa tạo không hiện trống trong lúc chờ lịch / thư mục). */
   async function loadStores(): Promise<void> {
     await ownerSettled()
+    const mine = screens.value
     const loadNotes = async (): Promise<boolean> => {
       // M4: vừa đổi tài khoản thì lượt đầu bị bỏ giữa chừng (không lỗi, nhưng cũng chưa có gì) → tải lại.
       const ok = (await notes.loadAll()) || (isOnline() && !notes.loadError && (await notes.loadAll()))
@@ -181,6 +183,7 @@
       return ok
     }
     const [, complete] = await Promise.all([folders.loadAll(), loadNotes(), calendarEvents.loadAll()])
+    if (mine !== screens.value) return // người đó vừa ra trong lúc đang tải
     // Chỉ khi chắc chắn đủ danh sách thì "không thấy ghi chú" mới có nghĩa là nó đã bị xóa.
     notesLoaded = complete ? 'yes' : 'failed'
     if (complete && !folders.loadError) await notes.keepOrphans()

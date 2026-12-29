@@ -193,9 +193,9 @@ const webLockSrc = fs.readFileSync(path.join(ROOT, 'src', 'utils', 'webLock.ts')
   const direct = [...editorSrc.matchAll(/notesStore\.updateBody\(/g)].length
   check(
     'W-N10.1 NoteEditor chỉ lưu qua createSaveQueue, lỗi → onSaveError → onAutosaveFailed',
-    direct === 1 && /write: async \(id, content\) => \{\s*await notesStore\.updateBody\(id, \{ content \}, bodyBases\.get\(id\)\)/.test(editorSrc)
+    direct === 1 && /write: async \(id, content\) => \{\s*if \(letGo\(\)\) throw new LeftError\(\)\s*const mine = session\s*await notesStore\.updateBody\(id, \{ content \}, bodyBases\.get\(id\)\)/.test(editorSrc)
       && (editorSrc.match(/onError: onSaveError/g) ?? []).length === 2
-      && /function onSaveError\(e: unknown\): boolean \{\s*onAutosaveFailed\(e\)/.test(editorSrc),
+      && /function onSaveError\(e: unknown\): boolean \{\s*if \(e instanceof LeftError \|\| letGo\(\)\) return false\s*onAutosaveFailed\(e\)/.test(editorSrc),
     'save chết câm khi note bị xóa từ máy khác — unhandled rejection mỗi 2s',
   )
 }

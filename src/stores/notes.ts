@@ -17,7 +17,7 @@ import { useFoldersStore } from '@/stores/folders'
 import { useSecureFolderStore } from '@/stores/secureFolder'
 import { useAccountCryptoStore } from '@/stores/accountCrypto'
 import { useAuthStore } from '@/stores/auth'
-import type { Note, NoteBody } from '@/types'
+import type { Folder, Note, NoteBody } from '@/types'
 import { decryptField, encryptField, encryptFieldV2, isEncryptedEnvelope, isFolderEnvelope, openSealedText } from '@/utils/secureCrypto'
 import { withTimeout } from '@/utils/withTimeout'
 import { isNetworkError, isSessionGoneError } from '@/utils/networkErrors'
@@ -563,6 +563,9 @@ export const useNotesStore = defineStore('notes', () => {
     forgetTyped(folderId)
   }
 
+  /** Thư mục để quyết định niêm phong hay không: kể cả thư mục bảo mật vừa rời danh sách (S3). */
+  const folderFor = (id: string | null): Folder | null => (id ? (useFoldersStore().folders.find((f) => f.id === id) ?? useFoldersStore().goneSecure?.(id) ?? null) : null)
+
   /**
    * QC1: cách niêm phong chữ thuộc thư mục này trước khi cất ra ngoài RAM (nháp, bản bị đè): thư mục bảo mật → khóa thư mục, tài khoản mã hóa →
    * khóa tài khoản, còn lại → để nguyên. `null` = đang khóa, không được cất.
@@ -651,12 +654,22 @@ export const useNotesStore = defineStore('notes', () => {
   async function keepOrphans(): Promise<void> {
     if (!useAuthStore().isAuthenticated) return
     const folders = new Set(useFoldersStore().folders.map((f) => f.id))
-    for (const note of notes.value.filter((n) => !n.synced_at && n.folder_id && !folders.has(n.folder_id))) {
-      const texts = bodiesForNote(note.id).map((b) => b.content)
-      if ([note.title, ...texts].some(isEncryptedEnvelope)) continue // không mở được ở đây → để yên trong kho
+    for (const note of notes.value.filter((n) => !n.synced_at && n.folder_id && !folders.has(n.folder_id) && !useFoldersStore().isSecureFolder(n.folder_id))) {
+      const started = signOuts
       try {
-        await keepWholeNote(note.id, bodiesForNote(note.id)[0]?.id ?? note.id, note.title, texts.join(''))
-        await deleteNoteImmediately(note.id)
+        if (activeNoteId.value === note.id) await flushEditor(3_000) // đang gõ đúng ghi chú này
+        const title = notes.value.find((n) => n.id === note.id)?.title ?? note.title
+        const texts = bodiesForNote(note.id).map((b) => b.content)
+        if ([title, ...texts].some(isEncryptedEnvelope)) continue // không mở được ở đây → để yên trong kho
+        if (!(await notesService.isGone('folders', note.folder_id!)) || !(await notesService.isGone('notes', note.id, true)) || started !== signOuts) continue
+        await keepWholeNote(note.id, bodiesForNote(note.id)[0]?.id ?? note.id, title, texts.join(''))
+        if (activeNoteId.value === note.id) selectNote(null)
+        // Chỉ gỡ khỏi máy này. Không gọi lệnh xóa của máy chủ: nhỡ kết luận sai thì bản trên đó vẫn còn.
+        await localNotesService.delete(note.id)
+        markRemoved([note.id], bodies.value.filter((b) => b.note_id === note.id).map((b) => b.id))
+        notes.value = notes.value.filter((n) => n.id !== note.id)
+        bodies.value = bodies.value.filter((b) => b.note_id !== note.id)
+        await persistCache()
       } catch (e) {
         console.warn('[BBQOne] Note without a folder kept where it is:', e)
       }
@@ -746,9 +759,8 @@ export const useNotesStore = defineStore('notes', () => {
     /** Id đặt trước (ghi chú đang soạn / nháp) — máy chủ, kho máy và lần thử lại đều dùng chung → không đẻ bản trùng (N8). */
     ids: { note: string; body: string } = { note: crypto.randomUUID(), body: crypto.randomUUID() },
   ): Promise<Note> {
-    const folders = useFoldersStore()
     const secure = useSecureFolderStore()
-    const folder = folderId ? folders.folders.find((f) => f.id === folderId) : null
+    const folder = folderFor(folderId)
     const key =
       folderId && folder?.is_secure ? secure.getKey(folderId) : null
     if (folder?.is_secure && !key) {
@@ -858,7 +870,6 @@ export const useNotesStore = defineStore('notes', () => {
     /** Q3: tên mà người dùng bắt đầu sửa từ đó. */
     base?: string,
   ): Promise<void> {
-    const folders = useFoldersStore()
     const secure = useSecureFolderStore()
     const idx = notes.value.findIndex((n) => n.id === id)
     const prev = idx === -1 ? null : notes.value[idx]
@@ -871,7 +882,7 @@ export const useNotesStore = defineStore('notes', () => {
 
     const folderId =
       updates.folder_id !== undefined ? updates.folder_id : prev.folder_id
-    const folder = folderId ? folders.folders.find((f) => f.id === folderId) : null
+    const folder = folderFor(folderId)
 
     let payload: Partial<Pick<Note, 'title' | 'folder_id' | 'tags'>> = {
       ...updates,
@@ -989,7 +1000,6 @@ export const useNotesStore = defineStore('notes', () => {
     /** Q3: chữ mà khung soạn bắt đầu từ đó. Hàng trong RAM đã khác (nơi khác vừa lưu, vừa tải về) → bản đó được cất trước khi ghi đè. */
     base?: string,
   ): Promise<void> {
-    const folders = useFoldersStore()
     const secure = useSecureFolderStore()
     const idx = bodies.value.findIndex((b) => b.id === id)
     const prev = idx === -1 ? null : bodies.value[idx]
@@ -1002,7 +1012,7 @@ export const useNotesStore = defineStore('notes', () => {
     if (nextContent !== undefined && base !== undefined && prev.content !== base) {
       await keepOverwritten('note_body', { ...prev }, folderId, nextContent, [base])
     }
-    const folder = folderId ? folders.folders.find((f) => f.id === folderId) : null
+    const folder = folderFor(folderId)
 
     let payload: Partial<Pick<NoteBody, 'label' | 'content'>> = { ...updates }
 
@@ -1134,12 +1144,11 @@ export const useNotesStore = defineStore('notes', () => {
   }
 
   async function createBodyForNote(noteId: string, id: string = crypto.randomUUID()): Promise<NoteBody> {
-    const folders = useFoldersStore()
     const secure = useSecureFolderStore()
     const note = notes.value.find((n) => n.id === noteId)
     if (!note) throw new Error('Note not found')
     const folderId = note.folder_id
-    const folder = folderId ? folders.folders.find((f) => f.id === folderId) : null
+    const folder = folderFor(folderId)
     const key =
       folderId && folder?.is_secure ? secure.getKey(folderId) : null
     if (folder?.is_secure && !key) {

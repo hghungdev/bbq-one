@@ -142,7 +142,7 @@ try {
 const sf = read('src', 'stores', 'secureFolder.ts')
 check('U40.24 mở khóa: giải mã từng trường (hàng có nhãn rỗng không mã hóa của bản cũ vẫn đọc được); mật khẩu đổi ở máy khác → đóng ghi chú; tự khóa chờ tối đa 3 giây', /sealedContent \? await open\(note\.id, async \(\) => openSealedText\(/.test(sf) && (sf.match(/selectNote\(null\)/g) ?? []).length === 2 && /await notes\.flushEditor\(3_000\)/.test(read('src', 'pages', 'App.vue')), 'chưa đủ')
 
-check('U40.25 thư mục tạo trong lúc đang tải không biến mất', /const known = new Set\(folders\.value\.map[\s\S]{0,900}!known\.has\(f\.id\) && !onServer\.has\(f\.id\)/.test(read('src', 'stores', 'folders.ts')), 'chưa giữ')
+check('U40.25 thư mục tạo trong lúc đang tải không biến mất', /const known = new Set\(folders\.value\.map[\s\S]{0,1900}!known\.has\(f\.id\) && !onServer\.has\(f\.id\)/.test(read('src', 'stores', 'folders.ts')), 'chưa giữ')
 
 console.log('\nU40 — utils/saveQueue.ts (CODE THẬT)')
 try {

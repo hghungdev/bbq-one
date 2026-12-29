@@ -1,5 +1,6 @@
 import { clearNoteDraft, readNoteDrafts, shouldApplyDraft, type NoteDraft } from '@/services/noteDraft.service'
 import { sentFromHere, wroteBefore } from '@/services/guardedUpdate'
+import { notesService } from '@/services/notes.service'
 import { useAccountCryptoStore } from '@/stores/accountCrypto'
 import { useAuthStore } from '@/stores/auth'
 import { useFoldersStore } from '@/stores/folders'
@@ -61,8 +62,8 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
     if (!note) {
       if (loaded === 'no') return false
       if (!folders.folders.some((f) => f.id === folderId)) {
-        if (loaded !== 'yes') return false
-        // Q3: thư mục bị xóa ở máy khác trước khi ghi chú này lên được → không còn chỗ tạo, nhưng chữ thì không được bỏ.
+        // Q3: thư mục bị xóa ở máy khác trước khi ghi chú này lên được → không còn chỗ tạo, nhưng chữ thì không được bỏ. S3: của thư mục bảo mật thì để yên ở nháp, dạng bản mã.
+        if (loaded !== 'yes' || !folderId || folders.isSecureFolder(folderId) || !(await notesService.isGone('folders', folderId))) return false
         await notes.keepWholeNote(d.noteId, d.bodyId!, title, content)
         return true
       }
@@ -93,8 +94,13 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
     return true
   }
 
-  // Ghi chú không còn: tải xong rồi mà vẫn không thấy = đã bị xóa.
-  if (!note) return loaded === 'yes'
+  // Ghi chú không còn: tải xong mà không thấy, và máy chủ nói đúng là không có. Q7: chữ của nháp vào "Xung đột đồng bộ", không im lặng bỏ.
+  if (!note) {
+    if (loaded !== 'yes' || !(await notesService.isGone('notes', d.noteId))) return false
+    if (d.kind === 'title') await keepMine('note', { id: d.noteId } as Note, folderId, (await open(d.title)).trim())
+    else await keepMine('note_body', { id: d.bodyId, note_id: d.noteId, label: '' } as NoteBody, folderId, await open(d.content))
+    return true
+  }
 
   if (d.kind === 'title') {
     const title = (await open(d.title)).trim()
@@ -106,7 +112,11 @@ async function applyDraft(d: NoteDraft, loaded: NotesLoaded): Promise<boolean> {
   }
 
   const body = notes.bodies.find((b) => b.id === d.bodyId)
-  if (!body) return loaded === 'yes'
+  if (!body) {
+    if (loaded !== 'yes' || !(await notesService.isGone('note_bodies', d.bodyId!))) return false
+    await keepMine('note_body', { id: d.bodyId, note_id: d.noteId, label: '' } as NoteBody, folderId, await open(d.content))
+    return true
+  }
   if (isEncryptedEnvelope(body.content)) return false
   const content = await open(d.content)
   if (content === body.content) return true
@@ -140,6 +150,6 @@ async function keepMine(kind: 'note' | 'note_body', row: Note | NoteBody, folder
   const seal = useNotesStore().sealerFor(folderId)
   if (text === '') return
   if (!seal) throw new Error('Folder locked')
-  const sealed = 'title' in row ? { ...row, title: await seal(text) } : { ...row, label: await seal(row.label), content: await seal(text) }
+  const sealed = kind === 'note' ? { ...row, title: await seal(text) } : { ...row, label: await seal((row as NoteBody).label), content: await seal(text) }
   if (!(await stashConflictBackup(kind, sealed))) throw new Error('Not kept')
 }

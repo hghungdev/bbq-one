@@ -12,6 +12,7 @@
 | Đang gõ thì máy khác đổi mật khẩu, đóng cửa sổ trước khi mở khóa: mất chữ cuối | App hỏi mật khẩu cũ để lấy lại |
 | Tắt hẳn Chrome lúc chữ vừa gõ chưa lưu xong (máy chủ chậm, hoặc tắt ngay sau khi gõ): mất chữ | Chữ được giữ trên máy theo tài khoản, đăng nhập lại là có |
 | Bật xác thực hai bước ở máy khác: máy này không hỏi mã, app trống trơn | Hỏi mã; nhập xong thì đủ như cũ |
+| Đang gõ mà phiên hết hạn trong khi máy chủ chưa trả lời: mất chữ vừa gõ | Chữ chờ đúng người đó đăng nhập lại |
 | Tạo ghi chú khi mạng chậm, trong lúc đó thư mục bị xóa ở máy khác: mất ghi chú | Cả ghi chú nằm trong hộp "Xung đột đồng bộ", có nút sao chép |
 | Hai cửa sổ, đăng xuất ở một bên: hộp hoặc form đang mở ở bên kia còn chữ của người vừa ra | Đóng hết khi đổi người |
 | Trên máy dùng chung, viết lúc chưa đăng nhập rồi đăng nhập tài khoản mình: chữ lại vào tài khoản của người trước | Đi theo người đăng nhập kế tiếp |

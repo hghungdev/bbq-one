@@ -12,7 +12,7 @@ import { useNotesStore } from '@/stores/notes'
 import type { Folder } from '@/types'
 import { withTimeout } from '@/utils/withTimeout'
 import { isOnline } from '@/services/networkReachability.service'
-import { isNetworkError } from '@/utils/networkErrors'
+import { isNetworkError, isSessionGoneError } from '@/utils/networkErrors'
 import { scheduleAutoSync } from '@/services/autoSync.service'
 import { readCachedArray, safeCacheWrite } from '@/utils/cacheWrite'
 
@@ -92,11 +92,14 @@ export const useFoldersStore = defineStore('folders', () => {
       await hydrateFromCache()
       if (!isOnline() && !signedOut) return
       const known = new Set(folders.value.map((f) => f.id))
-      const fresh = await withTimeout(
-        foldersService.getAll(),
-        NETWORK_LOAD_MS,
-        'Load folders timed out',
-      )
+      const load = (): Promise<Folder[]> => withTimeout(foldersService.getAll(), NETWORK_LOAD_MS, 'Load folders timed out')
+      const waitingBefore = await waitingToBeSent()
+      let fresh = await load()
+      // H8: thư mục vừa rời kho chờ gửi mà danh sách không có nó → danh sách là bản chụp từ trước lúc nó lên tới nơi. Dùng luôn thì thư mục cùng ghi chú của nó biến khỏi màn hình.
+      if (waitingBefore.some((f) => !fresh.some((x) => x.id === f.id))) {
+        const still = new Set((await waitingToBeSent()).map((f) => f.id))
+        if (started === signOuts && waitingBefore.some((f) => !still.has(f.id) && !fresh.some((x) => x.id === f.id))) fresh = await load()
+      }
       if (fresh.length === 0 && folders.value.some((f) => f.user_id) && !(await useAuthStore().trustEmpty())) return // H6
       // W1: khóa mới của thư mục vào máy cùng lúc với bản mã mới của các ghi chú chưa gửi.
       const { user } = useAuthStore()
@@ -130,10 +133,18 @@ export const useFoldersStore = defineStore('folders', () => {
     }
   }
 
+  /**
+   * S3 (QC11): thư mục bảo mật từng thấy trong phiên này. Bị xóa ở máy khác thì nó rời danh sách, nhưng ghi chú của nó đang mở ở đây vẫn là chữ phải niêm phong — coi là thư mục thường
+   * thì chữ đọc được xuống đĩa.
+   */
+  const seenSecure = new Map<string, Folder>()
+  watch(() => folders.value.filter((f) => f.is_secure), (list) => { for (const f of list) seenSecure.set(f.id, f) }, { immediate: true, flush: 'sync' })
+  const goneSecure = (id: string | null): Folder | undefined => (id && !folders.value.some((f) => f.id === id) ? seenSecure.get(id) : undefined)
+
   /** Note không có folder_id → không coi là secure. */
   function isSecureFolder(folderId: string | null): boolean {
     if (!folderId) return false
-    return folders.value.find((f) => f.id === folderId)?.is_secure ?? false
+    return (folders.value.find((f) => f.id === folderId) ?? goneSecure(folderId))?.is_secure ?? false
   }
 
   async function createFolder(name: string): Promise<Folder> {
@@ -153,7 +164,7 @@ export const useFoldersStore = defineStore('folders', () => {
     try {
       folder = await foldersService.create(trimmed, position, id)
     } catch (e) {
-      if ((isOnline() && !isNetworkError(e)) || started !== signOuts) throw e
+      if ((isOnline() && !isNetworkError(e) && !isSessionGoneError(e)) || started !== signOuts) throw e
       const local = await localFoldersService.create(trimmed, position, id)
       folder = { ...local, user_id: '' } as Folder
       createdOffline = true
@@ -235,6 +246,7 @@ export const useFoldersStore = defineStore('folders', () => {
     selectFolder,
     alignActiveFolderToNoteFolder,
     isSecureFolder,
+    goneSecure,
     createFolder,
     renameFolder,
     deleteFolder,

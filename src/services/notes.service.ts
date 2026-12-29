@@ -1,4 +1,8 @@
 import { supabase } from './supabase'
+import { mfaService } from '@/services/mfa.service'
+import { dropDraftsOf } from '@/services/noteDraft.service'
+import { LOCAL_STORAGE_KEYS } from '@/types/localFirst'
+import { localStore } from '@/services/localFirst/localStore.service'
 import type { Note } from '@/types'
 import { assertSignedOut, getCurrentUserId, isAuthenticated } from '@/services/localFirst/authMode'
 import { localNotesService } from '@/services/localFirst/localNotes.service'
@@ -91,13 +95,28 @@ export const notesService = {
 
   async delete(id: string): Promise<void> {
     if (await isAuthenticated()) {
-      return whileDeleting(id, async () => {
+      await whileDeleting(id, async () => {
         const { error } = await supabase.from('notes').delete().eq('id', id)
         if (error) throw error
         await localNotesService.delete(id)
       })
-    }
-    await localNotesService.delete(id)
+    } else await localNotesService.delete(id)
+    await dropDraftsOf(id) // Q7: chính người dùng bỏ ghi chú này → chữ gõ dở của nó cũng đi theo
+  },
+
+  /**
+   * H8 (QC11): hàng này chắc chắn không còn trên máy chủ? Danh sách vừa tải KHÔNG đủ để kết luận: nó có thể là bản chụp trước khi hàng được gửi lên. Hỏi thẳng đúng id, và loại trường
+   * hợp máy chủ đang giấu hàng (hai bước). Chưa đăng nhập: theo kho máy. Lỗi mạng → ném.
+   * stillWaiting: hàng vốn đang nằm trong kho chờ gửi, chỉ hỏi máy chủ.
+   */
+  async isGone(table: 'folders' | 'notes' | 'note_bodies', id: string, stillWaiting = false): Promise<boolean> {
+    const key = { folders: LOCAL_STORAGE_KEYS.folders, notes: LOCAL_STORAGE_KEYS.notes, note_bodies: LOCAL_STORAGE_KEYS.noteBodies }[table]
+    // Kho chờ gửi đọc TRƯỚC khi hỏi máy chủ: hàng rời kho này là lúc máy chủ đã có nó.
+    if (!stillWaiting && (await localStore.getArray<{ id: string }>(key)).some((r) => r.id === id)) return false
+    if (!(await isAuthenticated())) return true
+    const { data, error } = await supabase.from(table).select('id').eq('id', id).maybeSingle()
+    if (error) throw error
+    return !data && !(await mfaService.hidesRows())
   },
 
   /**

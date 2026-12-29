@@ -1,10 +1,10 @@
 /**
  * QC1: phiên đăng nhập hết hạn / bị thu hồi giữa chừng (PostgREST PGRST301–303, 401 của GoTrue). Bản sửa vẫn là của người đó → giữ trên máy, đăng nhập
- * lại thì gửi.
+ * lại thì gửi. Phải nhập mã hai bước (CodeNeededError) cũng vậy.
  */
 export function isSessionGoneError(error: unknown): boolean {
   const e = error as { code?: unknown; message?: unknown } | null
-  return /^PGRST30[1-3]$/.test(String(e?.code ?? '')) || /jwt|not authenticated/i.test(String(e?.message ?? ''))
+  return /^PGRST30[1-3]$/.test(String(e?.code ?? '')) || /jwt|not authenticated|2-step code needed/i.test(String(e?.message ?? ''))
 }
 
 /** Lỗi do mạng / timeout — dùng cho fallback lưu local & retry sync sau. */
