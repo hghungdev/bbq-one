@@ -552,6 +552,12 @@ watch([() => notesStore.newNote, () => notesStore.activeNoteId, () => notesStore
     if (d.adopted) justCreated = d
     else leaveDraft(d)
   }
+  // T1 (QC11): con trỏ còn trong khung soạn mà ghi chú đổi thì không phải do người dùng chọn (bấm ở đâu thì con trỏ đã rời tới đó): thư mục vừa bị xóa ở máy khác, danh sách tự mở ghi
+  // chú khác. Nhả con trỏ ra, không thì chữ đang gõ liền tay rơi vào ghi chú kia.
+  if (!newNote && !justCreated && heldId !== null && activeBodyId !== heldId && activeBodyId !== adoptedBodyId && !focusAfterLoad) {
+    if (editor.value?.isFocused) editor.value.view.dom.blur()
+    if (titleFocused) titleRef.value?.blur()
+  }
   if (activeNoteId !== titleNoteId) {
     void commitTitle()
     titleNoteId = activeNoteId

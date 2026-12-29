@@ -1,6 +1,7 @@
 import { supabase } from './supabase'
 import { mfaService } from '@/services/mfa.service'
-import { confirmWrite, forgetWrite, isOwn, printOf, NOTE_COLUMNS, readWrites, rememberWrite, sameInstant, sentByWindow } from './ownWrites.service'
+import { readCachedRows } from './localFirst/cachedEdits'
+import { confirmWrite, forgetWrite, isOwn, printOf, NOTE_COLUMNS, readWrites, rememberWrite, sentByWindow } from './ownWrites.service'
 import {
   acceptServerRow,
   CodeNeededError,
@@ -37,12 +38,14 @@ export async function wroteBefore(table: GuardedTable, id: string, row: Row, own
 }
 
 /**
- * Q2: bản đang có là do MÁY NÀY gửi (cửa sổ nào, hay service worker, cũng được)? `sealed`: thư mục bảo mật / tài khoản mã hóa — sổ ghi dấu của bản mã nên không so chữ được → giờ
- * trùng với lượt đã nghe trả lời, hoặc còn lượt gửi chưa nghe trả lời thì coi là của mình.
+ * Q2: bản đang có là do MÁY NÀY gửi (cửa sổ nào, hay service worker, cũng được)? `sealed`: thư mục bảo mật / tài khoản mã hóa — sổ ghi dấu của bản mã, còn RAM giữ chữ đã mở → so bằng
+ * bản mã của đúng hàng đó trên đĩa (tải về thế nào thì nằm vậy).
  */
 export async function sentFromHere(table: GuardedTable, row: Row & { id: string }, sealed: boolean): Promise<boolean> {
-  const print = await printOf(valuesOf(table, row))
-  return (await readWrites(row.id)).some((w) => (sealed ? !w.base && (w.got === undefined ? !w.old : sameInstant(w.got, row.updated_at)) : isOwn(w, print, row.updated_at)))
+  const stored = sealed ? (await readCachedRows()).get(row.id) : row
+  if (stored?.updated_at !== row.updated_at) return false
+  const print = await printOf(valuesOf(table, stored))
+  return (await readWrites(row.id)).some((w) => isOwn(w, print, row.updated_at))
 }
 
 /** Nơi này từng thấy đúng nội dung này (tự gửi, hoặc bắt đầu sửa từ nó)? */

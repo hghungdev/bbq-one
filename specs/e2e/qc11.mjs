@@ -96,6 +96,14 @@ for (const how of ['hai bước bật ở máy khác', 'phiên hết hạn', 'ph
   let got = ''; for (let i = 0; i < 40; i++) { await wait(500); got = all(a); if (/GÕ-sau/.test(got)) break } await wait(800); ok(`TYPING ${how}: vào lại thì đủ chữ, một bản, không vào hộp xung đột`, /GÕ-trước/.test(got) && got.split('GÕ-sau').length === 2 && /GÕ-sau/.test(await looks(p)) && (await box(p).count()) === 0, JSON.stringify([/GÕ-trước/.test(got), got.split('GÕ-sau').length - 1, await kept(s, 'bbqone_held_drafts')]).slice(0, 400))
 })
 
+/** Đang gõ liền tay mà thư mục của ghi chú bị xóa ở máy khác: app tự mở ghi chú khác, chữ gõ tiếp không được rơi vào đó. */
+for (const where of ['nội dung', 'tên']) await scenario('STRAY', where, async (s) => {
+  const p = s.page, a = s.rest; await go(p); await p.locator('.folder-item').first().click(); await wait(300); a.down = true; await s.ctx.setOffline(true); await wait(400); await add(p); await wait(300); await p.keyboard.type('STRAY-tên'); await p.keyboard.press('Enter'); await p.keyboard.type('STRAY-thân '); await wait(3000); if (where === 'tên') { await p.locator('.note-editor__title').click(); await p.keyboard.press('End') }
+  a.db.folders = [{ ...FOLDER('00000000-0000-4000-8000-0000000000fc', 'Thư mục khác'), user_id: 'x' }]; const o = note(61, 'Ghi chú khác', '<p>khác</p>', '00000000-0000-4000-8000-0000000000fc'); for (const [t, v] of [['notes', o.n], ['note_bodies', o.b]]) { const { __synced, ...q } = v; a.db[t] = [{ ...q, synced_at: '2026-12-01T00:00:00.000Z', user_id: 'x' }] }
+  a.down = false; await s.ctx.setOffline(false); for (let i = 0; i < 60; i++) { await p.keyboard.type(`w${i} `); await wait(110) } await wait(5000)
+  const other = JSON.stringify([a.db.notes.filter((n) => n.title.startsWith('Ghi chú khác')), a.db.note_bodies.filter((b) => b.id === o.b.id)]), seen = await inputs(p); ok(`STRAY đang gõ ${where}, thư mục bị xóa ở máy khác: ghi chú khác không bị lẫn chữ, trên máy chủ và trên màn hình`, !/w\d+ w\d+/.test(all(a)) && other.includes('"Ghi chú khác"') && /STRAY-thân/.test(await kept(s, 'bbqone_conflict_backups')), JSON.stringify([all(a).match(/.{0,30}w\d+ w\d+.{0,20}/)?.[0], /STRAY/.test(await kept(s, 'bbqone_conflict_backups')), seen.match(/w\d+ w\d+/)?.[0]]))
+})
+
 await scenario('LATE', 'danh sách tới muộn', async (s) => {
   const p = s.page; await go(p); await out(p); await go(p); await p.getByText('Tạo thư mục đầu tiên').click(); await wait(300); await p.keyboard.type('KHÁCH mục'); await p.keyboard.press('Enter'); await wait(700)
   for (const n of ['một', 'hai']) { await add(p); await wait(300); await p.keyboard.type(`KHÁCH-${n}`); await p.keyboard.press('Enter'); await p.keyboard.type(`KHÁCH-${n} thân`); await wait(2600) }
