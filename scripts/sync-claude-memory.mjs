@@ -4,11 +4,12 @@
  * Memory local nằm ở:  ~/.claude/projects/<sanitized-repo-path>/memory/
  *   (vd Windows: C:\Users\huynh\.claude\projects\d--VMs-bbq-one\memory
  *    vd Linux:   /home/dev/.claude/projects/-home-dev-bbq-one/memory)
- * Bản sync trong repo:  .claude/memory/   (được git track)
+ * Bản chép trong thư mục dự án:  .claude/memory/   (git bỏ qua)
  *
  * Cách dùng:
- *   node scripts/sync-claude-memory.mjs export   # local → repo (chạy tự động ở pre-commit)
- *   node scripts/sync-claude-memory.mjs import   # repo → local (chạy tự động ở post-merge/pull)
+ * SEC32: repo CÔNG KHAI → không hook nào tự chạy export / import nữa, và .claude/memory/ không được git giữ. Chỉ chạy tay để chép giữa hai thư mục trên cùng máy.
+ *   node scripts/sync-claude-memory.mjs export   # local → .claude/memory/
+ *   node scripts/sync-claude-memory.mjs import   # .claude/memory/ → local
  *   node scripts/sync-claude-memory.mjs setup    # bật git hooks (chạy 1 lần sau khi clone)
  *   node scripts/sync-claude-memory.mjs status   # in 2 đường dẫn + danh sách file 2 phía
  *
@@ -20,7 +21,6 @@
  *   - export: MIRROR local → repo (file bị xóa ở local cũng bị xóa ở repo).
  *   - import: COPY repo → local (ghi đè file trùng tên; file chỉ-có-ở-local GIỮ NGUYÊN —
  *     không phá memory chưa kịp export; MEMORY.md lấy theo bản repo).
- *   Nguồn sự thật là repo vì export chạy ở mọi commit — máy nào commit sau cùng thắng.
  */
 
 import fs from 'node:fs'
@@ -97,9 +97,7 @@ function importFromRepo() {
 function setupHooks() {
   execSync('git config core.hooksPath .githooks', { cwd: REPO_ROOT, stdio: 'inherit' })
   console.log('[claude-memory] setup: core.hooksPath = .githooks')
-  console.log('  - pre-commit  → export memory local vào commit')
-  console.log('  - post-merge  → import memory từ repo sau khi pull')
-  importFromRepo() // máy mới: kéo luôn memory hiện có trong repo về
+  console.log('  - pre-commit  → chặn khóa, bản xuất dữ liệu, ghi nhớ riêng (scripts/scan-leaks.mjs)')
 }
 
 function status() {

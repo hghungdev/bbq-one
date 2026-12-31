@@ -1,5 +1,3 @@
 #!/bin/sh
-# Đồng bộ Claude memory vào commit: export local → .claude/memory rồi stage.
-# Best-effort — không bao giờ chặn commit (|| true).
-node scripts/sync-claude-memory.mjs export || true
-git add .claude/memory 2>/dev/null || true
+# SEC32: repo công khai — khóa, mật khẩu, bản xuất dữ liệu, ghi nhớ riêng thì DỪNG commit. Không tự chép gì vào commit nữa.
+exec node scripts/scan-leaks.mjs staged

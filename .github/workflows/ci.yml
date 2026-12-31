@@ -19,6 +19,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Chặn khóa, bản xuất dữ liệu, ghi nhớ riêng (SEC32)
+        run: node scripts/scan-leaks.mjs tree
       - run: npm ci
       - name: Lỗ hổng — bản đóng gói (chặn từ mức vừa)
         run: npm audit --omit=dev --audit-level=moderate

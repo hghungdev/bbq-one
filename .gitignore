@@ -11,3 +11,19 @@ out/
 
 # Gói phát hành: để ngoài repo; lỡ nằm trong này cũng không được đưa lên
 *.zip
+*.crx
+
+# SEC32: bản xuất dữ liệu, khóa, nhật ký, ghi nhớ riêng — repo công khai (scripts/scan-leaks.mjs chặn thêm một lần nữa)
+*_rows.sql
+*_rows.csv
+*_rows.json
+*.dump
+*.bak
+*.csv
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+.claude/memory/
+.claude/settings.local.json
